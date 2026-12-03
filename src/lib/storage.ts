@@ -1,17 +1,23 @@
-import type { Appointment, Business, Customer, Session } from './types'
+import type {
+  Appointment,
+  Business,
+  BusinessAccount,
+  Customer,
+  Session,
+} from './types'
 
 const KEYS = {
   session: 'lama.session',
   customers: 'lama.customers',
   appointments: 'lama.appointments',
+  businessAccount: 'lama.businessAccount',
   seeded: 'lama.seeded',
 } as const
 
+/** Sample studio profile only — no phone or password in source. */
 export const DEMO_BUSINESS: Business = {
   id: 'biz-studio-teal',
   name: 'Studio Teal',
-  phone: '5550100',
-  password: 'demo1234',
   category: 'Physiotherapy',
   services: ['Initial consult', 'Follow-up session', 'Massage therapy'],
 }
@@ -111,13 +117,39 @@ export function formatPhone(phone: string): string {
   return phone
 }
 
-export function authenticateBusiness(phone: string, password: string): Business | null {
+export function getBusinessAccount(): BusinessAccount | null {
+  return readJson<BusinessAccount | null>(KEYS.businessAccount, null)
+}
+
+export function hasBusinessAccount(): boolean {
+  return getBusinessAccount() !== null
+}
+
+/** First visit: store owner credentials in this browser only. */
+export function claimBusiness(
+  phone: string,
+  password: string,
+): (Business & { phone: string }) | null {
+  if (hasBusinessAccount()) return null
   const normalized = normalizePhone(phone)
-  if (
-    normalized === DEMO_BUSINESS.phone &&
-    password === DEMO_BUSINESS.password
-  ) {
-    return DEMO_BUSINESS
+  if (normalized.length < 10 || password.trim().length < 4) return null
+  writeJson(KEYS.businessAccount, {
+    phone: normalized,
+    password: password.trim(),
+  } satisfies BusinessAccount)
+  return { ...DEMO_BUSINESS, phone: normalized }
+}
+
+/** Later visits: check credentials against localStorage only. */
+export function authenticateBusiness(
+  phone: string,
+  password: string,
+): (Business & { phone: string }) | null {
+  const account = getBusinessAccount()
+  if (!account) return null
+  const normalized = normalizePhone(phone)
+  if (normalized === account.phone && password.trim() === account.password) {
+    return { ...DEMO_BUSINESS, phone: account.phone }
   }
   return null
 }

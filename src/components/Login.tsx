@@ -2,8 +2,9 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   authenticateBusiness,
+  claimBusiness,
   findCustomer,
-  formatPhone,
+  hasBusinessAccount,
   normalizePhone,
 } from '../lib/storage'
 import type { Session } from '../lib/types'
@@ -19,6 +20,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [shake, setShake] = useState(false)
+  const claimed = hasBusinessAccount()
 
   function flashError(message: string) {
     setError(message)
@@ -46,11 +48,29 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
 
   function handleBusiness(e: FormEvent) {
     e.preventDefault()
-    const business = authenticateBusiness(phone, password)
-    if (!business) {
-      flashError('Phone or password is incorrect.')
+    const digits = normalizePhone(phone)
+    if (digits.length < 10) {
+      flashError('Enter a valid phone number.')
       return
     }
+    if (password.trim().length < 4) {
+      flashError('Password must be at least 4 characters.')
+      return
+    }
+
+    const business = claimed
+      ? authenticateBusiness(phone, password)
+      : claimBusiness(phone, password)
+
+    if (!business) {
+      flashError(
+        claimed
+          ? 'Phone or password is incorrect.'
+          : 'Could not create studio access. Try again.',
+      )
+      return
+    }
+
     onBusinessReady({
       role: 'business',
       phone: business.phone,
@@ -94,7 +114,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
       ) : (
         <form className="panel slide-up" onSubmit={handleBusiness}>
           <div className="panel__header">
-            <h2>Business login</h2>
+            <h2>{claimed ? 'Business login' : 'Claim demo studio'}</h2>
             <button
               type="button"
               className="linkish"
@@ -113,7 +133,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              placeholder="(555) 010-0100"
+              placeholder="(555) 123-4567"
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value)
@@ -125,7 +145,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
             <span>Password</span>
             <input
               type="password"
-              autoComplete="current-password"
+              autoComplete={claimed ? 'current-password' : 'new-password'}
               placeholder="••••••••"
               value={password}
               onChange={(e) => {
@@ -136,10 +156,12 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
           </label>
           {error ? <p className="form-error">{error}</p> : null}
           <button type="submit" className="btn btn--primary">
-            Sign in
+            {claimed ? 'Sign in' : 'Create studio access'}
           </button>
           <p className="hint">
-            Sample studio: {formatPhone('5550100')} / demo1234
+            {claimed
+              ? 'Owner access for this browser only.'
+              : 'Choose any phone and password. Saved only in this browser.'}
           </p>
         </form>
       )}
@@ -151,7 +173,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
           onClick={() => {
             setMode('business')
             setError('')
-            setPhone('5550100')
+            setPhone('')
             setPassword('')
           }}
         >

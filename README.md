@@ -11,9 +11,9 @@ npm run dev
 
 Open `http://127.0.0.1:5173`.
 
-## Demo accounts
+## Demo usage
 
 - **Customer:** any 10-digit phone; full name collected once on first login
-- **Business:** `(555) 010-0100` / `demo1234`
+- **Business:** on first visit, choose any phone and password to claim the demo studio; later visits reuse those credentials. Credentials are stored only in this browser’s `localStorage` — nothing is hardcoded in the app.
 
 Data persists in `localStorage` for this browser.

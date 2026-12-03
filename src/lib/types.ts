@@ -17,13 +17,18 @@ export type Appointment = {
   createdAt: string
 }
 
+/** Public studio profile — no credentials. */
 export type Business = {
   id: string
   name: string
-  phone: string
-  password: string
   category: string
   services: string[]
+}
+
+/** Owner login data — stored only in localStorage, never in source. */
+export type BusinessAccount = {
+  phone: string
+  password: string
 }
 
 export type Customer = {
