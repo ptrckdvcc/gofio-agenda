@@ -25,10 +25,10 @@ export type Business = {
   services: string[]
 }
 
-/** Owner login data — stored only in localStorage, never in source. */
+/** Owner login data — password stored as a SHA-256 hex digest only. */
 export type BusinessAccount = {
   phone: string
-  password: string
+  passwordHash: string
 }
 
 export type Customer = {

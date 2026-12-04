@@ -30,8 +30,14 @@ export const DEMO_OWNER_PHONE = '34624995407'
 /** Owner numbers are Spanish; login validation always uses +34. */
 export const DEMO_OWNER_PREFIX = '34'
 
-const OWNER_SEED_VERSION = 'owner-v1'
-const DEMO_OWNER_PASSWORD = 'lama-demo'
+const OWNER_SEED_VERSION = 'owner-v2'
+
+/**
+ * SHA-256 of the demo owner passphrase (hex). The passphrase itself is not
+ * stored in source — compare typed input via hashPassword().
+ */
+const DEMO_OWNER_PASSWORD_HASH =
+  'acb62387e7c9dd34ac0bf232efb9040722932890dcf453e56229a17c8792bf0d'
 
 /** Sample studio profile — service ids are translated in the UI. */
 export const DEMO_BUSINESS: Business = {
@@ -39,6 +45,14 @@ export const DEMO_BUSINESS: Business = {
   name: 'Studio Teal',
   category: 'physio',
   services: ['initial', 'followup', 'massage'],
+}
+
+async function hashPassword(password: string): Promise<string> {
+  const data = new TextEncoder().encode(password.trim())
+  const digest = await crypto.subtle.digest('SHA-256', data)
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('')
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -57,11 +71,12 @@ function writeJson(key: string, value: unknown) {
 
 function ensureOwnerAccountSeed() {
   if (localStorage.getItem(KEYS.ownerSeed) === OWNER_SEED_VERSION) {
-    if (getBusinessAccount()) return
+    const existing = getBusinessAccount()
+    if (existing?.passwordHash && existing.phone === DEMO_OWNER_PHONE) return
   }
   writeJson(KEYS.businessAccount, {
     phone: DEMO_OWNER_PHONE,
-    password: DEMO_OWNER_PASSWORD,
+    passwordHash: DEMO_OWNER_PASSWORD_HASH,
   } satisfies BusinessAccount)
   localStorage.setItem(KEYS.ownerSeed, OWNER_SEED_VERSION)
 }
@@ -208,19 +223,19 @@ export function getBusinessAccount(): BusinessAccount | null {
   return readJson<BusinessAccount | null>(KEYS.businessAccount, null)
 }
 
-/** Owner login only — account is seeded; no create/claim flow. */
-export function authenticateBusiness(
+/** Owner login only — account is seeded with a password hash; no create/claim flow. */
+export async function authenticateBusiness(
   phone: string,
   password: string,
-): (Business & { phone: string }) | null {
+): Promise<(Business & { phone: string }) | null> {
   ensureOwnerAccountSeed()
   const account = getBusinessAccount()
-  if (!account) return null
+  if (!account?.passwordHash) return null
   const normalized = normalizePhoneForPrefix(phone, DEMO_OWNER_PREFIX)
-  if (normalized === account.phone && password.trim() === account.password) {
-    return { ...DEMO_BUSINESS, phone: account.phone }
-  }
-  return null
+  if (normalized !== account.phone) return null
+  const incoming = await hashPassword(password)
+  if (incoming !== account.passwordHash) return null
+  return { ...DEMO_BUSINESS, phone: account.phone }
 }
 
 export function isValidOwnerPhone(phone: string): boolean {

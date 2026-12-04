@@ -53,7 +53,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
     )
   }
 
-  function handleBusiness(e: FormEvent) {
+  async function handleBusiness(e: FormEvent) {
     e.preventDefault()
     if (!isValidOwnerPhone(phone)) {
       flashError(t('invalidOwnerPhone'))
@@ -64,7 +64,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
       return
     }
 
-    const business = authenticateBusiness(phone, password)
+    const business = await authenticateBusiness(phone, password)
     if (!business) {
       flashError(t('badCredentials'))
       return
