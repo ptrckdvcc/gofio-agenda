@@ -11,7 +11,7 @@
     "server": {
       "root": "server",
       "framework": "express",
-      "buildCommand": "prisma generate"
+      "buildCommand": "bash scripts/vercel-build.sh"
     }
   },
   "rewrites": [

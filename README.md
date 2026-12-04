@@ -41,9 +41,9 @@ npm install
 
 # API deps + schema + seed
 cd server
-cp .env.example .env   # if needed
+cp .env.example .env   # if needed (set DATABASE_URL and DATABASE_URL_UNPOOLED)
 npm install
-npx prisma db push
+npx prisma migrate dev
 npm run db:seed
 cd ..
 ```
@@ -83,7 +83,24 @@ Then open `http://127.0.0.1:3001`. **Do not** open `dist/` with a plain static s
 | `app` | `.` (Vite) | `/*` |
 | `server` | `server` (Express) | `/api/*` |
 
-The browser uses relative `/api/...` fetches (no hardcoded API host). Set `DATABASE_URL`, `JWT_SECRET`, and `TOKEN_ENCRYPTION_KEY` on the Vercel project for the `server` service. Proposal / confirmation notes live with the cloud agent run, not in this repo.
+The browser uses relative `/api/...` fetches (no hardcoded API host). Set `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `JWT_SECRET`, and `TOKEN_ENCRYPTION_KEY` on the Vercel project for the `server` service (Neon Marketplace injects the DB URLs). Proposal / confirmation notes live with the cloud agent run, not in this repo.
+
+### Database migrations (Prisma)
+
+Schema changes go through Prisma migrations — do not use `db push` against shared/prod DBs.
+
+1. Locally (with Postgres running and both `DATABASE_URL` / `DATABASE_URL_UNPOOLED` set):
+
+   ```bash
+   cd server
+   npx prisma migrate dev --name <short_description>
+   ```
+
+2. Commit the new folder under `server/prisma/migrations/`.
+
+3. Deploy to Vercel. On **Production** only, the server build runs `prisma migrate deploy` (after marking baseline `0_init` applied when needed). **Preview** builds skip migrate because Preview and Production share the same Neon database.
+
+Baseline migration `0_init` matches the agenda models only (`Business`, `Customer`, `Appointment`, `WhatsAppCredential`). Neon Auth tables in the same database are intentionally left alone.
 
 ## Schema (Postgres)
 
