@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { formatPhone } from '../lib/storage'
 
 type Props = {
   phone: string
@@ -29,7 +30,7 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
       <div className="onboarding__copy fade-in">
         <img src="/lama-logo.jpg" alt="" className="onboarding__mark" />
         <h1>Welcome to Lama</h1>
-        <p>Just your name — that’s all we need to book with {phoneDisplay(phone)}.</p>
+        <p>Book with {formatPhone(phone)}.</p>
       </div>
       <form className="panel slide-up" onSubmit={handleSubmit}>
         <label className="field">
@@ -53,11 +54,4 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
       </form>
     </main>
   )
-}
-
-function phoneDisplay(phone: string) {
-  if (phone.length === 10) {
-    return `(${phone.slice(0, 3)}) ${phone.slice(3, 6)}-${phone.slice(6)}`
-  }
-  return phone
 }

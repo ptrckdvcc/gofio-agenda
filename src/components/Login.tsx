@@ -5,6 +5,7 @@ import {
   claimBusiness,
   findCustomer,
   hasBusinessAccount,
+  isValidSpanishPhone,
   normalizePhone,
 } from '../lib/storage'
 import type { Session } from '../lib/types'
@@ -13,6 +14,8 @@ type Props = {
   onCustomerReady: (session: Session, needsName: boolean) => void
   onBusinessReady: (session: Session) => void
 }
+
+const PHONE_PLACEHOLDER = '+34 612 345 678'
 
 export function Login({ onCustomerReady, onBusinessReady }: Props) {
   const [mode, setMode] = useState<'customer' | 'business'>('customer')
@@ -31,8 +34,8 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
   function handleCustomer(e: FormEvent) {
     e.preventDefault()
     const digits = normalizePhone(phone)
-    if (digits.length < 10) {
-      flashError('Enter a valid phone number.')
+    if (!isValidSpanishPhone(digits)) {
+      flashError('Enter a valid Spanish mobile (+34).')
       return
     }
     const existing = findCustomer(digits)
@@ -49,8 +52,8 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
   function handleBusiness(e: FormEvent) {
     e.preventDefault()
     const digits = normalizePhone(phone)
-    if (digits.length < 10) {
-      flashError('Enter a valid phone number.')
+    if (!isValidSpanishPhone(digits)) {
+      flashError('Enter a valid Spanish mobile (+34).')
       return
     }
     if (password.trim().length < 4) {
@@ -96,7 +99,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              placeholder="(555) 123-4567"
+              placeholder={PHONE_PLACEHOLDER}
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value)
@@ -109,7 +112,6 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
           <button type="submit" className="btn btn--primary">
             Continue
           </button>
-          <p className="hint">No password needed. We’ll only ask for your name once.</p>
         </form>
       ) : (
         <form className="panel slide-up" onSubmit={handleBusiness}>
@@ -133,7 +135,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              placeholder="(555) 123-4567"
+              placeholder={PHONE_PLACEHOLDER}
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value)
@@ -158,11 +160,6 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
           <button type="submit" className="btn btn--primary">
             {claimed ? 'Sign in' : 'Create studio access'}
           </button>
-          <p className="hint">
-            {claimed
-              ? 'Owner access for this browser only.'
-              : 'Choose any phone and password. Saved only in this browser.'}
-          </p>
         </form>
       )}
 

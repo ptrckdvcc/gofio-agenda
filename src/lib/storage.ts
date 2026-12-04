@@ -105,14 +105,27 @@ export function cancelAppointment(id: string) {
   )
 }
 
+/** Digits only; Spanish national 9-digit mobiles become +34 (stored as 34…). */
 export function normalizePhone(phone: string): string {
-  return phone.replace(/\D/g, '')
+  let digits = phone.replace(/\D/g, '')
+  if (digits.startsWith('00')) digits = digits.slice(2)
+  if (digits.length === 9 && /^[67]\d{8}$/.test(digits)) {
+    return `34${digits}`
+  }
+  return digits
 }
 
+/** Spanish mobile: +34 + 9 digits starting with 6 or 7. */
+export function isValidSpanishPhone(phone: string): boolean {
+  return /^34[67]\d{8}$/.test(normalizePhone(phone))
+}
+
+/** Display as +34 612 345 678 */
 export function formatPhone(phone: string): string {
   const digits = normalizePhone(phone)
-  if (digits.length === 10) {
-    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`
+  if (/^34[67]\d{8}$/.test(digits)) {
+    const national = digits.slice(2)
+    return `+34 ${national.slice(0, 3)} ${national.slice(3, 6)} ${national.slice(6)}`
   }
   return phone
 }
@@ -132,7 +145,7 @@ export function claimBusiness(
 ): (Business & { phone: string }) | null {
   if (hasBusinessAccount()) return null
   const normalized = normalizePhone(phone)
-  if (normalized.length < 10 || password.trim().length < 4) return null
+  if (!isValidSpanishPhone(normalized) || password.trim().length < 4) return null
   writeJson(KEYS.businessAccount, {
     phone: normalized,
     password: password.trim(),
