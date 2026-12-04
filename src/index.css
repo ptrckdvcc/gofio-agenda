@@ -789,6 +789,25 @@ a.eyebrow--link:focus-visible {
   border-top: 1px solid var(--line);
 }
 
+.type-admin-list li.is-renaming {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.type-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.type-rename-form {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+
 .type-admin-list li:first-child {
   border-top: 0;
   padding-top: 4px;

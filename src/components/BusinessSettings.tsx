@@ -6,6 +6,7 @@ import {
   getWhatsAppSettings,
   listMyAppointmentTypes,
   saveWhatsAppSettings,
+  updateAppointmentType,
   updateBusinessProfile,
   type PublicBusiness,
 } from '../lib/api'
@@ -63,6 +64,9 @@ export function BusinessSettings({
     DEFAULT_DURATION_MINUTES,
   )
   const [typeError, setTypeError] = useState('')
+  const [renamingTypeId, setRenamingTypeId] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [renameError, setRenameError] = useState('')
   const [profileName, setProfileName] = useState(business.name || '')
   const [profileAddress, setProfileAddress] = useState(
     () => business.address || '',
@@ -195,7 +199,40 @@ export function BusinessSettings({
     }
   }
 
+  function startRenameType(item: AppointmentType) {
+    setRenamingTypeId(item.id)
+    setRenameDraft(item.title)
+    setRenameError('')
+  }
+
+  function cancelRenameType() {
+    setRenamingTypeId(null)
+    setRenameDraft('')
+    setRenameError('')
+  }
+
+  async function handleRenameType(e: FormEvent) {
+    e.preventDefault()
+    if (!renamingTypeId) return
+    const title = renameDraft.trim()
+    if (title.length < 1) {
+      setRenameError(t('typeTitleRequired'))
+      return
+    }
+    try {
+      const result = await updateAppointmentType(renamingTypeId, { title })
+      setTypes((prev) =>
+        prev.map((item) => (item.id === result.type.id ? result.type : item)),
+      )
+      cancelRenameType()
+      flashSaved()
+    } catch {
+      setRenameError(t('typeTitleRequired'))
+    }
+  }
+
   async function handleDeleteType(id: string) {
+    if (renamingTypeId === id) cancelRenameType()
     await deleteAppointmentType(id)
     setTypes((prev) => prev.filter((item) => item.id !== id))
     flashSaved()
@@ -286,20 +323,72 @@ export function BusinessSettings({
         ) : (
           <ul className="type-admin-list">
             {types.map((item) => (
-              <li key={item.id}>
-                <div>
-                  <strong>{item.title}</strong>
-                  <span>
-                    {formatDurationLabel(item.durationMinutes, locale)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="linkish linkish--danger"
-                  onClick={() => void handleDeleteType(item.id)}
-                >
-                  {t('deleteType')}
-                </button>
+              <li
+                key={item.id}
+                className={
+                  renamingTypeId === item.id ? 'is-renaming' : undefined
+                }
+              >
+                {renamingTypeId === item.id ? (
+                  <form
+                    className="type-rename-form"
+                    onSubmit={(e) => void handleRenameType(e)}
+                  >
+                    <label className="field">
+                      <span>{t('typeTitle')}</span>
+                      <input
+                        type="text"
+                        maxLength={80}
+                        autoFocus
+                        value={renameDraft}
+                        onChange={(e) => {
+                          setRenameDraft(e.target.value)
+                          setRenameError('')
+                        }}
+                      />
+                    </label>
+                    {renameError ? (
+                      <p className="form-error">{renameError}</p>
+                    ) : null}
+                    <div className="type-admin-actions">
+                      <button type="submit" className="btn btn--primary">
+                        {t('saveRename')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        onClick={cancelRenameType}
+                      >
+                        {t('cancel')}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <span>
+                        {formatDurationLabel(item.durationMinutes, locale)}
+                      </span>
+                    </div>
+                    <div className="type-admin-actions">
+                      <button
+                        type="button"
+                        className="linkish"
+                        onClick={() => startRenameType(item)}
+                      >
+                        {t('renameType')}
+                      </button>
+                      <button
+                        type="button"
+                        className="linkish linkish--danger"
+                        onClick={() => void handleDeleteType(item.id)}
+                      >
+                        {t('deleteType')}
+                      </button>
+                    </div>
+                  </>
+                )}
               </li>
             ))}
           </ul>
