@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   SLOT_TIMES,
   buildMonthGrid,
@@ -16,17 +17,26 @@ import {
   DEMO_BUSINESS,
   bookAppointment,
   cancelAppointment,
+  deleteCustomerAccount,
   getAppointmentsForBusiness,
   getAppointmentsForCustomer,
+  updateCustomerName,
 } from '../lib/storage'
 import type { Appointment, Session } from '../lib/types'
 
 type Props = {
   session: Session
   onLogout: () => void
+  onSessionUpdate: (session: Session) => void
+  onAccountDeleted: () => void
 }
 
-export function BookingCalendar({ session, onLogout }: Props) {
+export function BookingCalendar({
+  session,
+  onLogout,
+  onSessionUpdate,
+  onAccountDeleted,
+}: Props) {
   const { locale, t } = useLocale()
   const [month, setMonth] = useState(() => new Date())
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
@@ -37,6 +47,10 @@ export function BookingCalendar({ session, onLogout }: Props) {
   )
   const [toast, setToast] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const [editingName, setEditingName] = useState(false)
+  const [nameDraft, setNameDraft] = useState(session.name)
+  const [nameError, setNameError] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const businessBookings = useMemo(
     () => getAppointmentsForBusiness(DEMO_BUSINESS.id),
@@ -90,15 +104,59 @@ export function BookingCalendar({ session, onLogout }: Props) {
     showToast(t('canceled'))
   }
 
+  function openEditName() {
+    setNameDraft(session.name)
+    setNameError('')
+    setEditingName(true)
+    setConfirmDelete(false)
+    setConfirming(false)
+  }
+
+  function handleSaveName(e: FormEvent) {
+    e.preventDefault()
+    const trimmed = nameDraft.trim()
+    if (trimmed.length < 2) {
+      setNameError(t('enterName'))
+      return
+    }
+    updateCustomerName(session.phone, trimmed)
+    onSessionUpdate({ ...session, name: trimmed })
+    setEditingName(false)
+  }
+
+  function handleDeleteAccount() {
+    deleteCustomerAccount(session.phone)
+    setConfirmDelete(false)
+    onAccountDeleted()
+  }
+
   return (
     <main className="screen calendar">
       <header className="calendar__top fade-in">
         <div>
           <p className="eyebrow">{t('categoryPhysio')}</p>
           <h1>{DEMO_BUSINESS.name}</h1>
-          <p className="muted">
-            {t('hi', { name: session.name.split(' ')[0] })}
-          </p>
+          <div className="greeting-row">
+            <p className="greeting-row__hi">
+              {t('hi', { name: session.name })}
+            </p>
+            <div className="greeting-row__actions">
+              <button type="button" className="linkish" onClick={openEditName}>
+                {t('editName')}
+              </button>
+              <button
+                type="button"
+                className="linkish linkish--danger"
+                onClick={() => {
+                  setConfirmDelete(true)
+                  setEditingName(false)
+                  setConfirming(false)
+                }}
+              >
+                {t('deleteAccount')}
+              </button>
+            </div>
+          </div>
         </div>
         <button type="button" className="ghost-btn" onClick={onLogout}>
           {t('logOut')}
@@ -263,6 +321,74 @@ export function BookingCalendar({ session, onLogout }: Props) {
               onClick={() => setConfirming(false)}
             >
               {t('notNow')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {editingName ? (
+        <div className="sheet-backdrop" onClick={() => setEditingName(false)}>
+          <form
+            className="sheet"
+            role="dialog"
+            aria-label={t('editNameTitle')}
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveName}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('editNameTitle')}</h3>
+            <label className="field">
+              <span>{t('fullName')}</span>
+              <input
+                type="text"
+                autoComplete="name"
+                autoFocus
+                value={nameDraft}
+                onChange={(e) => {
+                  setNameDraft(e.target.value)
+                  setNameError('')
+                }}
+              />
+            </label>
+            {nameError ? <p className="form-error">{nameError}</p> : null}
+            <button type="submit" className="btn btn--primary">
+              {t('saveName')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setEditingName(false)}
+            >
+              {t('cancel')}
+            </button>
+          </form>
+        </div>
+      ) : null}
+
+      {confirmDelete ? (
+        <div className="sheet-backdrop" onClick={() => setConfirmDelete(false)}>
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('deleteTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('deleteTitle')}</h3>
+            <p>{t('deleteWarning')}</p>
+            <button
+              type="button"
+              className="btn btn--danger"
+              onClick={handleDeleteAccount}
+            >
+              {t('deleteConfirm')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setConfirmDelete(false)}
+            >
+              {t('cancel')}
             </button>
           </div>
         </div>

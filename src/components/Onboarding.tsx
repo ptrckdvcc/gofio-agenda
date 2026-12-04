@@ -31,7 +31,7 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
       </button>
       <div className="onboarding__copy fade-in">
         <img src="/lama-logo.jpg" alt="" className="onboarding__mark" />
-        <h1>{t('welcome')}</h1>
+        <h1>{t('createAccountTitle')}</h1>
         <p>{t('bookWith', { phone: formatPhone(phone) })}</p>
       </div>
       <form className="panel slide-up" onSubmit={handleSubmit}>
@@ -51,7 +51,7 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
         </label>
         {error ? <p className="form-error">{error}</p> : null}
         <button type="submit" className="btn btn--primary">
-          {t('saveContinue')}
+          {t('createAccount')}
         </button>
       </form>
     </main>

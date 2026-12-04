@@ -86,7 +86,12 @@ export default function App() {
       ) : null}
 
       {view === 'customer' && session ? (
-        <BookingCalendar session={session} onLogout={logout} />
+        <BookingCalendar
+          session={session}
+          onLogout={logout}
+          onSessionUpdate={(next) => persist(next)}
+          onAccountDeleted={logout}
+        />
       ) : null}
 
       {view === 'business' && session ? (

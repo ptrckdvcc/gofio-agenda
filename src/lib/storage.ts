@@ -71,6 +71,33 @@ export function upsertCustomer(customer: Customer) {
   writeJson(KEYS.customers, list)
 }
 
+export function updateCustomerName(phone: string, name: string) {
+  const normalized = normalizePhone(phone)
+  const trimmed = name.trim()
+  upsertCustomer({ phone: normalized, name: trimmed })
+  writeJson(
+    KEYS.appointments,
+    getAppointments().map((apt) =>
+      apt.customerPhone === normalized
+        ? { ...apt, customerName: trimmed }
+        : apt,
+    ),
+  )
+}
+
+/** Remove the customer and every appointment booked under that phone. */
+export function deleteCustomerAccount(phone: string) {
+  const normalized = normalizePhone(phone)
+  writeJson(
+    KEYS.customers,
+    getCustomers().filter((c) => c.phone !== normalized),
+  )
+  writeJson(
+    KEYS.appointments,
+    getAppointments().filter((a) => a.customerPhone !== normalized),
+  )
+}
+
 export function getAppointments(): Appointment[] {
   return readJson<Appointment[]>(KEYS.appointments, [])
 }

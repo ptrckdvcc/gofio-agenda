@@ -308,6 +308,40 @@ img {
   gap: 12px;
 }
 
+.greeting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 10px;
+  margin-top: 6px;
+}
+
+.greeting-row__hi {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.greeting-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.linkish--danger {
+  color: var(--danger);
+}
+
+.btn--danger {
+  background: var(--danger);
+  color: white;
+  box-shadow: 0 10px 24px rgba(220, 38, 38, 0.22);
+}
+
+.btn--danger:active {
+  transform: scale(0.98);
+}
+
 .eyebrow {
   margin: 0 0 4px;
   text-transform: uppercase;
