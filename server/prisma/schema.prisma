@@ -11,6 +11,7 @@ datasource db {
 model Business {
   id            String   @id @default(cuid())
   name          String
+  address       String   @default("")
   category      String
   services      String[]
   callingPrefix String   @default("34")
@@ -19,8 +20,9 @@ model Business {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  appointments Appointment[]
-  whatsapp     WhatsAppCredential?
+  appointments     Appointment[]
+  appointmentTypes AppointmentType[]
+  whatsapp         WhatsAppCredential?
 }
 
 model Customer {
@@ -33,19 +35,37 @@ model Customer {
   appointments Appointment[]
 }
 
-model Appointment {
-  id            String   @id @default(cuid())
-  businessId    String
-  customerId    String
-  customerPhone String
-  customerName  String
-  date          String
-  time          String
-  service       String
-  createdAt     DateTime @default(now())
+model AppointmentType {
+  id              String   @id @default(cuid())
+  businessId      String
+  title           String
+  durationMinutes Int
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@index([businessId, sortOrder])
+}
+
+model Appointment {
+  id                String   @id @default(cuid())
+  businessId        String
+  customerId        String
+  customerPhone     String
+  customerName      String
+  date              String
+  time              String
+  service           String
+  durationMinutes   Int      @default(60)
+  appointmentTypeId String?
+  createdAt         DateTime @default(now())
+
+  business        Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer        Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  appointmentType AppointmentType? @relation(fields: [appointmentTypeId], references: [id], onDelete: SetNull)
 
   @@unique([businessId, date, time])
   @@index([customerPhone])

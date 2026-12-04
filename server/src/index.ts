@@ -15,6 +15,12 @@ import {
 import { encryptSecret } from './crypto.js'
 import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
+import {
+  DEFAULT_DURATION_MINUTES,
+  isAllowedDuration,
+  isStartWithinWindows,
+  overlapsBusy,
+} from './slots.js'
 import { ensureDemoBusiness } from './seed.js'
 
 const app = express()
@@ -28,6 +34,7 @@ function digits(phone: string, prefix = DEFAULT_CALLING_PREFIX) {
 function publicBusiness(business: {
   id: string
   name: string
+  address: string
   category: string
   services: string[]
   callingPrefix: string
@@ -36,6 +43,7 @@ function publicBusiness(business: {
   return {
     id: business.id,
     name: business.name,
+    address: business.address,
     category: business.category,
     services: business.services,
     callingPrefix: business.callingPrefix,
@@ -48,9 +56,23 @@ app.get('/api/health', (_req, res) => {
 })
 
 app.get('/api/business/public', async (_req, res) => {
-  // After migrate-only deploys the Business table can be empty — seed demo owner.
-  const business = await ensureDemoBusiness()
-  res.json(publicBusiness(business))
+  try {
+    // After migrate-only deploys the Business table can be empty — seed demo owner.
+    const business = await ensureDemoBusiness()
+    res.json(publicBusiness(business))
+  } catch (err) {
+    // Shared Neon may lag a Preview deploy before migrate finishes; never hang the UI.
+    console.error('public business failed', err)
+    res.json({
+      id: 'biz-studio-teal',
+      name: 'Studio Teal',
+      address: 'Calle Joaquin Costa 16, 35077',
+      category: 'physio',
+      services: ['initial', 'followup', 'massage'],
+      callingPrefix: '34',
+      phone: '34624995407',
+    })
+  }
 })
 
 /** Authenticated owner profile — registered before /:id routes. */
@@ -78,6 +100,8 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
     .object({
       phone: z.string().min(8).optional(),
       callingPrefix: z.string().min(1).optional(),
+      name: z.string().min(1).max(120).optional(),
+      address: z.string().max(200).optional(),
     })
     .safeParse(req.body)
   if (!body.success) {
@@ -93,9 +117,16 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
   }
   const prefix =
     body.data.callingPrefix || current.callingPrefix || DEFAULT_CALLING_PREFIX
-  const data: { phone?: string; callingPrefix?: string } = {}
+  const data: {
+    phone?: string
+    callingPrefix?: string
+    name?: string
+    address?: string
+  } = {}
   if (body.data.phone) data.phone = digits(body.data.phone, prefix)
   if (body.data.callingPrefix) data.callingPrefix = body.data.callingPrefix
+  if (body.data.name !== undefined) data.name = body.data.name.trim()
+  if (body.data.address !== undefined) data.address = body.data.address.trim()
   try {
     const business = await prisma.business.update({
       where: { id: req.user.businessId },
@@ -183,13 +214,164 @@ app.put('/api/business/me/whatsapp', requireBusiness, async (req, res) => {
   })
 })
 
-/** Busy slots only — no customer PII. */
-app.get('/api/business/:id/availability', async (req, res) => {
-  const slots = await prisma.appointment.findMany({
-    where: { businessId: req.params.id },
-    select: { date: true, time: true },
+app.get('/api/business/me/appointment-types', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const types = await prisma.appointmentType.findMany({
+    where: { businessId: req.user.businessId },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
   })
-  res.json({ slots })
+  res.json({
+    types: types.map((item) => ({
+      id: item.id,
+      title: item.title,
+      durationMinutes: item.durationMinutes,
+      sortOrder: item.sortOrder,
+    })),
+  })
+})
+
+app.post('/api/business/me/appointment-types', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const body = z
+    .object({
+      title: z.string().min(1).max(80),
+      durationMinutes: z.number().int(),
+    })
+    .safeParse(req.body)
+  if (!body.success || !isAllowedDuration(body.data.durationMinutes)) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  const count = await prisma.appointmentType.count({
+    where: { businessId: req.user.businessId },
+  })
+  const created = await prisma.appointmentType.create({
+    data: {
+      businessId: req.user.businessId,
+      title: body.data.title.trim(),
+      durationMinutes: body.data.durationMinutes,
+      sortOrder: count,
+    },
+  })
+  res.status(201).json({
+    type: {
+      id: created.id,
+      title: created.title,
+      durationMinutes: created.durationMinutes,
+      sortOrder: created.sortOrder,
+    },
+  })
+})
+
+app.patch(
+  '/api/business/me/appointment-types/:id',
+  requireBusiness,
+  async (req, res) => {
+    if (req.user?.role !== 'business') {
+      res.status(403).json({ error: 'Forbidden' })
+      return
+    }
+    const body = z
+      .object({
+        title: z.string().min(1).max(80).optional(),
+        durationMinutes: z.number().int().optional(),
+      })
+      .safeParse(req.body)
+    if (!body.success) {
+      res.status(400).json({ error: 'Invalid payload' })
+      return
+    }
+    if (
+      body.data.durationMinutes !== undefined &&
+      !isAllowedDuration(body.data.durationMinutes)
+    ) {
+      res.status(400).json({ error: 'Invalid duration' })
+      return
+    }
+    const existing = await prisma.appointmentType.findFirst({
+      where: { id: req.params.id, businessId: req.user.businessId },
+    })
+    if (!existing) {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
+    const updated = await prisma.appointmentType.update({
+      where: { id: existing.id },
+      data: {
+        title: body.data.title?.trim() ?? undefined,
+        durationMinutes: body.data.durationMinutes,
+      },
+    })
+    res.json({
+      type: {
+        id: updated.id,
+        title: updated.title,
+        durationMinutes: updated.durationMinutes,
+        sortOrder: updated.sortOrder,
+      },
+    })
+  },
+)
+
+app.delete(
+  '/api/business/me/appointment-types/:id',
+  requireBusiness,
+  async (req, res) => {
+    if (req.user?.role !== 'business') {
+      res.status(403).json({ error: 'Forbidden' })
+      return
+    }
+    const existing = await prisma.appointmentType.findFirst({
+      where: { id: req.params.id, businessId: req.user.businessId },
+    })
+    if (!existing) {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
+    await prisma.appointmentType.delete({ where: { id: existing.id } })
+    res.json({ ok: true })
+  },
+)
+
+/** Busy slots only — no customer PII. Includes duration for adaptive overlap. */
+app.get('/api/business/:id/availability', async (req, res) => {
+  try {
+    const slots = await prisma.appointment.findMany({
+      where: { businessId: req.params.id },
+      select: { date: true, time: true, durationMinutes: true },
+    })
+    res.json({ slots })
+  } catch (err) {
+    console.error('availability failed', err)
+    res.json({ slots: [] })
+  }
+})
+
+/** Public cita types for a business (empty → client uses 1h default, no picker). */
+app.get('/api/business/:id/appointment-types', async (req, res) => {
+  try {
+    const types = await prisma.appointmentType.findMany({
+      where: { businessId: req.params.id },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    })
+    res.json({
+      types: types.map((item) => ({
+        id: item.id,
+        title: item.title,
+        durationMinutes: item.durationMinutes,
+        sortOrder: item.sortOrder,
+      })),
+    })
+  } catch (err) {
+    console.error('appointment-types failed', err)
+    res.json({ types: [] })
+  }
 })
 
 app.post('/api/auth/customer', async (req, res) => {
@@ -273,14 +455,7 @@ app.post('/api/auth/business/login', async (req, res) => {
   res.json({
     token,
     session: { role: 'business', phone: business.phone, name: business.name },
-    business: {
-      id: business.id,
-      name: business.name,
-      category: business.category,
-      services: business.services,
-      callingPrefix: business.callingPrefix,
-      phone: business.phone,
-    },
+    business: publicBusiness(business),
   })
 })
 
@@ -354,7 +529,9 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
       businessId: z.string().min(1),
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       time: z.string().regex(/^\d{2}:\d{2}$/),
-      service: z.string().min(1),
+      service: z.string().min(1).optional(),
+      appointmentTypeId: z.string().min(1).optional(),
+      durationMinutes: z.number().int().optional(),
     })
     .safeParse(req.body)
   if (!body.success) {
@@ -381,6 +558,49 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
     res.status(409).json({ error: 'Already have an appointment' })
     return
   }
+
+  let service = body.data.service?.trim() || 'appointment'
+  let durationMinutes = DEFAULT_DURATION_MINUTES
+  let appointmentTypeId: string | null = null
+
+  if (body.data.appointmentTypeId) {
+    const type = await prisma.appointmentType.findFirst({
+      where: {
+        id: body.data.appointmentTypeId,
+        businessId: body.data.businessId,
+      },
+    })
+    if (!type) {
+      res.status(400).json({ error: 'Unknown appointment type' })
+      return
+    }
+    service = type.title
+    durationMinutes = type.durationMinutes
+    appointmentTypeId = type.id
+  } else if (body.data.durationMinutes !== undefined) {
+    if (!isAllowedDuration(body.data.durationMinutes)) {
+      res.status(400).json({ error: 'Invalid duration' })
+      return
+    }
+    durationMinutes = body.data.durationMinutes
+  }
+
+  if (!isStartWithinWindows(body.data.time, durationMinutes)) {
+    res.status(400).json({ error: 'Outside business hours' })
+    return
+  }
+
+  const dayBusy = await prisma.appointment.findMany({
+    where: { businessId: body.data.businessId, date: body.data.date },
+    select: { date: true, time: true, durationMinutes: true },
+  })
+  if (
+    overlapsBusy(body.data.time, durationMinutes, dayBusy, body.data.date)
+  ) {
+    res.status(409).json({ error: 'Slot unavailable' })
+    return
+  }
+
   try {
     const appointment = await prisma.appointment.create({
       data: {
@@ -390,7 +610,9 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
         customerName: customer.name,
         date: body.data.date,
         time: body.data.time,
-        service: body.data.service,
+        service,
+        durationMinutes,
+        appointmentTypeId,
       },
     })
     res.status(201).json({ appointment })

@@ -14,13 +14,23 @@ export type Appointment = {
   date: string // YYYY-MM-DD
   time: string // HH:mm
   service: string
+  durationMinutes: number
+  appointmentTypeId?: string | null
   createdAt: string
+}
+
+export type AppointmentType = {
+  id: string
+  title: string
+  durationMinutes: number
+  sortOrder: number
 }
 
 /** Public studio profile — no credentials. */
 export type Business = {
   id: string
   name: string
+  address: string
   category: string
   services: string[]
 }

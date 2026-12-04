@@ -1,19 +1,28 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
+  createAppointmentType,
+  deleteAppointmentType,
   getWhatsAppSettings,
+  listMyAppointmentTypes,
   saveWhatsAppSettings,
+  updateAppointmentType,
   updateBusinessProfile,
   type PublicBusiness,
 } from '../lib/api'
 import { useLocale } from '../lib/i18n'
 import { CALLING_PREFIXES } from '../lib/phone'
 import {
+  DURATION_OPTIONS,
+  DEFAULT_DURATION_MINUTES,
+  formatDurationLabel,
+} from '../lib/slots'
+import {
   formatOwnerPhone,
   getCallingPrefix,
   setCallingPrefix,
 } from '../lib/storage'
-import type { Session } from '../lib/types'
+import type { AppointmentType, Session } from '../lib/types'
 
 /** Placeholder only — never a real token; keeps the password field non-empty when saved. */
 const ACCESS_TOKEN_MASK = '************'
@@ -33,7 +42,7 @@ export function BusinessSettings({
   onBack,
   onBusinessUpdated,
 }: Props) {
-  const { t } = useLocale()
+  const { locale, t } = useLocale()
   const [selected, setSelected] = useState(
     () => business.callingPrefix || getCallingPrefix(),
   )
@@ -49,6 +58,20 @@ export function BusinessSettings({
   const [hasAccessToken, setHasAccessToken] = useState(false)
   const [whatsappEditing, setWhatsappEditing] = useState(true)
   const [saved, setSaved] = useState(false)
+  const [types, setTypes] = useState<AppointmentType[]>([])
+  const [typeTitle, setTypeTitle] = useState('')
+  const [typeDuration, setTypeDuration] = useState<number>(
+    DEFAULT_DURATION_MINUTES,
+  )
+  const [typeError, setTypeError] = useState('')
+  const [renamingTypeId, setRenamingTypeId] = useState<string | null>(null)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [renameError, setRenameError] = useState('')
+  const [profileName, setProfileName] = useState(business.name || '')
+  const [profileAddress, setProfileAddress] = useState(
+    () => business.address || '',
+  )
+  const [profileError, setProfileError] = useState('')
 
   function showSavedTokenMask() {
     setAccessToken(ACCESS_TOKEN_MASK)
@@ -70,6 +93,9 @@ export function BusinessSettings({
       .catch(() => {
         setWhatsappEditing(true)
       })
+    void listMyAppointmentTypes()
+      .then((result) => setTypes(result.types))
+      .catch(() => setTypes([]))
   }, [])
 
   const whatsappLocked =
@@ -129,6 +155,89 @@ export function BusinessSettings({
     setAccessToken(value)
   }
 
+  async function handleSaveProfile(e: FormEvent) {
+    e.preventDefault()
+    const name = profileName.trim()
+    if (name.length < 1) {
+      setProfileError(t('enterName'))
+      return
+    }
+    try {
+      const result = await updateBusinessProfile({
+        name,
+        address: profileAddress.trim(),
+      })
+      setProfileName(result.business.name)
+      setProfileAddress(result.business.address || '')
+      setProfileError('')
+      onBusinessUpdated(result.token, result.session, result.business)
+      flashSaved()
+    } catch {
+      setProfileError(t('enterName'))
+    }
+  }
+
+  async function handleAddType(e: FormEvent) {
+    e.preventDefault()
+    const title = typeTitle.trim()
+    if (title.length < 1) {
+      setTypeError(t('typeTitleRequired'))
+      return
+    }
+    try {
+      const result = await createAppointmentType({
+        title,
+        durationMinutes: typeDuration,
+      })
+      setTypes((prev) => [...prev, result.type])
+      setTypeTitle('')
+      setTypeDuration(DEFAULT_DURATION_MINUTES)
+      setTypeError('')
+      flashSaved()
+    } catch {
+      setTypeError(t('typeTitleRequired'))
+    }
+  }
+
+  function startRenameType(item: AppointmentType) {
+    setRenamingTypeId(item.id)
+    setRenameDraft(item.title)
+    setRenameError('')
+  }
+
+  function cancelRenameType() {
+    setRenamingTypeId(null)
+    setRenameDraft('')
+    setRenameError('')
+  }
+
+  async function handleRenameType(e: FormEvent) {
+    e.preventDefault()
+    if (!renamingTypeId) return
+    const title = renameDraft.trim()
+    if (title.length < 1) {
+      setRenameError(t('typeTitleRequired'))
+      return
+    }
+    try {
+      const result = await updateAppointmentType(renamingTypeId, { title })
+      setTypes((prev) =>
+        prev.map((item) => (item.id === result.type.id ? result.type : item)),
+      )
+      cancelRenameType()
+      flashSaved()
+    } catch {
+      setRenameError(t('typeTitleRequired'))
+    }
+  }
+
+  async function handleDeleteType(id: string) {
+    if (renamingTypeId === id) cancelRenameType()
+    await deleteAppointmentType(id)
+    setTypes((prev) => prev.filter((item) => item.id !== id))
+    flashSaved()
+  }
+
   async function handleSaveWhatsApp(e: FormEvent) {
     e.preventDefault()
     if (whatsappLocked) return
@@ -162,14 +271,159 @@ export function BusinessSettings({
           <button type="button" className="back-btn" onClick={onBack} aria-label={t('back')}>
             ←
           </button>
-          <p className="eyebrow" style={{ marginTop: 14 }}>
-            {t('settings')}
-          </p>
-          <h1>{t('settings')}</h1>
+          <h1 style={{ marginTop: 14 }}>{t('settings')}</h1>
         </div>
       </header>
 
       <section className="panel slide-up">
+        <h2>{t('businessProfile')}</h2>
+        <form
+          className="type-admin-form"
+          onSubmit={(e) => void handleSaveProfile(e)}
+        >
+          <label className="field">
+            <span>{t('businessName')}</span>
+            <input
+              type="text"
+              maxLength={120}
+              autoComplete="organization"
+              value={profileName}
+              onChange={(e) => {
+                setProfileName(e.target.value)
+                setProfileError('')
+              }}
+            />
+          </label>
+          <label className="field">
+            <span>{t('businessAddress')}</span>
+            <input
+              type="text"
+              maxLength={200}
+              autoComplete="street-address"
+              value={profileAddress}
+              onChange={(e) => setProfileAddress(e.target.value)}
+            />
+          </label>
+          <p className="muted">{t('businessAddressHelp')}</p>
+          {profileError ? <p className="form-error">{profileError}</p> : null}
+          <button type="submit" className="btn btn--primary">
+            {t('saveProfile')}
+          </button>
+        </form>
+      </section>
+
+      <section className="panel slide-up delay-1">
+        <h2>{t('appointmentTypes')}</h2>
+        <p className="muted">{t('appointmentTypesHelp')}</p>
+        {types.length === 0 ? (
+          <p className="muted empty-state">{t('noTypesYet')}</p>
+        ) : (
+          <ul className="type-admin-list">
+            {types.map((item) => (
+              <li
+                key={item.id}
+                className={
+                  renamingTypeId === item.id ? 'is-renaming' : undefined
+                }
+              >
+                {renamingTypeId === item.id ? (
+                  <form
+                    className="type-rename-form"
+                    onSubmit={(e) => void handleRenameType(e)}
+                  >
+                    <label className="field">
+                      <span>{t('typeTitle')}</span>
+                      <input
+                        type="text"
+                        maxLength={80}
+                        autoFocus
+                        value={renameDraft}
+                        onChange={(e) => {
+                          setRenameDraft(e.target.value)
+                          setRenameError('')
+                        }}
+                      />
+                    </label>
+                    {renameError ? (
+                      <p className="form-error">{renameError}</p>
+                    ) : null}
+                    <div className="type-admin-actions">
+                      <button type="submit" className="btn btn--primary">
+                        {t('saveRename')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--ghost"
+                        onClick={cancelRenameType}
+                      >
+                        {t('cancel')}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <span>
+                        {formatDurationLabel(item.durationMinutes, locale)}
+                      </span>
+                    </div>
+                    <div className="type-admin-actions">
+                      <button
+                        type="button"
+                        className="linkish"
+                        onClick={() => startRenameType(item)}
+                      >
+                        {t('renameType')}
+                      </button>
+                      <button
+                        type="button"
+                        className="linkish linkish--danger"
+                        onClick={() => void handleDeleteType(item.id)}
+                      >
+                        {t('deleteType')}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <form className="type-admin-form" onSubmit={(e) => void handleAddType(e)}>
+          <label className="field">
+            <span>{t('typeTitle')}</span>
+            <input
+              type="text"
+              maxLength={80}
+              value={typeTitle}
+              onChange={(e) => {
+                setTypeTitle(e.target.value)
+                setTypeError('')
+              }}
+            />
+          </label>
+          <label className="field">
+            <span>{t('typeDuration')}</span>
+            <select
+              value={typeDuration}
+              onChange={(e) => setTypeDuration(Number(e.target.value))}
+            >
+              {DURATION_OPTIONS.map((mins) => (
+                <option key={mins} value={mins}>
+                  {formatDurationLabel(mins, locale)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {typeError ? <p className="form-error">{typeError}</p> : null}
+          <button type="submit" className="btn btn--primary">
+            {t('addType')}
+          </button>
+        </form>
+      </section>
+
+      <section className="panel slide-up delay-1">
         <h2>{t('ownerPhone')}</h2>
         <p className="muted">{t('ownerPhoneHelp')}</p>
         {editingPhone ? (
