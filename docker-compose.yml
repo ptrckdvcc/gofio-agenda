@@ -3,13 +3,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: lama
-      POSTGRES_PASSWORD: lama
-      POSTGRES_DB: lama
+      POSTGRES_USER: gofio
+      POSTGRES_PASSWORD: gofio
+      POSTGRES_DB: gofio
     ports:
-      - "5432:5432"
+      - '5432:5432'
     volumes:
-      - lama_pg:/var/lib/postgresql/data
+      - gofio_pg:/var/lib/postgresql/data
 
 volumes:
-  lama_pg:
+  gofio_pg:

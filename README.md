@@ -1,8 +1,10 @@
-# Lama
+# Gofio
 
 Mobile-first appointment booking for small businesses (physiotherapists, psychologists, hairdressers, and similar studios).
 
 Spanish is the default UI language (EN/ES switcher in the app).
+
+**Repo:** https://github.com/ptrckdvcc/gofio
 
 ## Stack
 
@@ -27,8 +29,8 @@ Create a DB/user matching `server/.env.example`, for example:
 
 ```bash
 sudo service postgresql start
-sudo -u postgres psql -c "CREATE USER lama WITH PASSWORD 'lama' SUPERUSER;"
-sudo -u postgres psql -c "CREATE DATABASE lama OWNER lama;"
+sudo -u postgres psql -c "CREATE USER gofio WITH PASSWORD 'gofio' SUPERUSER;"
+sudo -u postgres psql -c "CREATE DATABASE gofio OWNER gofio;"
 ```
 
 ## Setup
@@ -49,7 +51,7 @@ cd ..
 Seed creates the demo business owner:
 
 - Phone: `+34 624 995 407` (`34624995407`)
-- Password: value of `DEMO_OWNER_PASSWORD` in `server/.env` (default `lama-demo`)
+- Password: value of `DEMO_OWNER_PASSWORD` in `server/.env` (default `gofio-demo`)
 
 WhatsApp access tokens are encrypted at rest with `TOKEN_ENCRYPTION_KEY` (AES-256-GCM) and are **never** returned to the client.
 
@@ -83,9 +85,9 @@ Then open `http://127.0.0.1:3001`. **Do not** open `dist/` with a plain static s
 
 ## Still client-only
 
-- UI language preference (`lama.locale`)
+- UI language preference (`gofio.locale`)
 - Calling-prefix preference cache in `localStorage` (also stored on `Business` when saved from Settings)
-- JWT + session snapshot in `localStorage` (`lama.token`, `lama.session`) — not booking data
+- JWT + session snapshot in `localStorage` (`gofio.token`, `gofio.session`) — not booking data
 - Portrait gate / layout preferences
 
 Auth, customers, appointments, and WhatsApp credentials live in Postgres via the API.

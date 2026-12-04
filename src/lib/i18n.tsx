@@ -10,7 +10,7 @@ import {
 
 export type Locale = 'es' | 'en'
 
-const LOCALE_KEY = 'lama.locale'
+const LOCALE_KEY = 'gofio.locale'
 
 const messages = {
   es: {
@@ -30,8 +30,8 @@ const messages = {
       'No se puede conectar con el servidor. Arranca la API (npm run dev) e inténtalo de nuevo.',
     forgotPassword: '¿Olvidaste la contraseña?',
     forgotPasswordMessage:
-      'Hola, necesito restablecer la contraseña de mi cuenta de negocio en Lama.',
-    welcome: 'Bienvenido a Lama',
+      'Hola, necesito restablecer la contraseña de mi cuenta de negocio en Gofio.',
+    welcome: 'Bienvenido a Gofio',
     createAccountTitle: 'Crea tu cuenta',
     bookWith: 'Reserva con {phone}.',
     fullName: 'Nombre completo',
@@ -66,7 +66,7 @@ const messages = {
     noUpcoming: 'Cuando los clientes reserven, verás las citas aquí.',
     rotateTitle: 'Gira el teléfono',
     rotateCopy:
-      'Lama está pensada en vertical. Pon el dispositivo en vertical para continuar.',
+      'Gofio está pensada en vertical. Pon el dispositivo en vertical para continuar.',
     categoryPhysio: 'Fisioterapia',
     serviceInitial: 'Consulta inicial',
     serviceFollowup: 'Sesión de seguimiento',
@@ -116,8 +116,8 @@ const messages = {
       'Cannot reach the server. Start the API (npm run dev) and try again.',
     forgotPassword: 'Forgot password?',
     forgotPasswordMessage:
-      'Hi, I need to reset the password for my Lama business account.',
-    welcome: 'Welcome to Lama',
+      'Hi, I need to reset the password for my Gofio business account.',
+    welcome: 'Welcome to Gofio',
     createAccountTitle: 'Create your account',
     bookWith: 'Book with {phone}.',
     fullName: 'Full name',
@@ -152,7 +152,7 @@ const messages = {
     noUpcoming: 'When customers book, their appointments show up here.',
     rotateTitle: 'Rotate your phone',
     rotateCopy:
-      'Lama is designed for portrait. Turn your device upright to continue.',
+      'Gofio is designed for portrait. Turn your device upright to continue.',
     categoryPhysio: 'Physiotherapy',
     serviceInitial: 'Initial consult',
     serviceFollowup: 'Follow-up session',

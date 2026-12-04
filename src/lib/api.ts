@@ -1,6 +1,6 @@
 import type { Appointment, Session, WhatsAppCloudSettings } from './types'
 
-const TOKEN_KEY = 'lama.token'
+const TOKEN_KEY = 'gofio.token'
 
 export type PublicBusiness = {
   id: string

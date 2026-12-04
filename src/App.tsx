@@ -87,7 +87,7 @@ export default function App() {
     return (
       <PortraitGate>
         <main className="screen splash">
-          <img src="/lama-logo.jpg" alt="Lama" className="login__logo" />
+          <img src="/gofio-logo.jpg" alt="Gofio" className="login__logo" />
         </main>
         <LanguageSwitcher />
       </PortraitGate>

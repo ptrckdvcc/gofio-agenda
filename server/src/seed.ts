@@ -8,7 +8,7 @@ async function main() {
     process.env.DEMO_OWNER_PHONE || '34624995407',
     '34',
   )
-  const password = process.env.DEMO_OWNER_PASSWORD || 'lama-demo'
+  const password = process.env.DEMO_OWNER_PASSWORD || 'gofio-demo'
   const passwordHash = await bcrypt.hash(password, 10)
 
   // Migrate older seed rows that stored national-only or +prefixed phones.

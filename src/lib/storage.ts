@@ -9,8 +9,8 @@ import {
 import type { Business } from './types'
 
 const KEYS = {
-  callingPrefix: 'lama.callingPrefix',
-  session: 'lama.session',
+  callingPrefix: 'gofio.callingPrefix',
+  session: 'gofio.session',
 } as const
 
 /** Fallback demo owner phone (seeded in DB). */
@@ -79,9 +79,13 @@ export function normalizeOwnerPhone(phone: string): string {
   return normalizePhoneForPrefix(phone, getCallingPrefix())
 }
 
-/** Drop pre-Postgres localStorage keys so UI never trusts old client auth/bookings. */
+/** Drop pre-Postgres / pre-rebrand localStorage keys. */
 export function clearLegacyClientData() {
   const legacy = [
+    'lama.locale',
+    'lama.token',
+    'lama.callingPrefix',
+    'lama.session',
     'lama.owner',
     'lama.business',
     'lama.businesses',
@@ -93,6 +97,17 @@ export function clearLegacyClientData() {
     'lama.auth',
     'lama.password',
     'lama.passwordHash',
+    'gofio.owner',
+    'gofio.business',
+    'gofio.businesses',
+    'gofio.customers',
+    'gofio.appointments',
+    'gofio.bookings',
+    'gofio.whatsapp',
+    'gofio.whatsApp',
+    'gofio.auth',
+    'gofio.password',
+    'gofio.passwordHash',
   ]
   try {
     for (const key of legacy) localStorage.removeItem(key)

@@ -425,7 +425,7 @@ if (fs.existsSync(distPath)) {
 const port = Number(process.env.PORT || 3001)
 const host = process.env.HOST || '0.0.0.0'
 app.listen(port, host, () => {
-  console.log(`Lama API on http://${host}:${port}`)
+  console.log(`Gofio API on http://${host}:${port}`)
   if (fs.existsSync(distPath)) {
     console.log(`Serving UI from ${distPath}`)
   }
