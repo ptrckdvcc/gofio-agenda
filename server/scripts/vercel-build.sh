@@ -11,4 +11,6 @@ if [ "${VERCEL_ENV:-}" = "production" ]; then
   npx prisma migrate resolve --applied 0_init || true
   # Fail the build if deploy cannot apply pending migrations.
   npx prisma migrate deploy
+  # Ensure demo owner exists after migrate (tables can be empty on first deploy).
+  npx tsx src/seed.ts
 fi

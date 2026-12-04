@@ -1,15 +1,61 @@
 import 'dotenv/config'
 import bcrypt from 'bcryptjs'
+import { pathToFileURL } from 'node:url'
 import { normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
 
+const DEMO_NAME = 'Studio Teal'
+const DEMO_CATEGORY = 'physio'
+const DEMO_SERVICES = ['initial', 'followup', 'massage'] as const
+
+export function demoOwnerPhone() {
+  return normalizePhone(process.env.DEMO_OWNER_PHONE || '34624995407', '34')
+}
+
+export function demoOwnerPassword() {
+  return process.env.DEMO_OWNER_PASSWORD || 'agenda-demo'
+}
+
+/**
+ * Create the demo business only when the Business table is empty.
+ * Safe for shared Preview/Production Neon: never resets an existing password.
+ */
+export async function ensureDemoBusiness() {
+  const existing = await prisma.business.findFirst({
+    orderBy: { createdAt: 'asc' },
+  })
+  if (existing) return existing
+
+  const phone = demoOwnerPhone()
+  const passwordHash = await bcrypt.hash(demoOwnerPassword(), 10)
+
+  // Race-safe: unique phone — another instance may have created it first.
+  try {
+    return await prisma.business.create({
+      data: {
+        name: DEMO_NAME,
+        category: DEMO_CATEGORY,
+        services: [...DEMO_SERVICES],
+        callingPrefix: '34',
+        phone,
+        passwordHash,
+      },
+    })
+  } catch {
+    const raced = await prisma.business.findUnique({ where: { phone } })
+    if (raced) return raced
+    const any = await prisma.business.findFirst({
+      orderBy: { createdAt: 'asc' },
+    })
+    if (any) return any
+    throw new Error('Failed to ensure demo business')
+  }
+}
+
+/** Local / production build seed: upsert demo owner and refresh demo password. */
 async function main() {
-  const phone = normalizePhone(
-    process.env.DEMO_OWNER_PHONE || '34624995407',
-    '34',
-  )
-  const password = process.env.DEMO_OWNER_PASSWORD || 'agenda-demo'
-  const passwordHash = await bcrypt.hash(password, 10)
+  const phone = demoOwnerPhone()
+  const passwordHash = await bcrypt.hash(demoOwnerPassword(), 10)
 
   // Migrate older seed rows that stored national-only or +prefixed phones.
   const legacyPhones = ['624995407', '0034624995407']
@@ -20,16 +66,16 @@ async function main() {
   const business = await prisma.business.upsert({
     where: { phone },
     update: {
-      name: 'Studio Teal',
-      category: 'physio',
-      services: ['initial', 'followup', 'massage'],
+      name: DEMO_NAME,
+      category: DEMO_CATEGORY,
+      services: [...DEMO_SERVICES],
       callingPrefix: '34',
       passwordHash,
     },
     create: {
-      name: 'Studio Teal',
-      category: 'physio',
-      services: ['initial', 'followup', 'massage'],
+      name: DEMO_NAME,
+      category: DEMO_CATEGORY,
+      services: [...DEMO_SERVICES],
       callingPrefix: '34',
       phone,
       passwordHash,
@@ -39,11 +85,17 @@ async function main() {
   console.log(`Seeded business ${business.id} phone=${business.phone}`)
 }
 
-main()
-  .catch((err) => {
-    console.error(err)
-    process.exit(1)
-  })
-  .finally(async () => {
-    await prisma.$disconnect()
-  })
+const executedDirectly =
+  Boolean(process.argv[1]) &&
+  import.meta.url === pathToFileURL(process.argv[1]!).href
+
+if (executedDirectly) {
+  main()
+    .catch((err) => {
+      console.error(err)
+      process.exit(1)
+    })
+    .finally(async () => {
+      await prisma.$disconnect()
+    })
+}
