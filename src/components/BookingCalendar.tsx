@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
   SLOT_TIMES,
-  WEEKDAYS,
   buildMonthGrid,
   dayLabel,
   formatTimeLabel,
@@ -10,7 +9,9 @@ import {
   monthLabel,
   addMonths,
   toDateKey,
+  weekdays,
 } from '../lib/calendar'
+import { translateService, useLocale } from '../lib/i18n'
 import {
   DEMO_BUSINESS,
   bookAppointment,
@@ -26,6 +27,7 @@ type Props = {
 }
 
 export function BookingCalendar({ session, onLogout }: Props) {
+  const { locale, t } = useLocale()
   const [month, setMonth] = useState(() => new Date())
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
@@ -43,6 +45,7 @@ export function BookingCalendar({ session, onLogout }: Props) {
 
   const grid = useMemo(() => buildMonthGrid(month), [month])
   const selectedKey = toDateKey(selectedDate)
+  const weekdayLabels = weekdays(locale)
 
   const takenTimes = useMemo(() => {
     return new Set(
@@ -76,25 +79,29 @@ export function BookingCalendar({ session, onLogout }: Props) {
     setSelectedTime(null)
     setConfirming(false)
     refresh()
-    showToast(`Booked ${formatTimeLabel(appointment.time)}`)
+    showToast(
+      t('booked', { time: formatTimeLabel(appointment.time, locale) }),
+    )
   }
 
   function handleCancel(apt: Appointment) {
     cancelAppointment(apt.id)
     refresh()
-    showToast('Appointment canceled')
+    showToast(t('canceled'))
   }
 
   return (
     <main className="screen calendar">
       <header className="calendar__top fade-in">
         <div>
-          <p className="eyebrow">{DEMO_BUSINESS.category}</p>
+          <p className="eyebrow">{t('categoryPhysio')}</p>
           <h1>{DEMO_BUSINESS.name}</h1>
-          <p className="muted">Hi {session.name.split(' ')[0]}</p>
+          <p className="muted">
+            {t('hi', { name: session.name.split(' ')[0] })}
+          </p>
         </div>
         <button type="button" className="ghost-btn" onClick={onLogout}>
-          Log out
+          {t('logOut')}
         </button>
       </header>
 
@@ -103,16 +110,16 @@ export function BookingCalendar({ session, onLogout }: Props) {
           <button
             type="button"
             className="icon-btn"
-            aria-label="Previous month"
+            aria-label={t('prevMonth')}
             onClick={() => setMonth((m) => addMonths(m, -1))}
           >
             ‹
           </button>
-          <h2>{monthLabel(month)}</h2>
+          <h2>{monthLabel(month, locale)}</h2>
           <button
             type="button"
             className="icon-btn"
-            aria-label="Next month"
+            aria-label={t('nextMonth')}
             onClick={() => setMonth((m) => addMonths(m, 1))}
           >
             ›
@@ -120,7 +127,7 @@ export function BookingCalendar({ session, onLogout }: Props) {
         </div>
 
         <div className="weekday-row">
-          {WEEKDAYS.map((d) => (
+          {weekdayLabels.map((d) => (
             <span key={d}>{d}</span>
           ))}
         </div>
@@ -161,8 +168,8 @@ export function BookingCalendar({ session, onLogout }: Props) {
 
       <section className="calendar__day slide-up delay-1">
         <div className="day-heading">
-          <h3>{dayLabel(selectedDate)}</h3>
-          <p className="muted">Pick a time</p>
+          <h3>{dayLabel(selectedDate, locale)}</h3>
+          <p className="muted">{t('pickTime')}</p>
         </div>
 
         <div className="service-row" role="list">
@@ -174,7 +181,7 @@ export function BookingCalendar({ session, onLogout }: Props) {
               className={`chip ${service === item ? 'is-active' : ''}`}
               onClick={() => setService(item)}
             >
-              {item}
+              {translateService(t, item)}
             </button>
           ))}
         </div>
@@ -203,7 +210,7 @@ export function BookingCalendar({ session, onLogout }: Props) {
                   setConfirming(true)
                 }}
               >
-                {formatTimeLabel(time)}
+                {formatTimeLabel(time, locale)}
               </button>
             )
           })}
@@ -211,15 +218,15 @@ export function BookingCalendar({ session, onLogout }: Props) {
 
         {myOnDay.length > 0 ? (
           <div className="my-bookings">
-            <h4>Your bookings this day</h4>
+            <h4>{t('yourBookings')}</h4>
             {myOnDay.map((apt) => (
               <div key={apt.id} className="booking-row">
                 <div>
-                  <strong>{formatTimeLabel(apt.time)}</strong>
-                  <span>{apt.service}</span>
+                  <strong>{formatTimeLabel(apt.time, locale)}</strong>
+                  <span>{translateService(t, apt.service)}</span>
                 </div>
                 <button type="button" className="linkish" onClick={() => handleCancel(apt)}>
-                  Cancel
+                  {t('cancel')}
                 </button>
               </div>
             ))}
@@ -232,26 +239,30 @@ export function BookingCalendar({ session, onLogout }: Props) {
           <div
             className="sheet"
             role="dialog"
-            aria-label="Confirm appointment"
+            aria-label={t('confirmBooking')}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sheet__handle" />
-            <h3>Confirm booking</h3>
+            <h3>{t('confirmBooking')}</h3>
             <p>
-              {service} with {DEMO_BUSINESS.name}
+              {t('withStudio', {
+                service: translateService(t, service),
+                name: DEMO_BUSINESS.name,
+              })}
             </p>
             <p className="sheet__when">
-              {dayLabel(selectedDate)} · {formatTimeLabel(selectedTime)}
+              {dayLabel(selectedDate, locale)} ·{' '}
+              {formatTimeLabel(selectedTime, locale)}
             </p>
             <button type="button" className="btn btn--primary" onClick={handleBook}>
-              Book appointment
+              {t('bookAppointment')}
             </button>
             <button
               type="button"
               className="btn btn--ghost"
               onClick={() => setConfirming(false)}
             >
-              Not now
+              {t('notNow')}
             </button>
           </div>
         </div>

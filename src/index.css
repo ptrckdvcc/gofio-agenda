@@ -61,9 +61,41 @@ img {
 
 .screen {
   min-height: 100dvh;
-  padding: 24px 20px calc(28px + env(safe-area-inset-bottom));
+  padding: 24px 20px calc(64px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
+}
+
+.lang-switcher {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 40;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.1);
+  backdrop-filter: blur(8px);
+}
+
+.lang-switcher__btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 8px 11px;
+  border-radius: 999px;
+  line-height: 1;
+}
+
+.lang-switcher__btn.is-active {
+  background: var(--brand);
+  color: white;
 }
 
 .splash {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { useLocale } from '../lib/i18n'
 import { formatPhone } from '../lib/storage'
 
 type Props = {
@@ -9,6 +10,7 @@ type Props = {
 }
 
 export function Onboarding({ phone, onComplete, onBack }: Props) {
+  const { t } = useLocale()
   const [name, setName] = useState('')
   const [error, setError] = useState('')
 
@@ -16,7 +18,7 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
     e.preventDefault()
     const trimmed = name.trim()
     if (trimmed.length < 2) {
-      setError('Enter your full name.')
+      setError(t('enterName'))
       return
     }
     onComplete(trimmed)
@@ -24,22 +26,22 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
 
   return (
     <main className="screen onboarding">
-      <button type="button" className="back-btn" onClick={onBack} aria-label="Back">
+      <button type="button" className="back-btn" onClick={onBack} aria-label={t('back')}>
         ←
       </button>
       <div className="onboarding__copy fade-in">
         <img src="/lama-logo.jpg" alt="" className="onboarding__mark" />
-        <h1>Welcome to Lama</h1>
-        <p>Book with {formatPhone(phone)}.</p>
+        <h1>{t('welcome')}</h1>
+        <p>{t('bookWith', { phone: formatPhone(phone) })}</p>
       </div>
       <form className="panel slide-up" onSubmit={handleSubmit}>
         <label className="field">
-          <span>Full name</span>
+          <span>{t('fullName')}</span>
           <input
             type="text"
             autoComplete="name"
             autoFocus
-            placeholder="Alex Rivera"
+            placeholder={t('namePlaceholder')}
             value={name}
             onChange={(e) => {
               setName(e.target.value)
@@ -49,7 +51,7 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
         </label>
         {error ? <p className="form-error">{error}</p> : null}
         <button type="submit" className="btn btn--primary">
-          Save & continue
+          {t('saveContinue')}
         </button>
       </form>
     </main>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { dayLabel, formatTimeLabel, parseDateKey, toDateKey } from '../lib/calendar'
+import { translateService, useLocale } from '../lib/i18n'
 import {
   DEMO_BUSINESS,
   cancelAppointment,
@@ -13,6 +14,7 @@ type Props = {
 }
 
 export function BusinessHome({ session, onLogout }: Props) {
+  const { locale, t } = useLocale()
   const [tick, setTick] = useState(0)
   const appointments = useMemo(() => {
     void tick
@@ -29,27 +31,27 @@ export function BusinessHome({ session, onLogout }: Props) {
     <main className="screen business">
       <header className="calendar__top fade-in">
         <div>
-          <p className="eyebrow">Business</p>
+          <p className="eyebrow">{t('business')}</p>
           <h1>{session.name}</h1>
-          <p className="muted">{DEMO_BUSINESS.category}</p>
+          <p className="muted">{t('categoryPhysio')}</p>
         </div>
         <button type="button" className="ghost-btn" onClick={onLogout}>
-          Log out
+          {t('logOut')}
         </button>
       </header>
 
       <section className="panel slide-up">
-        <h2>Today</h2>
+        <h2>{t('today')}</h2>
         {today.length === 0 ? (
-          <p className="muted empty-state">No appointments yet today.</p>
+          <p className="muted empty-state">{t('noToday')}</p>
         ) : (
           <ul className="apt-list">
             {today.map((apt) => (
               <li key={apt.id}>
                 <div>
-                  <strong>{formatTimeLabel(apt.time)}</strong>
+                  <strong>{formatTimeLabel(apt.time, locale)}</strong>
                   <span>
-                    {apt.customerName} · {apt.service}
+                    {apt.customerName} · {translateService(t, apt.service)}
                   </span>
                 </div>
                 <button
@@ -60,7 +62,7 @@ export function BusinessHome({ session, onLogout }: Props) {
                     setTick((n) => n + 1)
                   }}
                 >
-                  Cancel
+                  {t('cancel')}
                 </button>
               </li>
             ))}
@@ -69,21 +71,20 @@ export function BusinessHome({ session, onLogout }: Props) {
       </section>
 
       <section className="panel slide-up delay-1">
-        <h2>Upcoming</h2>
+        <h2>{t('upcoming')}</h2>
         {upcoming.length === 0 ? (
-          <p className="muted empty-state">
-            When customers book, their appointments show up here.
-          </p>
+          <p className="muted empty-state">{t('noUpcoming')}</p>
         ) : (
           <ul className="apt-list">
             {upcoming.map((apt) => (
               <li key={apt.id}>
                 <div>
                   <strong>
-                    {dayLabel(parseDateKey(apt.date))} · {formatTimeLabel(apt.time)}
+                    {dayLabel(parseDateKey(apt.date), locale)} ·{' '}
+                    {formatTimeLabel(apt.time, locale)}
                   </strong>
                   <span>
-                    {apt.customerName} · {apt.service}
+                    {apt.customerName} · {translateService(t, apt.service)}
                   </span>
                 </div>
                 <button
@@ -94,7 +95,7 @@ export function BusinessHome({ session, onLogout }: Props) {
                     setTick((n) => n + 1)
                   }}
                 >
-                  Cancel
+                  {t('cancel')}
                 </button>
               </li>
             ))}

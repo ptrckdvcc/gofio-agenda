@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { useLocale } from '../lib/i18n'
 import {
   authenticateBusiness,
   claimBusiness,
@@ -18,6 +19,7 @@ type Props = {
 const PHONE_PLACEHOLDER = '+34 612 345 678'
 
 export function Login({ onCustomerReady, onBusinessReady }: Props) {
+  const { t } = useLocale()
   const [mode, setMode] = useState<'customer' | 'business'>('customer')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
@@ -35,7 +37,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
     e.preventDefault()
     const digits = normalizePhone(phone)
     if (!isValidSpanishPhone(digits)) {
-      flashError('Enter a valid Spanish mobile (+34).')
+      flashError(t('invalidPhone'))
       return
     }
     const existing = findCustomer(digits)
@@ -53,11 +55,11 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
     e.preventDefault()
     const digits = normalizePhone(phone)
     if (!isValidSpanishPhone(digits)) {
-      flashError('Enter a valid Spanish mobile (+34).')
+      flashError(t('invalidPhone'))
       return
     }
     if (password.trim().length < 4) {
-      flashError('Password must be at least 4 characters.')
+      flashError(t('passwordShort'))
       return
     }
 
@@ -66,11 +68,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
       : claimBusiness(phone, password)
 
     if (!business) {
-      flashError(
-        claimed
-          ? 'Phone or password is incorrect.'
-          : 'Could not create studio access. Try again.',
-      )
+      flashError(claimed ? t('badCredentials') : t('claimFailed'))
       return
     }
 
@@ -86,15 +84,13 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
       <div className="login__hero">
         <img src="/lama-logo.jpg" alt="Lama" className="login__logo fade-in" />
         <h1 className="login__brand fade-in delay-1">Lama</h1>
-        <p className="login__tagline fade-in delay-2">
-          Book with your local studio in a few taps.
-        </p>
+        <p className="login__tagline fade-in delay-2">{t('tagline')}</p>
       </div>
 
       {mode === 'customer' ? (
         <form className="panel slide-up" onSubmit={handleCustomer}>
           <label className="field">
-            <span>Phone number</span>
+            <span>{t('phone')}</span>
             <input
               type="tel"
               inputMode="tel"
@@ -105,18 +101,18 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
                 setPhone(e.target.value)
                 setError('')
               }}
-              aria-label="Phone number"
+              aria-label={t('phone')}
             />
           </label>
           {error ? <p className="form-error">{error}</p> : null}
           <button type="submit" className="btn btn--primary">
-            Continue
+            {t('continue')}
           </button>
         </form>
       ) : (
         <form className="panel slide-up" onSubmit={handleBusiness}>
           <div className="panel__header">
-            <h2>{claimed ? 'Business login' : 'Claim demo studio'}</h2>
+            <h2>{claimed ? t('businessLogin') : t('claimStudio')}</h2>
             <button
               type="button"
               className="linkish"
@@ -126,11 +122,11 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
                 setPassword('')
               }}
             >
-              Back
+              {t('back')}
             </button>
           </div>
           <label className="field">
-            <span>Phone number</span>
+            <span>{t('phone')}</span>
             <input
               type="tel"
               inputMode="tel"
@@ -144,7 +140,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
             />
           </label>
           <label className="field">
-            <span>Password</span>
+            <span>{t('password')}</span>
             <input
               type="password"
               autoComplete={claimed ? 'current-password' : 'new-password'}
@@ -158,7 +154,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
           </label>
           {error ? <p className="form-error">{error}</p> : null}
           <button type="submit" className="btn btn--primary">
-            {claimed ? 'Sign in' : 'Create studio access'}
+            {claimed ? t('signIn') : t('createAccess')}
           </button>
         </form>
       )}
@@ -174,7 +170,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
             setPassword('')
           }}
         >
-          Business owner? Sign in
+          {t('ownerCta')}
         </button>
       ) : null}
     </main>

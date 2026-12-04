@@ -1,4 +1,4 @@
-export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+import type { Locale } from './i18n'
 
 export const SLOT_TIMES = [
   '09:00',
@@ -17,6 +17,20 @@ export const SLOT_TIMES = [
   '16:30',
   '17:00',
 ] as const
+
+const WEEKDAYS: Record<Locale, string[]> = {
+  es: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'],
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+}
+
+const BCP47: Record<Locale, string> = {
+  es: 'es-ES',
+  en: 'en-US',
+}
+
+export function weekdays(locale: Locale): string[] {
+  return WEEKDAYS[locale]
+}
 
 export function toDateKey(date: Date): string {
   const y = date.getFullYear()
@@ -54,12 +68,15 @@ export function isBeforeToday(date: Date): boolean {
   return compare < today
 }
 
-export function monthLabel(date: Date): string {
-  return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+export function monthLabel(date: Date, locale: Locale = 'es'): string {
+  return date.toLocaleDateString(BCP47[locale], {
+    month: 'long',
+    year: 'numeric',
+  })
 }
 
-export function dayLabel(date: Date): string {
-  return date.toLocaleDateString(undefined, {
+export function dayLabel(date: Date, locale: Locale = 'es'): string {
+  return date.toLocaleDateString(BCP47[locale], {
     weekday: 'long',
     month: 'short',
     day: 'numeric',
@@ -80,8 +97,11 @@ export function buildMonthGrid(month: Date): (Date | null)[] {
   return cells
 }
 
-export function formatTimeLabel(time: string): string {
+export function formatTimeLabel(time: string, locale: Locale = 'es'): string {
   const [h, m] = time.split(':').map(Number)
+  if (locale === 'es') {
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+  }
   const period = h >= 12 ? 'PM' : 'AM'
   const hour = ((h + 11) % 12) + 1
   return `${hour}:${String(m).padStart(2, '0')} ${period}`

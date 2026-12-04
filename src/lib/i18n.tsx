@@ -1,0 +1,225 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
+
+export type Locale = 'es' | 'en'
+
+const LOCALE_KEY = 'lama.locale'
+
+const messages = {
+  es: {
+    tagline: 'Reserva con tu estudio local en unos toques.',
+    phone: 'Teléfono',
+    password: 'Contraseña',
+    continue: 'Continuar',
+    back: 'Volver',
+    businessLogin: 'Acceso negocio',
+    claimStudio: 'Reclamar estudio demo',
+    signIn: 'Entrar',
+    createAccess: 'Crear acceso al estudio',
+    ownerCta: '¿Eres el negocio? Entrar',
+    invalidPhone: 'Introduce un móvil español válido (+34).',
+    passwordShort: 'La contraseña debe tener al menos 4 caracteres.',
+    badCredentials: 'Teléfono o contraseña incorrectos.',
+    claimFailed: 'No se pudo crear el acceso. Inténtalo de nuevo.',
+    welcome: 'Bienvenido a Lama',
+    bookWith: 'Reserva con {phone}.',
+    fullName: 'Nombre completo',
+    namePlaceholder: 'Alex Rivera',
+    saveContinue: 'Guardar y continuar',
+    enterName: 'Introduce tu nombre completo.',
+    hi: 'Hola {name}',
+    logOut: 'Salir',
+    pickTime: 'Elige una hora',
+    prevMonth: 'Mes anterior',
+    nextMonth: 'Mes siguiente',
+    yourBookings: 'Tus citas de este día',
+    cancel: 'Cancelar',
+    confirmBooking: 'Confirmar reserva',
+    withStudio: '{service} con {name}',
+    bookAppointment: 'Reservar cita',
+    notNow: 'Ahora no',
+    booked: 'Reservado {time}',
+    canceled: 'Cita cancelada',
+    business: 'Negocio',
+    today: 'Hoy',
+    upcoming: 'Próximas',
+    noToday: 'Aún no hay citas hoy.',
+    noUpcoming: 'Cuando los clientes reserven, verás las citas aquí.',
+    rotateTitle: 'Gira el teléfono',
+    rotateCopy:
+      'Lama está pensada en vertical. Pon el dispositivo en vertical para continuar.',
+    categoryPhysio: 'Fisioterapia',
+    serviceInitial: 'Consulta inicial',
+    serviceFollowup: 'Sesión de seguimiento',
+    serviceMassage: 'Masaje terapéutico',
+    langEs: 'ES',
+    langEn: 'EN',
+    langLabel: 'Idioma',
+  },
+  en: {
+    tagline: 'Book with your local studio in a few taps.',
+    phone: 'Phone number',
+    password: 'Password',
+    continue: 'Continue',
+    back: 'Back',
+    businessLogin: 'Business login',
+    claimStudio: 'Claim demo studio',
+    signIn: 'Sign in',
+    createAccess: 'Create studio access',
+    ownerCta: 'Business owner? Sign in',
+    invalidPhone: 'Enter a valid Spanish mobile (+34).',
+    passwordShort: 'Password must be at least 4 characters.',
+    badCredentials: 'Phone or password is incorrect.',
+    claimFailed: 'Could not create studio access. Try again.',
+    welcome: 'Welcome to Lama',
+    bookWith: 'Book with {phone}.',
+    fullName: 'Full name',
+    namePlaceholder: 'Alex Rivera',
+    saveContinue: 'Save & continue',
+    enterName: 'Enter your full name.',
+    hi: 'Hi {name}',
+    logOut: 'Log out',
+    pickTime: 'Pick a time',
+    prevMonth: 'Previous month',
+    nextMonth: 'Next month',
+    yourBookings: 'Your bookings this day',
+    cancel: 'Cancel',
+    confirmBooking: 'Confirm booking',
+    withStudio: '{service} with {name}',
+    bookAppointment: 'Book appointment',
+    notNow: 'Not now',
+    booked: 'Booked {time}',
+    canceled: 'Appointment canceled',
+    business: 'Business',
+    today: 'Today',
+    upcoming: 'Upcoming',
+    noToday: 'No appointments yet today.',
+    noUpcoming: 'When customers book, their appointments show up here.',
+    rotateTitle: 'Rotate your phone',
+    rotateCopy:
+      'Lama is designed for portrait. Turn your device upright to continue.',
+    categoryPhysio: 'Physiotherapy',
+    serviceInitial: 'Initial consult',
+    serviceFollowup: 'Follow-up session',
+    serviceMassage: 'Massage therapy',
+    langEs: 'ES',
+    langEn: 'EN',
+    langLabel: 'Language',
+  },
+} as const
+
+export type MessageKey = keyof (typeof messages)['es']
+
+type Dictionary = Record<MessageKey, string>
+
+type LocaleContextValue = {
+  locale: Locale
+  setLocale: (locale: Locale) => void
+  t: (key: MessageKey, vars?: Record<string, string>) => string
+}
+
+const LocaleContext = createContext<LocaleContextValue | null>(null)
+
+function readStoredLocale(): Locale {
+  try {
+    const raw = localStorage.getItem(LOCALE_KEY)
+    if (raw === 'en' || raw === 'es') return raw
+  } catch {
+    /* ignore */
+  }
+  return 'es'
+}
+
+function fill(template: string, vars?: Record<string, string>) {
+  if (!vars) return template
+  return Object.entries(vars).reduce(
+    (out, [key, value]) => out.replaceAll(`{${key}}`, value),
+    template,
+  )
+}
+
+export function LocaleProvider({ children }: { children: ReactNode }) {
+  const [locale, setLocaleState] = useState<Locale>(() => readStoredLocale())
+
+  useEffect(() => {
+    document.documentElement.lang = locale
+  }, [locale])
+
+  const setLocale = useCallback((next: Locale) => {
+    setLocaleState(next)
+    try {
+      localStorage.setItem(LOCALE_KEY, next)
+    } catch {
+      /* ignore */
+    }
+  }, [])
+
+  const t = useCallback(
+    (key: MessageKey, vars?: Record<string, string>) => {
+      const dict = messages[locale] as Dictionary
+      return fill(dict[key], vars)
+    },
+    [locale],
+  )
+
+  const value = useMemo(
+    () => ({ locale, setLocale, t }),
+    [locale, setLocale, t],
+  )
+
+  return (
+    <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>
+  )
+}
+
+export function useLocale() {
+  const ctx = useContext(LocaleContext)
+  if (!ctx) throw new Error('useLocale requires LocaleProvider')
+  return ctx
+}
+
+const SERVICE_KEYS = {
+  initial: 'serviceInitial',
+  followup: 'serviceFollowup',
+  massage: 'serviceMassage',
+} as const satisfies Record<string, MessageKey>
+
+export function translateService(
+  t: (key: MessageKey) => string,
+  serviceKey: string,
+) {
+  const key = SERVICE_KEYS[serviceKey as keyof typeof SERVICE_KEYS]
+  return key ? t(key) : serviceKey
+}
+
+export function LanguageSwitcher() {
+  const { locale, setLocale, t } = useLocale()
+
+  return (
+    <div className="lang-switcher" role="group" aria-label={t('langLabel')}>
+      <button
+        type="button"
+        className={`lang-switcher__btn ${locale === 'es' ? 'is-active' : ''}`}
+        onClick={() => setLocale('es')}
+        aria-pressed={locale === 'es'}
+      >
+        {t('langEs')}
+      </button>
+      <button
+        type="button"
+        className={`lang-switcher__btn ${locale === 'en' ? 'is-active' : ''}`}
+        onClick={() => setLocale('en')}
+        aria-pressed={locale === 'en'}
+      >
+        {t('langEn')}
+      </button>
+    </div>
+  )
+}

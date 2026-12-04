@@ -14,12 +14,12 @@ const KEYS = {
   seeded: 'lama.seeded',
 } as const
 
-/** Sample studio profile only — no phone or password in source. */
+/** Sample studio profile — service ids are translated in the UI. */
 export const DEMO_BUSINESS: Business = {
   id: 'biz-studio-teal',
   name: 'Studio Teal',
-  category: 'Physiotherapy',
-  services: ['Initial consult', 'Follow-up session', 'Massage therapy'],
+  category: 'physio',
+  services: ['initial', 'followup', 'massage'],
 }
 
 function readJson<T>(key: string, fallback: T): T {

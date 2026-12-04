@@ -4,6 +4,7 @@ import { BusinessHome } from './components/BusinessHome'
 import { Login } from './components/Login'
 import { Onboarding } from './components/Onboarding'
 import { PortraitGate } from './components/PortraitGate'
+import { LanguageSwitcher } from './lib/i18n'
 import {
   ensureSeed,
   getSession,
@@ -51,6 +52,7 @@ export default function App() {
         <main className="screen splash">
           <img src="/lama-logo.jpg" alt="Lama" className="login__logo" />
         </main>
+        <LanguageSwitcher />
       </PortraitGate>
     )
   }
@@ -90,6 +92,8 @@ export default function App() {
       {view === 'business' && session ? (
         <BusinessHome session={session} onLogout={logout} />
       ) : null}
+
+      <LanguageSwitcher />
     </PortraitGate>
   )
 }
