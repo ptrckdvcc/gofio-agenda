@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   createAppointment,
@@ -9,6 +9,7 @@ import {
   updateCustomerName,
   type PublicBusiness,
 } from '../lib/api'
+import type { PendingBooking } from '../lib/booking'
 import {
   SLOT_TIMES,
   buildMonthGrid,
@@ -25,8 +26,13 @@ import { translateService, useLocale } from '../lib/i18n'
 import type { Appointment, Session } from '../lib/types'
 
 type Props = {
-  session: Session
+  session: Session | null
   business: PublicBusiness
+  pendingBooking?: PendingBooking | null
+  onClearPendingBooking?: () => void
+  onNeedAuth: (pending: PendingBooking) => void
+  onOpenCustomerLogin: () => void
+  onOpenOwnerLogin: () => void
   onLogout: () => void
   onSessionUpdate: (token: string, session: Session) => void
   onAccountDeleted: () => void
@@ -35,6 +41,11 @@ type Props = {
 export function BookingCalendar({
   session,
   business,
+  pendingBooking = null,
+  onClearPendingBooking,
+  onNeedAuth,
+  onOpenCustomerLogin,
+  onOpenOwnerLogin,
   onLogout,
   onSessionUpdate,
   onAccountDeleted,
@@ -51,13 +62,15 @@ export function BookingCalendar({
   const [toast, setToast] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [editingName, setEditingName] = useState(false)
-  const [nameDraft, setNameDraft] = useState(session.name)
+  const [nameDraft, setNameDraft] = useState(session?.name ?? '')
   const [nameError, setNameError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const pendingHandled = useRef<string | null>(null)
 
   const grid = useMemo(() => buildMonthGrid(month), [month])
   const selectedKey = toDateKey(selectedDate)
   const weekdayLabels = weekdays(locale)
+  const isGuest = !session
 
   const takenTimes = useMemo(() => {
     return new Set(
@@ -68,12 +81,14 @@ export function BookingCalendar({
   const myOnDay = appointments.filter((a) => a.date === selectedKey)
 
   async function refresh() {
-    const [mine, availability] = await Promise.all([
-      listAppointments(),
-      listBusinessAvailability(business.id),
-    ])
-    setAppointments(mine.appointments)
+    const availability = await listBusinessAvailability(business.id)
     setBusySlots(availability.slots)
+    if (session) {
+      const mine = await listAppointments()
+      setAppointments(mine.appointments)
+    } else {
+      setAppointments([])
+    }
   }
 
   useEffect(() => {
@@ -81,7 +96,42 @@ export function BookingCalendar({
       setAppointments([])
       setBusySlots([])
     })
-  }, [business.id])
+  }, [business.id, session?.phone])
+
+  useEffect(() => {
+    if (!pendingBooking || !session) return
+    const key = `${pendingBooking.date}|${pendingBooking.time}|${pendingBooking.service}`
+    if (pendingHandled.current === key) return
+    pendingHandled.current = key
+
+    const [y, m, d] = pendingBooking.date.split('-').map(Number)
+    const date = new Date(y, m - 1, d)
+    setMonth(date)
+    setSelectedDate(date)
+    setSelectedTime(pendingBooking.time)
+    setService(pendingBooking.service)
+    setConfirming(false)
+
+    void (async () => {
+      try {
+        const { appointment } = await createAppointment({
+          businessId: business.id,
+          date: pendingBooking.date,
+          time: pendingBooking.time,
+          service: pendingBooking.service,
+        })
+        setSelectedTime(null)
+        await refresh()
+        showToast(
+          t('booked', { time: formatTimeLabel(appointment.time, locale) }),
+        )
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : t('cancel'))
+      } finally {
+        onClearPendingBooking?.()
+      }
+    })()
+  }, [pendingBooking, session, business.id])
 
   function showToast(message: string) {
     setToast(message)
@@ -90,6 +140,16 @@ export function BookingCalendar({
 
   async function handleBook() {
     if (!selectedTime) return
+    const pending: PendingBooking = {
+      date: selectedKey,
+      time: selectedTime,
+      service,
+    }
+    if (!session) {
+      setConfirming(false)
+      onNeedAuth(pending)
+      return
+    }
     try {
       const { appointment } = await createAppointment({
         businessId: business.id,
@@ -115,6 +175,7 @@ export function BookingCalendar({
   }
 
   function openEditName() {
+    if (!session) return
     setNameDraft(session.name)
     setNameError('')
     setEditingName(true)
@@ -150,31 +211,45 @@ export function BookingCalendar({
         <div>
           <p className="eyebrow">{t('categoryPhysio')}</p>
           <h1>{business.name}</h1>
-          <div className="greeting-row">
-            <p className="greeting-row__hi">
-              {t('hi', { name: session.name })}
-            </p>
-            <div className="greeting-row__actions">
-              <button type="button" className="linkish" onClick={openEditName}>
-                {t('editName')}
-              </button>
-              <button
-                type="button"
-                className="linkish linkish--danger"
-                onClick={() => {
-                  setConfirmDelete(true)
-                  setEditingName(false)
-                  setConfirming(false)
-                }}
-              >
-                {t('deleteAccount')}
-              </button>
+          {session ? (
+            <div className="greeting-row">
+              <p className="greeting-row__hi">
+                {t('hi', { name: session.name })}
+              </p>
+              <div className="greeting-row__actions">
+                <button type="button" className="linkish" onClick={openEditName}>
+                  {t('editName')}
+                </button>
+                <button
+                  type="button"
+                  className="linkish linkish--danger"
+                  onClick={() => {
+                    setConfirmDelete(true)
+                    setEditingName(false)
+                    setConfirming(false)
+                  }}
+                >
+                  {t('deleteAccount')}
+                </button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <p className="greeting-row__hi muted">{t('browseAsGuest')}</p>
+          )}
         </div>
-        <button type="button" className="ghost-btn" onClick={onLogout}>
-          {t('logOut')}
-        </button>
+        {session ? (
+          <button type="button" className="ghost-btn" onClick={onLogout}>
+            {t('logOut')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={onOpenCustomerLogin}
+          >
+            {t('signIn')}
+          </button>
+        )}
       </header>
 
       <section className="calendar__month slide-up">
@@ -310,6 +385,16 @@ export function BookingCalendar({
         ) : null}
       </section>
 
+      {isGuest ? (
+        <button
+          type="button"
+          className="login__owner fade-in delay-3"
+          onClick={onOpenOwnerLogin}
+        >
+          {t('ownerCta')}
+        </button>
+      ) : null}
+
       {confirming && selectedTime ? (
         <div className="sheet-backdrop" onClick={() => setConfirming(false)}>
           <div
@@ -335,7 +420,7 @@ export function BookingCalendar({
               className="btn btn--primary"
               onClick={() => void handleBook()}
             >
-              {t('bookAppointment')}
+              {isGuest ? t('signInToBook') : t('bookAppointment')}
             </button>
             <button
               type="button"

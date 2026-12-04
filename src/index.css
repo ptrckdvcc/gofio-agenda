@@ -242,6 +242,11 @@ img {
   text-underline-offset: 4px;
 }
 
+.calendar > .login__owner {
+  margin: 4px auto 0;
+  display: block;
+}
+
 .forgot-link {
   display: inline-block;
   margin-top: 4px;
