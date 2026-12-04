@@ -9,8 +9,8 @@ import {
 import type { Business } from './types'
 
 const KEYS = {
-  callingPrefix: 'gofio.callingPrefix',
-  session: 'gofio.session',
+  callingPrefix: 'agenda.callingPrefix',
+  session: 'agenda.session',
 } as const
 
 /** Fallback demo owner phone (seeded in DB). */
@@ -97,6 +97,10 @@ export function clearLegacyClientData() {
     'lama.auth',
     'lama.password',
     'lama.passwordHash',
+    'gofio.locale',
+    'gofio.token',
+    'gofio.callingPrefix',
+    'gofio.session',
     'gofio.owner',
     'gofio.business',
     'gofio.businesses',
@@ -108,6 +112,17 @@ export function clearLegacyClientData() {
     'gofio.auth',
     'gofio.password',
     'gofio.passwordHash',
+    'agenda.owner',
+    'agenda.business',
+    'agenda.businesses',
+    'agenda.customers',
+    'agenda.appointments',
+    'agenda.bookings',
+    'agenda.whatsapp',
+    'agenda.whatsApp',
+    'agenda.auth',
+    'agenda.password',
+    'agenda.passwordHash',
   ]
   try {
     for (const key of legacy) localStorage.removeItem(key)

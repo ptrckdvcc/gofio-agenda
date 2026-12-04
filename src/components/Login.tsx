@@ -27,7 +27,7 @@ type Props = {
   ) => void
 }
 
-const DEMO_OWNER_FORM_PASSWORD = 'gofio-demo'
+const DEMO_OWNER_FORM_PASSWORD = 'agenda-demo'
 
 export function Login({
   ownerPhone,
@@ -121,8 +121,8 @@ export function Login({
   return (
     <main className={`screen login ${shake ? 'is-shake' : ''}`}>
       <div className="login__hero">
-        <img src="/gofio-logo.jpg" alt="Gofio" className="login__logo fade-in" />
-        <h1 className="login__brand fade-in delay-1">Gofio</h1>
+        <img src="/agenda-logo.jpg" alt="agenda" className="login__logo fade-in" />
+        <h1 className="login__brand fade-in delay-1">agenda</h1>
         <p className="login__tagline fade-in delay-2">{t('tagline')}</p>
       </div>
 

@@ -1,10 +1,10 @@
-# Gofio
+# agenda
 
 Mobile-first appointment booking for small businesses (physiotherapists, psychologists, hairdressers, and similar studios).
 
 Spanish is the default UI language (EN/ES switcher in the app).
 
-**Repo:** https://github.com/ptrckdvcc/gofio
+**Repo:** https://github.com/ptrckdvcc/gofio-agenda
 
 ## Stack
 
@@ -51,7 +51,7 @@ cd ..
 Seed creates the demo business owner:
 
 - Phone: `+34 624 995 407` (`34624995407`)
-- Password: value of `DEMO_OWNER_PASSWORD` in `server/.env` (default `gofio-demo`)
+- Password: value of `DEMO_OWNER_PASSWORD` in `server/.env` (default `agenda-demo`)
 
 WhatsApp access tokens are encrypted at rest with `TOKEN_ENCRYPTION_KEY` (AES-256-GCM) and are **never** returned to the client.
 
@@ -85,9 +85,9 @@ Then open `http://127.0.0.1:3001`. **Do not** open `dist/` with a plain static s
 
 ## Still client-only
 
-- UI language preference (`gofio.locale`)
+- UI language preference (`agenda.locale`)
 - Calling-prefix preference cache in `localStorage` (also stored on `Business` when saved from Settings)
-- JWT + session snapshot in `localStorage` (`gofio.token`, `gofio.session`) — not booking data
+- JWT + session snapshot in `localStorage` (`agenda.token`, `agenda.session`) — not booking data
 - Portrait gate / layout preferences
 
 Auth, customers, appointments, and WhatsApp credentials live in Postgres via the API.
