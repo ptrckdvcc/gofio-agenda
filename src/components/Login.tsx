@@ -11,6 +11,7 @@ import {
   getPasswordResetWhatsAppUrl,
   isValidOwnerPhone,
   isValidPhone,
+  normalizeOwnerPhone,
   normalizePhone,
 } from '../lib/storage'
 import type { Session } from '../lib/types'
@@ -98,12 +99,18 @@ export function Login({
       flashError(t('passwordShort'))
       return
     }
+    const digits = normalizeOwnerPhone(phone)
     setBusy(true)
     try {
-      const result = await businessLogin(phone, password)
+      const result = await businessLogin(digits, password)
       onBusinessReady(result.token, result.session, result.business)
-    } catch {
-      flashError(t('badCredentials'))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      flashError(
+        message === 'Invalid credentials' || !message
+          ? t('badCredentials')
+          : message,
+      )
     } finally {
       setBusy(false)
     }

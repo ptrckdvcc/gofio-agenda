@@ -67,6 +67,10 @@ export function fetchPublicBusiness() {
   return request<PublicBusiness>('/api/business/public')
 }
 
+export function fetchMe() {
+  return request<{ session: Session }>('/api/me')
+}
+
 export function customerLookup(phone: string) {
   return request<
     | { exists: false; phone: string }

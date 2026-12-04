@@ -7,12 +7,17 @@ import { Onboarding } from './components/Onboarding'
 import { PortraitGate } from './components/PortraitGate'
 import {
   customerRegister,
+  fetchMe,
   fetchPublicBusiness,
   type PublicBusiness,
 } from './lib/api'
 import { LanguageSwitcher } from './lib/i18n'
 import { clearAuth, persistAuth, readPersistedSession } from './lib/session'
-import { DEMO_BUSINESS } from './lib/storage'
+import {
+  clearLegacyClientData,
+  DEMO_BUSINESS,
+  setCallingPrefix,
+} from './lib/storage'
 import type { Session } from './lib/types'
 
 type View = 'login' | 'onboarding' | 'customer' | 'business' | 'settings'
@@ -27,9 +32,13 @@ export default function App() {
   useEffect(() => {
     let cancelled = false
     ;(async () => {
+      clearLegacyClientData()
       try {
         const pub = await fetchPublicBusiness()
-        if (!cancelled) setBusiness(pub)
+        if (!cancelled) {
+          setBusiness(pub)
+          setCallingPrefix(pub.callingPrefix || '34')
+        }
       } catch {
         if (!cancelled) {
           setBusiness({
@@ -39,13 +48,24 @@ export default function App() {
           })
         }
       }
+
       const existing = readPersistedSession()
-      if (!cancelled && existing?.role === 'customer' && existing.name) {
-        setLocalSession(existing)
-        setView('customer')
-      } else if (!cancelled && existing?.role === 'business') {
-        setLocalSession(existing)
-        setView('business')
+      if (existing) {
+        try {
+          await fetchMe()
+          if (cancelled) return
+          if (existing.role === 'customer' && existing.name) {
+            setLocalSession(existing)
+            setView('customer')
+          } else if (existing.role === 'business') {
+            setLocalSession(existing)
+            setView('business')
+          } else {
+            clearAuth()
+          }
+        } catch {
+          if (!cancelled) clearAuth()
+        }
       } else if (!cancelled) {
         clearAuth()
       }

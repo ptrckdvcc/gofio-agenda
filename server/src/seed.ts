@@ -1,11 +1,21 @@
 import 'dotenv/config'
 import bcrypt from 'bcryptjs'
+import { normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
 
 async function main() {
-  const phone = process.env.DEMO_OWNER_PHONE || '34624995407'
+  const phone = normalizePhone(
+    process.env.DEMO_OWNER_PHONE || '34624995407',
+    '34',
+  )
   const password = process.env.DEMO_OWNER_PASSWORD || 'lama-demo'
   const passwordHash = await bcrypt.hash(password, 10)
+
+  // Migrate older seed rows that stored national-only or +prefixed phones.
+  const legacyPhones = ['624995407', '0034624995407']
+  await prisma.business.deleteMany({
+    where: { phone: { in: legacyPhones } },
+  })
 
   const business = await prisma.business.upsert({
     where: { phone },

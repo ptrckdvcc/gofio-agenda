@@ -71,6 +71,36 @@ export function isValidOwnerPhone(phone: string): boolean {
   )
 }
 
+/** Digits for owner login API — accepts +34… / 34… / bare national. */
+export function normalizeOwnerPhone(phone: string): string {
+  if (isValidPhoneForPrefix(phone, DEMO_OWNER_PREFIX)) {
+    return normalizePhoneForPrefix(phone, DEMO_OWNER_PREFIX)
+  }
+  return normalizePhoneForPrefix(phone, getCallingPrefix())
+}
+
+/** Drop pre-Postgres localStorage keys so UI never trusts old client auth/bookings. */
+export function clearLegacyClientData() {
+  const legacy = [
+    'lama.owner',
+    'lama.business',
+    'lama.businesses',
+    'lama.customers',
+    'lama.appointments',
+    'lama.bookings',
+    'lama.whatsapp',
+    'lama.whatsApp',
+    'lama.auth',
+    'lama.password',
+    'lama.passwordHash',
+  ]
+  try {
+    for (const key of legacy) localStorage.removeItem(key)
+  } catch {
+    /* ignore */
+  }
+}
+
 export function getOwnerPhonePlaceholder(): string {
   return phonePlaceholder(DEMO_OWNER_PREFIX)
 }

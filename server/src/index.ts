@@ -10,14 +10,15 @@ import {
   signToken,
 } from './auth.js'
 import { encryptSecret } from './crypto.js'
+import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
 
 const app = express()
 app.use(cors({ origin: true }))
 app.use(express.json())
 
-function digits(phone: string) {
-  return phone.replace(/\D/g, '').replace(/^00/, '')
+function digits(phone: string, prefix = DEFAULT_CALLING_PREFIX) {
+  return normalizePhone(phone, prefix)
 }
 
 app.get('/api/health', (_req, res) => {
@@ -275,8 +276,16 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
     res.status(400).json({ error: 'Invalid payload' })
     return
   }
+  const current = await prisma.business.findUnique({
+    where: { id: req.user.businessId },
+  })
+  if (!current) {
+    res.status(404).json({ error: 'Not found' })
+    return
+  }
+  const prefix = body.data.callingPrefix || current.callingPrefix || DEFAULT_CALLING_PREFIX
   const data: { phone?: string; callingPrefix?: string } = {}
-  if (body.data.phone) data.phone = digits(body.data.phone)
+  if (body.data.phone) data.phone = digits(body.data.phone, prefix)
   if (body.data.callingPrefix) data.callingPrefix = body.data.callingPrefix
   try {
     const business = await prisma.business.update({
