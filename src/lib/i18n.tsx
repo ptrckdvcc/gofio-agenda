@@ -77,14 +77,8 @@ const messages = {
     ownerPhoneHelp:
       'Este es el mismo número del acceso negocio y del enlace de WhatsApp.',
     whatsappCloud: 'WhatsApp Business Cloud',
-    whatsappCloudHelp:
-      'Datos de Meta para mensajes automáticos. Se guardan solo en este navegador; el envío automático llegará después.',
     waPhoneNumberId: 'Phone Number ID',
-    waPhoneNumberIdHelp: 'ID del número en Meta Developers / WhatsApp.',
-    waWabaId: 'WhatsApp Business Account ID (WABA)',
-    waWabaIdHelp: 'ID de la cuenta de WhatsApp Business (opcional pero útil).',
     waAccessToken: 'Access Token',
-    waAccessTokenHelp: 'Token de acceso permanente o temporal. Se muestra oculto.',
     saveWhatsApp: 'Guardar WhatsApp',
     callingPrefix: 'Prefijo del país',
     callingPrefixHelp:
@@ -167,14 +161,8 @@ const messages = {
     ownerPhoneHelp:
       'This is the same number used for business login and the WhatsApp link.',
     whatsappCloud: 'WhatsApp Business Cloud',
-    whatsappCloudHelp:
-      'Meta credentials for automatic messages. Stored only in this browser; sending comes later.',
     waPhoneNumberId: 'Phone Number ID',
-    waPhoneNumberIdHelp: 'Number ID from Meta Developers / WhatsApp.',
-    waWabaId: 'WhatsApp Business Account ID (WABA)',
-    waWabaIdHelp: 'WhatsApp Business Account ID (optional but useful).',
     waAccessToken: 'Access Token',
-    waAccessTokenHelp: 'Permanent or temporary access token. Shown masked.',
     saveWhatsApp: 'Save WhatsApp',
     callingPrefix: 'Country calling prefix',
     callingPrefixHelp:

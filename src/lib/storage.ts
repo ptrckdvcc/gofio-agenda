@@ -162,7 +162,6 @@ export function getWhatsAppCloudSettings(): WhatsAppCloudSettings {
   )
   return {
     phoneNumberId: stored?.phoneNumberId?.trim() ?? '',
-    wabaId: stored?.wabaId?.trim() ?? '',
     accessToken: stored?.accessToken ?? '',
   }
 }
@@ -172,7 +171,6 @@ export function setWhatsAppCloudSettings(
 ): WhatsAppCloudSettings {
   const cleaned: WhatsAppCloudSettings = {
     phoneNumberId: next.phoneNumberId.trim(),
-    wabaId: next.wabaId.trim(),
     accessToken: next.accessToken.trim(),
   }
   writeJson(KEYS.whatsappCloud, cleaned)

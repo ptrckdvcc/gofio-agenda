@@ -129,7 +129,6 @@ export function BusinessSettings({ onBack }: Props) {
 
       <section className="panel slide-up delay-1">
         <h2>{t('whatsappCloud')}</h2>
-        <p className="muted">{t('whatsappCloudHelp')}</p>
         <form className="whatsapp-cloud-form" onSubmit={handleSaveWhatsApp}>
           <label className="field">
             <span>{t('waPhoneNumberId')}</span>
@@ -145,20 +144,6 @@ export function BusinessSettings({ onBack }: Props) {
                 }))
               }
             />
-            <span className="field-help">{t('waPhoneNumberIdHelp')}</span>
-          </label>
-          <label className="field">
-            <span>{t('waWabaId')}</span>
-            <input
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              value={whatsapp.wabaId}
-              onChange={(e) =>
-                setWhatsapp((prev) => ({ ...prev, wabaId: e.target.value }))
-              }
-            />
-            <span className="field-help">{t('waWabaIdHelp')}</span>
           </label>
           <label className="field">
             <span>{t('waAccessToken')}</span>
@@ -174,7 +159,6 @@ export function BusinessSettings({ onBack }: Props) {
                 }))
               }
             />
-            <span className="field-help">{t('waAccessTokenHelp')}</span>
           </label>
           <button type="submit" className="btn btn--primary">
             {t('saveWhatsApp')}

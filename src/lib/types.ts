@@ -34,7 +34,6 @@ export type BusinessAccount = {
 /** WhatsApp Business Cloud credentials for future automatic messages. */
 export type WhatsAppCloudSettings = {
   phoneNumberId: string
-  wabaId: string
   accessToken: string
 }
 
