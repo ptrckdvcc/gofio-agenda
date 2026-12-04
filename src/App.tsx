@@ -13,6 +13,7 @@ import {
 } from './lib/api'
 import type { PendingBooking } from './lib/booking'
 import { LanguageSwitcher } from './lib/i18n'
+import { DEFAULT_OPENING_HOURS } from './lib/openingHours'
 import { clearAuth, persistAuth, readPersistedSession } from './lib/session'
 import {
   clearLegacyClientData,
@@ -46,6 +47,7 @@ export default function App() {
           setBusiness({
             ...pub,
             address: pub.address || DEMO_BUSINESS.address,
+            openingHours: pub.openingHours || DEFAULT_OPENING_HOURS,
           })
           setCallingPrefix(pub.callingPrefix || '34')
         }
@@ -55,6 +57,7 @@ export default function App() {
             ...DEMO_BUSINESS,
             callingPrefix: '34',
             phone: '34624995407',
+            openingHours: DEFAULT_OPENING_HOURS,
           })
         }
       }
@@ -122,6 +125,7 @@ export default function App() {
     ...DEMO_BUSINESS,
     callingPrefix: '34',
     phone: '34624995407',
+    openingHours: DEFAULT_OPENING_HOURS,
   }
 
   return (

@@ -24,7 +24,14 @@ import {
 } from '../lib/calendar'
 import { translateService, useLocale } from '../lib/i18n'
 import {
-  DAY_WINDOWS,
+  DEFAULT_OPENING_HOURS,
+  breaksBetweenWindows,
+  normalizeOpeningHours,
+  windowsForDate,
+  type OpeningHours,
+  type TimeWindow,
+} from '../lib/openingHours'
+import {
   DEFAULT_DURATION_MINUTES,
   TIMELINE_PX_PER_MINUTE,
   candidateStartTimes,
@@ -83,6 +90,9 @@ export function BookingCalendar({
   const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null)
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [busySlots, setBusySlots] = useState<BusyInterval[]>([])
+  const [openingHours, setOpeningHours] = useState<OpeningHours>(() =>
+    normalizeOpeningHours(business.openingHours || DEFAULT_OPENING_HOURS),
+  )
   const [toast, setToast] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [editingName, setEditingName] = useState(false)
@@ -121,15 +131,33 @@ export function BookingCalendar({
   const existingAppointment = upcomingAppointments[0] ?? null
   const hasExistingBooking = Boolean(existingAppointment)
 
+  const dayWindows = useMemo(
+    () => windowsForDate(openingHours, selectedDate),
+    [openingHours, selectedDate],
+  )
+  const dayBreaks = useMemo(
+    () => breaksBetweenWindows(dayWindows),
+    [dayWindows],
+  )
+  const dayClosed = dayWindows.length === 0
+
   const availableStarts = useMemo(() => {
-    return candidateStartTimes(durationMinutes).filter(
+    if (dayClosed) return [] as string[]
+    return candidateStartTimes(durationMinutes, dayWindows).filter(
       (time) => !overlapsBusy(time, durationMinutes, dayBusy, selectedKey),
     )
-  }, [durationMinutes, dayBusy, selectedKey])
+  }, [durationMinutes, dayBusy, selectedKey, dayWindows, dayClosed])
 
-  const timelineStart = timeToMinutes(DAY_WINDOWS[0].start)
-  const timelineEnd = timeToMinutes(DAY_WINDOWS[DAY_WINDOWS.length - 1].end)
-  const timelineHeight = (timelineEnd - timelineStart) * TIMELINE_PX_PER_MINUTE
+  const timelineStart = dayClosed
+    ? timeToMinutes('09:00')
+    : timeToMinutes(dayWindows[0].start)
+  const timelineEnd = dayClosed
+    ? timeToMinutes('18:00')
+    : timeToMinutes(dayWindows[dayWindows.length - 1].end)
+  const timelineHeight = Math.max(
+    (timelineEnd - timelineStart) * TIMELINE_PX_PER_MINUTE,
+    80,
+  )
 
   const hourMarks = useMemo(() => {
     const marks: number[] = []
@@ -149,6 +177,13 @@ export function BookingCalendar({
         durationMinutes: slot.durationMinutes || DEFAULT_DURATION_MINUTES,
       })),
     )
+    setOpeningHours(
+      normalizeOpeningHours(
+        availability.openingHours ||
+          business.openingHours ||
+          DEFAULT_OPENING_HOURS,
+      ),
+    )
     setAppointmentTypes(types.types)
     setSelectedTypeId((current) => {
       if (current && types.types.some((item) => item.id === current)) {
@@ -166,12 +201,26 @@ export function BookingCalendar({
   }
 
   useEffect(() => {
+    setOpeningHours(
+      normalizeOpeningHours(business.openingHours || DEFAULT_OPENING_HOURS),
+    )
+  }, [business.openingHours])
+
+  useEffect(() => {
     void refresh().catch(() => {
       setAppointments([])
       setBusySlots([])
       setAppointmentTypes([])
+      setOpeningHours(
+        normalizeOpeningHours(business.openingHours || DEFAULT_OPENING_HOURS),
+      )
     })
   }, [business.id, session?.phone])
+
+  useEffect(() => {
+    if (dayClosed || !selectedTime) return
+    if (!availableStarts.includes(selectedTime)) setSelectedTime(null)
+  }, [dayClosed, availableStarts, selectedTime])
 
   useEffect(() => {
     if (!existingAppointment || selectedTime) return
@@ -519,6 +568,9 @@ export function BookingCalendar({
           </div>
         ) : null}
 
+        {dayClosed ? (
+          <p className="muted empty-state">{t('closedDay')}</p>
+        ) : (
         <div
           className="day-timeline"
           role="radiogroup"
@@ -535,22 +587,22 @@ export function BookingCalendar({
             </div>
           ))}
 
-          {DAY_WINDOWS.length > 1 ? (
+          {dayBreaks.map((gap: TimeWindow) => (
             <div
+              key={`${gap.start}-${gap.end}`}
               className="day-timeline__break"
               style={{
                 top:
-                  (timeToMinutes(DAY_WINDOWS[0].end) - timelineStart) *
+                  (timeToMinutes(gap.start) - timelineStart) *
                   TIMELINE_PX_PER_MINUTE,
                 height:
-                  (timeToMinutes(DAY_WINDOWS[1].start) -
-                    timeToMinutes(DAY_WINDOWS[0].end)) *
+                  (timeToMinutes(gap.end) - timeToMinutes(gap.start)) *
                   TIMELINE_PX_PER_MINUTE,
               }}
             >
               <span>{t('lunchBreak')}</span>
             </div>
-          ) : null}
+          ))}
 
           {dayBusy.map((slot) => {
             const top =
@@ -607,6 +659,7 @@ export function BookingCalendar({
               })
             : null}
         </div>
+        )}
       </section>
 
       {isGuest ? (

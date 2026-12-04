@@ -817,6 +817,110 @@ a.eyebrow--link:focus-visible {
   color: var(--ink);
 }
 
+.hours-editor {
+  display: grid;
+  gap: 14px;
+}
+
+.hours-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.hours-mode__btn {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 10px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.hours-mode__btn.is-active {
+  border-color: var(--brand);
+  background: rgba(20, 184, 166, 0.1);
+  color: var(--brand-ink, #0f766e);
+}
+
+.hours-days {
+  display: grid;
+  gap: 16px;
+}
+
+.hours-day {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.hours-day:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.hours-day__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hours-day-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.hours-day-fields.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.hours-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.hours-row select,
+.hours-day-fields select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: white;
+  color: var(--ink);
+}
+
+.hours-closed {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.hours-pause {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0 0;
+}
+
+.hours-pause__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hours-pause__head strong {
+  font-size: 0.9rem;
+}
+
 .my-bookings {
   margin-top: 16px;
   display: grid;

@@ -16,6 +16,12 @@ import { encryptSecret } from './crypto.js'
 import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
 import {
+  DEFAULT_OPENING_HOURS,
+  normalizeOpeningHours,
+  windowsForDate,
+  type OpeningHours,
+} from './openingHours.js'
+import {
   DEFAULT_DURATION_MINUTES,
   isAllowedDuration,
   isStartWithinWindows,
@@ -39,6 +45,7 @@ function publicBusiness(business: {
   services: string[]
   callingPrefix: string
   phone: string
+  openingHours?: unknown
 }) {
   return {
     id: business.id,
@@ -48,6 +55,9 @@ function publicBusiness(business: {
     services: business.services,
     callingPrefix: business.callingPrefix,
     phone: business.phone,
+    openingHours: normalizeOpeningHours(
+      business.openingHours ?? DEFAULT_OPENING_HOURS,
+    ),
   }
 }
 
@@ -71,6 +81,7 @@ app.get('/api/business/public', async (_req, res) => {
       services: ['initial', 'followup', 'massage'],
       callingPrefix: '34',
       phone: '34624995407',
+      openingHours: DEFAULT_OPENING_HOURS,
     })
   }
 })
@@ -102,6 +113,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
       callingPrefix: z.string().min(1).optional(),
       name: z.string().min(1).max(120).optional(),
       address: z.string().max(200).optional(),
+      openingHours: z.unknown().optional(),
     })
     .safeParse(req.body)
   if (!body.success) {
@@ -122,11 +134,15 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
     callingPrefix?: string
     name?: string
     address?: string
+    openingHours?: OpeningHours
   } = {}
   if (body.data.phone) data.phone = digits(body.data.phone, prefix)
   if (body.data.callingPrefix) data.callingPrefix = body.data.callingPrefix
   if (body.data.name !== undefined) data.name = body.data.name.trim()
   if (body.data.address !== undefined) data.address = body.data.address.trim()
+  if (body.data.openingHours !== undefined) {
+    data.openingHours = normalizeOpeningHours(body.data.openingHours)
+  }
   try {
     const business = await prisma.business.update({
       where: { id: req.user.businessId },
@@ -342,14 +358,25 @@ app.delete(
 /** Busy slots only — no customer PII. Includes duration for adaptive overlap. */
 app.get('/api/business/:id/availability', async (req, res) => {
   try {
-    const slots = await prisma.appointment.findMany({
-      where: { businessId: req.params.id },
-      select: { date: true, time: true, durationMinutes: true },
+    const [slots, business] = await Promise.all([
+      prisma.appointment.findMany({
+        where: { businessId: req.params.id },
+        select: { date: true, time: true, durationMinutes: true },
+      }),
+      prisma.business.findUnique({
+        where: { id: req.params.id },
+        select: { openingHours: true },
+      }),
+    ])
+    res.json({
+      slots,
+      openingHours: normalizeOpeningHours(
+        business?.openingHours ?? DEFAULT_OPENING_HOURS,
+      ),
     })
-    res.json({ slots })
   } catch (err) {
     console.error('availability failed', err)
-    res.json({ slots: [] })
+    res.json({ slots: [], openingHours: DEFAULT_OPENING_HOURS })
   }
 })
 
@@ -560,7 +587,7 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
   }
 
   let service = body.data.service?.trim() || 'appointment'
-  let durationMinutes = DEFAULT_DURATION_MINUTES
+  let durationMinutes: number = DEFAULT_DURATION_MINUTES
   let appointmentTypeId: string | null = null
 
   if (body.data.appointmentTypeId) {
@@ -585,7 +612,19 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
     durationMinutes = body.data.durationMinutes
   }
 
-  if (!isStartWithinWindows(body.data.time, durationMinutes)) {
+  const studio = await prisma.business.findUnique({
+    where: { id: body.data.businessId },
+    select: { openingHours: true },
+  })
+  if (!studio) {
+    res.status(404).json({ error: 'Business not found' })
+    return
+  }
+  const dayWindows = windowsForDate(
+    normalizeOpeningHours(studio.openingHours),
+    body.data.date,
+  )
+  if (!isStartWithinWindows(body.data.time, durationMinutes, dayWindows)) {
     res.status(400).json({ error: 'Outside business hours' })
     return
   }

@@ -1,3 +1,8 @@
+import {
+  DEFAULT_DAY_HOURS,
+  type TimeWindow,
+} from './openingHours.js'
+
 /** Allowed cita durations (minutes). */
 export const DURATION_OPTIONS = [30, 45, 60, 90, 120] as const
 export type DurationMinutes = (typeof DURATION_OPTIONS)[number]
@@ -5,11 +10,10 @@ export type DurationMinutes = (typeof DURATION_OPTIONS)[number]
 export const DEFAULT_DURATION_MINUTES: DurationMinutes = 60
 export const SLOT_STEP_MINUTES = 15
 
-/** Working windows — booking must fit entirely inside one window. */
-export const DAY_WINDOWS = [
-  { start: '09:00', end: '12:00' },
-  { start: '13:00', end: '18:00' },
-] as const
+/** Fallback working windows when business hours are missing. */
+export const DAY_WINDOWS: TimeWindow[] = DEFAULT_DAY_HOURS.windows.map((w) => ({
+  ...w,
+}))
 
 export function isAllowedDuration(value: number): value is DurationMinutes {
   return (DURATION_OPTIONS as readonly number[]).includes(value)
@@ -62,10 +66,13 @@ export function overlapsBusy(
   })
 }
 
-/** Candidate start times for a duration that fit in a working window. */
-export function candidateStartTimes(durationMinutes: number): string[] {
+/** Candidate start times for a duration that fit in working windows. */
+export function candidateStartTimes(
+  durationMinutes: number,
+  windows: TimeWindow[] = DAY_WINDOWS,
+): string[] {
   const starts: string[] = []
-  for (const window of DAY_WINDOWS) {
+  for (const window of windows) {
     const windowStart = timeToMinutes(window.start)
     const windowEnd = timeToMinutes(window.end)
     for (
@@ -79,10 +86,14 @@ export function candidateStartTimes(durationMinutes: number): string[] {
   return starts
 }
 
-export function isStartWithinWindows(time: string, durationMinutes: number) {
+export function isStartWithinWindows(
+  time: string,
+  durationMinutes: number,
+  windows: TimeWindow[] = DAY_WINDOWS,
+) {
   const start = timeToMinutes(time)
   const end = start + durationMinutes
-  return DAY_WINDOWS.some((window) => {
+  return windows.some((window) => {
     const windowStart = timeToMinutes(window.start)
     const windowEnd = timeToMinutes(window.end)
     return start >= windowStart && end <= windowEnd

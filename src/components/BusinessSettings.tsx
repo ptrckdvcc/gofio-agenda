@@ -10,6 +10,11 @@ import {
   type PublicBusiness,
 } from '../lib/api'
 import { useLocale } from '../lib/i18n'
+import {
+  DEFAULT_OPENING_HOURS,
+  normalizeOpeningHours,
+  type OpeningHours,
+} from '../lib/openingHours'
 import { CALLING_PREFIXES } from '../lib/phone'
 import {
   DURATION_OPTIONS,
@@ -22,6 +27,7 @@ import {
   setCallingPrefix,
 } from '../lib/storage'
 import type { AppointmentType, Session } from '../lib/types'
+import { OpeningHoursEditor } from './OpeningHoursEditor'
 
 /** Placeholder only — never a real token; keeps the password field non-empty when saved. */
 const ACCESS_TOKEN_MASK = '************'
@@ -68,6 +74,9 @@ export function BusinessSettings({
     () => business.address || '',
   )
   const [profileError, setProfileError] = useState('')
+  const [openingHours, setOpeningHours] = useState<OpeningHours>(() =>
+    normalizeOpeningHours(business.openingHours || DEFAULT_OPENING_HOURS),
+  )
 
   function showSavedTokenMask() {
     setAccessToken(ACCESS_TOKEN_MASK)
@@ -173,6 +182,16 @@ export function BusinessSettings({
     }
   }
 
+  async function handleSaveOpeningHours(next: OpeningHours) {
+    const result = await updateBusinessProfile({ openingHours: next })
+    const saved = normalizeOpeningHours(
+      result.business.openingHours || DEFAULT_OPENING_HOURS,
+    )
+    setOpeningHours(saved)
+    onBusinessUpdated(result.token, result.session, result.business)
+    flashSaved()
+  }
+
   async function handleAddType(e: FormEvent) {
     e.preventDefault()
     const title = typeTitle.trim()
@@ -276,6 +295,15 @@ export function BusinessSettings({
             {t('saveProfile')}
           </button>
         </form>
+      </section>
+
+      <section className="panel slide-up delay-1">
+        <h2>{t('openingHours')}</h2>
+        <p className="muted">{t('openingHoursHelp')}</p>
+        <OpeningHoursEditor
+          value={openingHours}
+          onSave={handleSaveOpeningHours}
+        />
       </section>
 
       <section className="panel slide-up delay-1">
