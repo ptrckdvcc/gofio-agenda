@@ -26,6 +26,8 @@ const messages = {
     invalidOwnerPhone: 'Introduce un móvil español válido (+34).',
     passwordShort: 'La contraseña debe tener al menos 4 caracteres.',
     badCredentials: 'Teléfono o contraseña incorrectos.',
+    apiUnavailable:
+      'No se puede conectar con el servidor. Arranca la API (npm run dev) e inténtalo de nuevo.',
     forgotPassword: '¿Olvidaste la contraseña?',
     forgotPasswordMessage:
       'Hola, necesito restablecer la contraseña de mi cuenta de negocio en Lama.',
@@ -110,6 +112,8 @@ const messages = {
     invalidOwnerPhone: 'Enter a valid Spanish mobile (+34).',
     passwordShort: 'Password must be at least 4 characters.',
     badCredentials: 'Phone or password is incorrect.',
+    apiUnavailable:
+      'Cannot reach the server. Start the API (npm run dev) and try again.',
     forgotPassword: 'Forgot password?',
     forgotPasswordMessage:
       'Hi, I need to reset the password for my Lama business account.',

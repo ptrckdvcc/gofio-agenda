@@ -2,6 +2,9 @@ import 'dotenv/config'
 import bcrypt from 'bcryptjs'
 import cors from 'cors'
 import express from 'express'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import {
   requireAuth,
@@ -21,6 +24,24 @@ function digits(phone: string, prefix = DEFAULT_CALLING_PREFIX) {
   return normalizePhone(phone, prefix)
 }
 
+function publicBusiness(business: {
+  id: string
+  name: string
+  category: string
+  services: string[]
+  callingPrefix: string
+  phone: string
+}) {
+  return {
+    id: business.id,
+    name: business.name,
+    category: business.category,
+    services: business.services,
+    callingPrefix: business.callingPrefix,
+    phone: business.phone,
+  }
+}
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true })
 })
@@ -33,13 +54,136 @@ app.get('/api/business/public', async (_req, res) => {
     res.status(404).json({ error: 'No business' })
     return
   }
+  res.json(publicBusiness(business))
+})
+
+/** Authenticated owner profile — registered before /:id routes. */
+app.get('/api/business/me', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const business = await prisma.business.findUnique({
+    where: { id: req.user.businessId },
+  })
+  if (!business) {
+    res.status(404).json({ error: 'Not found' })
+    return
+  }
+  res.json({ business: publicBusiness(business) })
+})
+
+app.patch('/api/business/me', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const body = z
+    .object({
+      phone: z.string().min(8).optional(),
+      callingPrefix: z.string().min(1).optional(),
+    })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  const current = await prisma.business.findUnique({
+    where: { id: req.user.businessId },
+  })
+  if (!current) {
+    res.status(404).json({ error: 'Not found' })
+    return
+  }
+  const prefix =
+    body.data.callingPrefix || current.callingPrefix || DEFAULT_CALLING_PREFIX
+  const data: { phone?: string; callingPrefix?: string } = {}
+  if (body.data.phone) data.phone = digits(body.data.phone, prefix)
+  if (body.data.callingPrefix) data.callingPrefix = body.data.callingPrefix
+  try {
+    const business = await prisma.business.update({
+      where: { id: req.user.businessId },
+      data,
+    })
+    const token = signToken({
+      role: 'business',
+      businessId: business.id,
+      phone: business.phone,
+      name: business.name,
+    })
+    res.json({
+      token,
+      session: {
+        role: 'business',
+        phone: business.phone,
+        name: business.name,
+      },
+      business: publicBusiness(business),
+    })
+  } catch {
+    res.status(409).json({ error: 'Phone already in use' })
+  }
+})
+
+app.get('/api/business/me/whatsapp', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const cred = await prisma.whatsAppCredential.findUnique({
+    where: { businessId: req.user.businessId },
+  })
   res.json({
-    id: business.id,
-    name: business.name,
-    category: business.category,
-    services: business.services,
-    callingPrefix: business.callingPrefix,
-    phone: business.phone,
+    phoneNumberId: cred?.phoneNumberId ?? '',
+    hasAccessToken: Boolean(cred?.accessTokenEncrypted),
+  })
+})
+
+app.put('/api/business/me/whatsapp', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const body = z
+    .object({
+      phoneNumberId: z.string().min(1),
+      accessToken: z.string().optional(),
+    })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+
+  const existing = await prisma.whatsAppCredential.findUnique({
+    where: { businessId: req.user.businessId },
+  })
+  const token = body.data.accessToken?.trim()
+  if (!token && !existing) {
+    res.status(400).json({ error: 'Access token required' })
+    return
+  }
+
+  const accessTokenEncrypted = token
+    ? encryptSecret(token)
+    : existing!.accessTokenEncrypted
+
+  const cred = await prisma.whatsAppCredential.upsert({
+    where: { businessId: req.user.businessId },
+    update: {
+      phoneNumberId: body.data.phoneNumberId.trim(),
+      accessTokenEncrypted,
+    },
+    create: {
+      businessId: req.user.businessId,
+      phoneNumberId: body.data.phoneNumberId.trim(),
+      accessTokenEncrypted,
+    },
+  })
+
+  res.json({
+    phoneNumberId: cred.phoneNumberId,
+    hasAccessToken: true,
   })
 })
 
@@ -261,127 +405,28 @@ app.delete('/api/appointments/:id', requireAuth, async (req, res) => {
   res.json({ ok: true })
 })
 
-app.patch('/api/business/me', requireBusiness, async (req, res) => {
-  if (req.user?.role !== 'business') {
-    res.status(403).json({ error: 'Forbidden' })
-    return
-  }
-  const body = z
-    .object({
-      phone: z.string().min(8).optional(),
-      callingPrefix: z.string().min(1).optional(),
-    })
-    .safeParse(req.body)
-  if (!body.success) {
-    res.status(400).json({ error: 'Invalid payload' })
-    return
-  }
-  const current = await prisma.business.findUnique({
-    where: { id: req.user.businessId },
-  })
-  if (!current) {
-    res.status(404).json({ error: 'Not found' })
-    return
-  }
-  const prefix = body.data.callingPrefix || current.callingPrefix || DEFAULT_CALLING_PREFIX
-  const data: { phone?: string; callingPrefix?: string } = {}
-  if (body.data.phone) data.phone = digits(body.data.phone, prefix)
-  if (body.data.callingPrefix) data.callingPrefix = body.data.callingPrefix
-  try {
-    const business = await prisma.business.update({
-      where: { id: req.user.businessId },
-      data,
-    })
-    const token = signToken({
-      role: 'business',
-      businessId: business.id,
-      phone: business.phone,
-      name: business.name,
-    })
-    res.json({
-      token,
-      session: {
-        role: 'business',
-        phone: business.phone,
-        name: business.name,
-      },
-      business: {
-        id: business.id,
-        name: business.name,
-        category: business.category,
-        services: business.services,
-        callingPrefix: business.callingPrefix,
-        phone: business.phone,
-      },
-    })
-  } catch {
-    res.status(409).json({ error: 'Phone already in use' })
-  }
+/** Unknown /api routes → JSON (never HTML), so the UI can show a clear error. */
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'Not found' })
 })
 
-app.get('/api/business/me/whatsapp', requireBusiness, async (req, res) => {
-  if (req.user?.role !== 'business') {
-    res.status(403).json({ error: 'Forbidden' })
-    return
-  }
-  const cred = await prisma.whatsAppCredential.findUnique({
-    where: { businessId: req.user.businessId },
+/** Serve the Vite build when present (single-port local/prod-like run). */
+const distPath = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../dist',
+)
+if (fs.existsSync(distPath)) {
+  app.use(express.static(distPath))
+  app.get(/^(?!\/api).*/, (_req, res) => {
+    res.sendFile(path.join(distPath, 'index.html'))
   })
-  res.json({
-    phoneNumberId: cred?.phoneNumberId ?? '',
-    hasAccessToken: Boolean(cred?.accessTokenEncrypted),
-  })
-})
-
-app.put('/api/business/me/whatsapp', requireBusiness, async (req, res) => {
-  if (req.user?.role !== 'business') {
-    res.status(403).json({ error: 'Forbidden' })
-    return
-  }
-  const body = z
-    .object({
-      phoneNumberId: z.string().min(1),
-      accessToken: z.string().optional(),
-    })
-    .safeParse(req.body)
-  if (!body.success) {
-    res.status(400).json({ error: 'Invalid payload' })
-    return
-  }
-
-  const existing = await prisma.whatsAppCredential.findUnique({
-    where: { businessId: req.user.businessId },
-  })
-  const token = body.data.accessToken?.trim()
-  if (!token && !existing) {
-    res.status(400).json({ error: 'Access token required' })
-    return
-  }
-
-  const accessTokenEncrypted = token
-    ? encryptSecret(token)
-    : existing!.accessTokenEncrypted
-
-  const cred = await prisma.whatsAppCredential.upsert({
-    where: { businessId: req.user.businessId },
-    update: {
-      phoneNumberId: body.data.phoneNumberId.trim(),
-      accessTokenEncrypted,
-    },
-    create: {
-      businessId: req.user.businessId,
-      phoneNumberId: body.data.phoneNumberId.trim(),
-      accessTokenEncrypted,
-    },
-  })
-
-  res.json({
-    phoneNumberId: cred.phoneNumberId,
-    hasAccessToken: true,
-  })
-})
+}
 
 const port = Number(process.env.PORT || 3001)
-app.listen(port, '127.0.0.1', () => {
-  console.log(`Lama API on http://127.0.0.1:${port}`)
+const host = process.env.HOST || '0.0.0.0'
+app.listen(port, host, () => {
+  console.log(`Lama API on http://${host}:${port}`)
+  if (fs.existsSync(distPath)) {
+    console.log(`Serving UI from ${distPath}`)
+  }
 })

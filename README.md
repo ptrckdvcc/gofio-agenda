@@ -55,21 +55,22 @@ WhatsApp access tokens are encrypted at rest with `TOKEN_ENCRYPTION_KEY` (AES-25
 
 ## Run locally
 
-Terminal 1 — API:
-
-```bash
-cd server && npm run dev
-```
-
-API listens on `http://127.0.0.1:3001`.
-
-Terminal 2 — UI:
+One command (API + Vite, with `/api` proxy):
 
 ```bash
 npm run dev
 ```
 
-UI on `http://127.0.0.1:5173` (Vite proxies `/api` → the API).
+- UI: `http://127.0.0.1:5173` (proxies `/api` → API)
+- API: `http://127.0.0.1:3001`
+
+Or serve the built UI from the API on one port:
+
+```bash
+npm start
+```
+
+Then open `http://127.0.0.1:3001`. **Do not** open `dist/` with a plain static server — `/api` will 404.
 
 ## Schema (Postgres)
 

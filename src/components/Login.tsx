@@ -106,11 +106,13 @@ export function Login({
       onBusinessReady(result.token, result.session, result.business)
     } catch (err) {
       const message = err instanceof Error ? err.message : ''
-      flashError(
-        message === 'Invalid credentials' || !message
-          ? t('badCredentials')
-          : message,
-      )
+      if (message === 'API_UNAVAILABLE') {
+        flashError(t('apiUnavailable'))
+      } else if (message === 'Invalid credentials' || !message) {
+        flashError(t('badCredentials'))
+      } else {
+        flashError(message)
+      }
     } finally {
       setBusy(false)
     }

@@ -48,14 +48,24 @@ async function request<T>(
   const token = getAuthToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
-  const res = await fetch(apiUrl(path), { ...init, headers })
+  let res: Response
+  try {
+    res = await fetch(apiUrl(path), { ...init, headers })
+  } catch {
+    throw new Error('API_UNAVAILABLE')
+  }
   if (!res.ok) {
+    const contentType = res.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) {
+      // Static host / missing proxy returned HTML (classic Express/Vite 404 page).
+      throw new Error('API_UNAVAILABLE')
+    }
     let message = `Request failed (${res.status})`
     try {
       const data = (await res.json()) as { error?: string }
       if (data.error) message = data.error
     } catch {
-      /* ignore */
+      throw new Error('API_UNAVAILABLE')
     }
     throw new Error(message)
   }
