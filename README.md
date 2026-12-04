@@ -74,6 +74,17 @@ npm start
 
 Then open `http://127.0.0.1:3001`. **Do not** open `dist/` with a plain static server — `/api` will 404.
 
+## Vercel (multi-services, draft)
+
+`vercel.json` defines two services in one project (Services is Beta):
+
+| Service | Root | Public path |
+| --- | --- | --- |
+| `app` | `.` (Vite) | `/*` |
+| `server` | `server` (Express) | `/api/*` |
+
+The browser uses relative `/api/...` fetches (no hardcoded API host). Set `DATABASE_URL`, `JWT_SECRET`, and `TOKEN_ENCRYPTION_KEY` on the Vercel project for the `server` service. Proposal / confirmation notes live with the cloud agent run, not in this repo.
+
 ## Schema (Postgres)
 
 | Table | Purpose |
