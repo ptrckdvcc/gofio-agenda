@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BookingCalendar } from './components/BookingCalendar'
 import { BusinessHome } from './components/BusinessHome'
+import { BusinessSettings } from './components/BusinessSettings'
 import { Login } from './components/Login'
 import { Onboarding } from './components/Onboarding'
 import { PortraitGate } from './components/PortraitGate'
@@ -13,7 +14,7 @@ import {
 } from './lib/storage'
 import type { Session } from './lib/types'
 
-type View = 'login' | 'onboarding' | 'customer' | 'business'
+type View = 'login' | 'onboarding' | 'customer' | 'business' | 'settings'
 
 export default function App() {
   const [ready, setReady] = useState(false)
@@ -95,7 +96,15 @@ export default function App() {
       ) : null}
 
       {view === 'business' && session ? (
-        <BusinessHome session={session} onLogout={logout} />
+        <BusinessHome
+          session={session}
+          onLogout={logout}
+          onOpenSettings={() => setView('settings')}
+        />
+      ) : null}
+
+      {view === 'settings' && session?.role === 'business' ? (
+        <BusinessSettings onBack={() => setView('business')} />
       ) : null}
 
       <LanguageSwitcher />

@@ -1,3 +1,11 @@
+import {
+  DEFAULT_CALLING_PREFIX,
+  formatPhoneForPrefix,
+  getCallingPrefixMeta,
+  isValidPhoneForPrefix,
+  normalizePhoneForPrefix,
+  phonePlaceholder,
+} from './phone'
 import type {
   Appointment,
   Business,
@@ -11,6 +19,7 @@ const KEYS = {
   customers: 'lama.customers',
   appointments: 'lama.appointments',
   businessAccount: 'lama.businessAccount',
+  callingPrefix: 'lama.callingPrefix',
   seeded: 'lama.seeded',
 } as const
 
@@ -40,7 +49,25 @@ export function ensureSeed() {
   if (localStorage.getItem(KEYS.seeded)) return
   writeJson(KEYS.customers, [] as Customer[])
   writeJson(KEYS.appointments, [] as Appointment[])
+  if (!localStorage.getItem(KEYS.callingPrefix)) {
+    localStorage.setItem(KEYS.callingPrefix, DEFAULT_CALLING_PREFIX)
+  }
   localStorage.setItem(KEYS.seeded, '1')
+}
+
+export function getCallingPrefix(): string {
+  try {
+    const raw = localStorage.getItem(KEYS.callingPrefix)
+    if (raw && getCallingPrefixMeta(raw).code === raw) return raw
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_CALLING_PREFIX
+}
+
+export function setCallingPrefix(code: string) {
+  const meta = getCallingPrefixMeta(code)
+  localStorage.setItem(KEYS.callingPrefix, meta.code)
 }
 
 export function getSession(): Session | null {
@@ -132,29 +159,21 @@ export function cancelAppointment(id: string) {
   )
 }
 
-/** Digits only; Spanish national 9-digit mobiles become +34 (stored as 34…). */
+/** Digits only; adds the business calling prefix when the national number is entered alone. */
 export function normalizePhone(phone: string): string {
-  let digits = phone.replace(/\D/g, '')
-  if (digits.startsWith('00')) digits = digits.slice(2)
-  if (digits.length === 9 && /^[67]\d{8}$/.test(digits)) {
-    return `34${digits}`
-  }
-  return digits
+  return normalizePhoneForPrefix(phone, getCallingPrefix())
 }
 
-/** Spanish mobile: +34 + 9 digits starting with 6 or 7. */
-export function isValidSpanishPhone(phone: string): boolean {
-  return /^34[67]\d{8}$/.test(normalizePhone(phone))
+export function isValidPhone(phone: string): boolean {
+  return isValidPhoneForPrefix(phone, getCallingPrefix())
 }
 
-/** Display as +34 612 345 678 */
 export function formatPhone(phone: string): string {
-  const digits = normalizePhone(phone)
-  if (/^34[67]\d{8}$/.test(digits)) {
-    const national = digits.slice(2)
-    return `+34 ${national.slice(0, 3)} ${national.slice(3, 6)} ${national.slice(6)}`
-  }
-  return phone
+  return formatPhoneForPrefix(phone, getCallingPrefix())
+}
+
+export function getPhonePlaceholder(): string {
+  return phonePlaceholder(getCallingPrefix())
 }
 
 export function getBusinessAccount(): BusinessAccount | null {
@@ -172,7 +191,7 @@ export function claimBusiness(
 ): (Business & { phone: string }) | null {
   if (hasBusinessAccount()) return null
   const normalized = normalizePhone(phone)
-  if (!isValidSpanishPhone(normalized) || password.trim().length < 4) return null
+  if (!isValidPhone(normalized) || password.trim().length < 4) return null
   writeJson(KEYS.businessAccount, {
     phone: normalized,
     password: password.trim(),

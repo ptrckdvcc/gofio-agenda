@@ -5,8 +5,9 @@ import {
   authenticateBusiness,
   claimBusiness,
   findCustomer,
+  getPhonePlaceholder,
   hasBusinessAccount,
-  isValidSpanishPhone,
+  isValidPhone,
   normalizePhone,
 } from '../lib/storage'
 import type { Session } from '../lib/types'
@@ -16,8 +17,6 @@ type Props = {
   onBusinessReady: (session: Session) => void
 }
 
-const PHONE_PLACEHOLDER = '+34 612 345 678'
-
 export function Login({ onCustomerReady, onBusinessReady }: Props) {
   const { t } = useLocale()
   const [mode, setMode] = useState<'customer' | 'business'>('customer')
@@ -26,6 +25,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
   const [error, setError] = useState('')
   const [shake, setShake] = useState(false)
   const claimed = hasBusinessAccount()
+  const phonePlaceholder = getPhonePlaceholder()
 
   function flashError(message: string) {
     setError(message)
@@ -36,7 +36,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
   function handleCustomer(e: FormEvent) {
     e.preventDefault()
     const digits = normalizePhone(phone)
-    if (!isValidSpanishPhone(digits)) {
+    if (!isValidPhone(digits)) {
       flashError(t('invalidPhone'))
       return
     }
@@ -54,7 +54,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
   function handleBusiness(e: FormEvent) {
     e.preventDefault()
     const digits = normalizePhone(phone)
-    if (!isValidSpanishPhone(digits)) {
+    if (!isValidPhone(digits)) {
       flashError(t('invalidPhone'))
       return
     }
@@ -95,7 +95,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              placeholder={PHONE_PLACEHOLDER}
+              placeholder={phonePlaceholder}
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value)
@@ -131,7 +131,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              placeholder={PHONE_PLACEHOLDER}
+              placeholder={phonePlaceholder}
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value)

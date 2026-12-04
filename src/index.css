@@ -308,6 +308,52 @@ img {
   gap: 12px;
 }
 
+.header-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.prefix-list {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.prefix-option {
+  display: grid;
+  grid-template-columns: 64px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 16px;
+  padding: 12px 14px;
+  color: var(--ink);
+}
+
+.prefix-option.is-active {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.prefix-option__code {
+  font-weight: 700;
+  color: var(--brand-dark);
+}
+
+.prefix-option__name {
+  font-weight: 500;
+}
+
+.prefix-option__check {
+  color: var(--brand-dark);
+  font-weight: 700;
+}
+
 .greeting-row {
   display: flex;
   flex-wrap: wrap;

@@ -11,9 +11,10 @@ import type { Session } from '../lib/types'
 type Props = {
   session: Session
   onLogout: () => void
+  onOpenSettings: () => void
 }
 
-export function BusinessHome({ session, onLogout }: Props) {
+export function BusinessHome({ session, onLogout, onOpenSettings }: Props) {
   const { locale, t } = useLocale()
   const [tick, setTick] = useState(0)
   const appointments = useMemo(() => {
@@ -35,9 +36,14 @@ export function BusinessHome({ session, onLogout }: Props) {
           <h1>{session.name}</h1>
           <p className="muted">{t('categoryPhysio')}</p>
         </div>
-        <button type="button" className="ghost-btn" onClick={onLogout}>
-          {t('logOut')}
-        </button>
+        <div className="header-actions">
+          <button type="button" className="ghost-btn" onClick={onOpenSettings}>
+            {t('settings')}
+          </button>
+          <button type="button" className="ghost-btn" onClick={onLogout}>
+            {t('logOut')}
+          </button>
+        </div>
       </header>
 
       <section className="panel slide-up">
