@@ -41,7 +41,6 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
             type="text"
             autoComplete="name"
             autoFocus
-            placeholder={t('namePlaceholder')}
             value={name}
             onChange={(e) => {
               setName(e.target.value)

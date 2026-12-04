@@ -2,21 +2,29 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocale } from '../lib/i18n'
 import {
+  DEMO_OWNER_PHONE,
+  DEMO_OWNER_PREFIX,
   authenticateBusiness,
   findCustomer,
-  getOwnerPhonePlaceholder,
   getPasswordResetWhatsAppUrl,
-  getPhonePlaceholder,
   isValidOwnerPhone,
   isValidPhone,
   normalizePhone,
 } from '../lib/storage'
+import { formatPhoneForPrefix } from '../lib/phone'
 import type { Session } from '../lib/types'
 
 type Props = {
   onCustomerReady: (session: Session, needsName: boolean) => void
   onBusinessReady: (session: Session) => void
 }
+
+/** Demo owner form defaults — phone is the public studio number. */
+const DEMO_OWNER_PHONE_DISPLAY = formatPhoneForPrefix(
+  DEMO_OWNER_PHONE,
+  DEMO_OWNER_PREFIX,
+)
+const DEMO_OWNER_FORM_PASSWORD = 'lama-demo'
 
 export function Login({ onCustomerReady, onBusinessReady }: Props) {
   const { t } = useLocale()
@@ -25,14 +33,26 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [shake, setShake] = useState(false)
-  const customerPlaceholder = getPhonePlaceholder()
-  const ownerPlaceholder = getOwnerPhonePlaceholder()
   const resetWhatsAppUrl = getPasswordResetWhatsAppUrl(t('forgotPasswordMessage'))
 
   function flashError(message: string) {
     setError(message)
     setShake(true)
     window.setTimeout(() => setShake(false), 420)
+  }
+
+  function openBusinessLogin() {
+    setMode('business')
+    setError('')
+    setPhone(DEMO_OWNER_PHONE_DISPLAY)
+    setPassword(DEMO_OWNER_FORM_PASSWORD)
+  }
+
+  function backToCustomer() {
+    setMode('customer')
+    setError('')
+    setPhone('')
+    setPassword('')
   }
 
   function handleCustomer(e: FormEvent) {
@@ -93,7 +113,6 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              placeholder={customerPlaceholder}
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value)
@@ -111,15 +130,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
         <form className="panel slide-up" onSubmit={handleBusiness}>
           <div className="panel__header">
             <h2>{t('businessLogin')}</h2>
-            <button
-              type="button"
-              className="linkish"
-              onClick={() => {
-                setMode('customer')
-                setError('')
-                setPassword('')
-              }}
-            >
+            <button type="button" className="linkish" onClick={backToCustomer}>
               {t('back')}
             </button>
           </div>
@@ -129,7 +140,6 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              placeholder={ownerPlaceholder}
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value)
@@ -142,7 +152,6 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
             <input
               type="password"
               autoComplete="current-password"
-              placeholder="••••••••"
               value={password}
               onChange={(e) => {
                 setPassword(e.target.value)
@@ -169,12 +178,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
         <button
           type="button"
           className="login__owner fade-in delay-3"
-          onClick={() => {
-            setMode('business')
-            setError('')
-            setPhone('')
-            setPassword('')
-          }}
+          onClick={openBusinessLogin}
         >
           {t('ownerCta')}
         </button>
