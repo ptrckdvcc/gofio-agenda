@@ -271,10 +271,7 @@ export function BusinessSettings({
           <button type="button" className="back-btn" onClick={onBack} aria-label={t('back')}>
             ←
           </button>
-          <p className="eyebrow" style={{ marginTop: 14 }}>
-            {t('settings')}
-          </p>
-          <h1>{t('settings')}</h1>
+          <h1 style={{ marginTop: 14 }}>{t('settings')}</h1>
         </div>
       </header>
 

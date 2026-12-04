@@ -38,6 +38,7 @@ export function BusinessHome({
 }: Props) {
   const { locale, t } = useLocale()
   const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [pendingCancel, setPendingCancel] = useState<Appointment | null>(null)
 
   async function refresh() {
     const result = await listAppointments()
@@ -59,11 +60,30 @@ export function BusinessHome({
   )
   const today = upcoming.filter((a) => a.date === todayKey)
 
+  async function confirmCancelAppointment() {
+    if (!pendingCancel) return
+    const id = pendingCancel.id
+    setPendingCancel(null)
+    await deleteAppointment(id)
+    await refresh()
+  }
+
+  function renderCancelButton(apt: Appointment) {
+    return (
+      <button
+        type="button"
+        className="linkish"
+        onClick={() => setPendingCancel(apt)}
+      >
+        {t('cancel')}
+      </button>
+    )
+  }
+
   return (
     <main className="screen business">
       <header className="calendar__top fade-in">
         <div>
-          <p className="eyebrow">{t('business')}</p>
           <h1>{business.name || session.name}</h1>
           {(business.address || '').trim() ? (
             <a
@@ -113,15 +133,7 @@ export function BusinessHome({
                     )}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="linkish"
-                  onClick={() => {
-                    void deleteAppointment(apt.id).then(() => refresh())
-                  }}
-                >
-                  {t('cancel')}
-                </button>
+                {renderCancelButton(apt)}
               </li>
             ))}
           </ul>
@@ -153,23 +165,44 @@ export function BusinessHome({
                     )}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="linkish"
-                  onClick={() => {
-                    void deleteAppointment(apt.id).then(() => refresh())
-                  }}
-                >
-                  {t('cancel')}
-                </button>
+                {renderCancelButton(apt)}
               </li>
             ))}
           </ul>
         )}
       </section>
-      <p className="muted" style={{ marginTop: 8 }}>
-        {business.name}
-      </p>
+
+      {pendingCancel ? (
+        <div
+          className="sheet-backdrop"
+          onClick={() => setPendingCancel(null)}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('confirmCancelTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('confirmCancelTitle')}</h3>
+            <p>{t('confirmCancelBody')}</p>
+            <button
+              type="button"
+              className="btn btn--danger"
+              onClick={() => void confirmCancelAppointment()}
+            >
+              {t('confirmCancelAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setPendingCancel(null)}
+            >
+              {t('notNow')}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </main>
   )
 }
