@@ -15,6 +15,9 @@ import {
 } from '../lib/storage'
 import type { Session } from '../lib/types'
 
+/** Placeholder only — never a real token; keeps the password field non-empty when saved. */
+const ACCESS_TOKEN_MASK = '************'
+
 type Props = {
   business: PublicBusiness
   onBack: () => void
@@ -42,16 +45,26 @@ export function BusinessSettings({
   const [phoneError, setPhoneError] = useState('')
   const [phoneNumberId, setPhoneNumberId] = useState('')
   const [accessToken, setAccessToken] = useState('')
+  const [tokenIsMask, setTokenIsMask] = useState(false)
   const [hasAccessToken, setHasAccessToken] = useState(false)
   const [whatsappEditing, setWhatsappEditing] = useState(true)
   const [saved, setSaved] = useState(false)
+
+  function showSavedTokenMask() {
+    setAccessToken(ACCESS_TOKEN_MASK)
+    setTokenIsMask(true)
+  }
 
   useEffect(() => {
     void getWhatsAppSettings()
       .then((cfg) => {
         setPhoneNumberId(cfg.phoneNumberId)
         setHasAccessToken(cfg.hasAccessToken)
-        setAccessToken('')
+        if (cfg.hasAccessToken) showSavedTokenMask()
+        else {
+          setAccessToken('')
+          setTokenIsMask(false)
+        }
         setWhatsappEditing(!(cfg.phoneNumberId && cfg.hasAccessToken))
       })
       .catch(() => {
@@ -101,19 +114,40 @@ export function BusinessSettings({
     }
   }
 
+  function onAccessTokenChange(value: string) {
+    if (tokenIsMask) {
+      setTokenIsMask(false)
+      // Browser may replace the whole mask or append to it on first keystroke.
+      const next = value.startsWith(ACCESS_TOKEN_MASK)
+        ? value.slice(ACCESS_TOKEN_MASK.length)
+        : value === ACCESS_TOKEN_MASK
+          ? ''
+          : value
+      setAccessToken(next)
+      return
+    }
+    setAccessToken(value)
+  }
+
   async function handleSaveWhatsApp(e: FormEvent) {
     e.preventDefault()
     if (whatsappLocked) return
     if (!phoneNumberId.trim()) return
-    if (!accessToken.trim() && !hasAccessToken) return
+    const typedToken = tokenIsMask ? '' : accessToken.trim()
+    if (!typedToken && !hasAccessToken) return
     try {
       const next = await saveWhatsAppSettings({
         phoneNumberId,
-        accessToken: accessToken.trim() || undefined,
+        // Never send the asterisk mask — omit to keep the stored token.
+        accessToken: typedToken || undefined,
       })
       setPhoneNumberId(next.phoneNumberId)
       setHasAccessToken(next.hasAccessToken)
-      setAccessToken('')
+      if (next.hasAccessToken) showSavedTokenMask()
+      else {
+        setAccessToken('')
+        setTokenIsMask(false)
+      }
       setWhatsappEditing(false)
       flashSaved()
     } catch {
@@ -206,7 +240,11 @@ export function BusinessSettings({
               spellCheck={false}
               disabled={whatsappLocked}
               value={accessToken}
-              onChange={(e) => setAccessToken(e.target.value)}
+              placeholder={hasAccessToken ? '***…' : undefined}
+              onChange={(e) => onAccessTokenChange(e.target.value)}
+              onFocus={(e) => {
+                if (tokenIsMask && !whatsappLocked) e.currentTarget.select()
+              }}
             />
           </label>
           <div className="whatsapp-cloud-actions">
@@ -216,7 +254,7 @@ export function BusinessSettings({
               disabled={
                 whatsappLocked ||
                 !phoneNumberId.trim() ||
-                (!accessToken.trim() && !hasAccessToken)
+                (!tokenIsMask && !accessToken.trim() && !hasAccessToken)
               }
             >
               {t('saveWhatsApp')}
