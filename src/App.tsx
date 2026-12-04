@@ -171,10 +171,6 @@ export default function App() {
             setPendingBooking(pending)
             openLogin('customer')
           }}
-          onOpenCustomerLogin={() => {
-            setPendingBooking(null)
-            openLogin('customer')
-          }}
           onOpenOwnerLogin={() => {
             setPendingBooking(null)
             openLogin('business')
