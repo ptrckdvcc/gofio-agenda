@@ -5,6 +5,7 @@ import { normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
 
 const DEMO_NAME = 'Studio Teal'
+const DEMO_ADDRESS = 'Calle Joaquin Costa 16, 35077'
 const DEMO_CATEGORY = 'physio'
 const DEMO_SERVICES = ['initial', 'followup', 'massage'] as const
 
@@ -34,6 +35,7 @@ export async function ensureDemoBusiness() {
     return await prisma.business.create({
       data: {
         name: DEMO_NAME,
+        address: DEMO_ADDRESS,
         category: DEMO_CATEGORY,
         services: [...DEMO_SERVICES],
         callingPrefix: '34',
@@ -66,7 +68,7 @@ async function main() {
   const business = await prisma.business.upsert({
     where: { phone },
     update: {
-      name: DEMO_NAME,
+      // Keep owner-edited name/address; only refresh demo login fields.
       category: DEMO_CATEGORY,
       services: [...DEMO_SERVICES],
       callingPrefix: '34',
@@ -74,6 +76,7 @@ async function main() {
     },
     create: {
       name: DEMO_NAME,
+      address: DEMO_ADDRESS,
       category: DEMO_CATEGORY,
       services: [...DEMO_SERVICES],
       callingPrefix: '34',
