@@ -12,6 +12,7 @@ import type {
   BusinessAccount,
   Customer,
   Session,
+  WhatsAppCloudSettings,
 } from './types'
 
 const KEYS = {
@@ -20,6 +21,7 @@ const KEYS = {
   appointments: 'lama.appointments',
   businessAccount: 'lama.businessAccount',
   callingPrefix: 'lama.callingPrefix',
+  whatsappCloud: 'lama.whatsappCloud',
   seeded: 'lama.seeded',
   ownerSeed: 'lama.ownerSeed',
 } as const
@@ -151,6 +153,35 @@ export function getCallingPrefix(): string {
 export function setCallingPrefix(code: string) {
   const meta = getCallingPrefixMeta(code)
   localStorage.setItem(KEYS.callingPrefix, meta.code)
+}
+
+export function getWhatsAppCloudSettings(): WhatsAppCloudSettings {
+  const stored = readJson<Partial<WhatsAppCloudSettings> | null>(
+    KEYS.whatsappCloud,
+    null,
+  )
+  return {
+    phoneNumberId: stored?.phoneNumberId?.trim() ?? '',
+    wabaId: stored?.wabaId?.trim() ?? '',
+    accessToken: stored?.accessToken ?? '',
+  }
+}
+
+export function setWhatsAppCloudSettings(
+  next: WhatsAppCloudSettings,
+): WhatsAppCloudSettings {
+  const cleaned: WhatsAppCloudSettings = {
+    phoneNumberId: next.phoneNumberId.trim(),
+    wabaId: next.wabaId.trim(),
+    accessToken: next.accessToken.trim(),
+  }
+  writeJson(KEYS.whatsappCloud, cleaned)
+  return cleaned
+}
+
+export function hasWhatsAppCloudConfig(): boolean {
+  const cfg = getWhatsAppCloudSettings()
+  return Boolean(cfg.phoneNumberId && cfg.accessToken)
 }
 
 export function getSession(): Session | null {

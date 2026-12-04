@@ -6,9 +6,12 @@ import {
   formatOwnerPhone,
   getCallingPrefix,
   getOwnerPhone,
+  getWhatsAppCloudSettings,
   setCallingPrefix,
   setOwnerPhone,
+  setWhatsAppCloudSettings,
 } from '../lib/storage'
+import type { WhatsAppCloudSettings } from '../lib/types'
 
 type Props = {
   onBack: () => void
@@ -21,6 +24,9 @@ export function BusinessSettings({ onBack }: Props) {
   const [editingPhone, setEditingPhone] = useState(false)
   const [phoneDraft, setPhoneDraft] = useState(() => formatOwnerPhone())
   const [phoneError, setPhoneError] = useState('')
+  const [whatsapp, setWhatsapp] = useState<WhatsAppCloudSettings>(() =>
+    getWhatsAppCloudSettings(),
+  )
   const [saved, setSaved] = useState(false)
 
   function flashSaved() {
@@ -51,6 +57,13 @@ export function BusinessSettings({ onBack }: Props) {
     setPhoneDraft(formatOwnerPhone(next))
     setEditingPhone(false)
     setPhoneError('')
+    flashSaved()
+  }
+
+  function handleSaveWhatsApp(e: FormEvent) {
+    e.preventDefault()
+    const next = setWhatsAppCloudSettings(whatsapp)
+    setWhatsapp(next)
     flashSaved()
   }
 
@@ -112,6 +125,61 @@ export function BusinessSettings({ onBack }: Props) {
             </button>
           </div>
         )}
+      </section>
+
+      <section className="panel slide-up delay-1">
+        <h2>{t('whatsappCloud')}</h2>
+        <p className="muted">{t('whatsappCloudHelp')}</p>
+        <form className="whatsapp-cloud-form" onSubmit={handleSaveWhatsApp}>
+          <label className="field">
+            <span>{t('waPhoneNumberId')}</span>
+            <input
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              value={whatsapp.phoneNumberId}
+              onChange={(e) =>
+                setWhatsapp((prev) => ({
+                  ...prev,
+                  phoneNumberId: e.target.value,
+                }))
+              }
+            />
+            <span className="field-help">{t('waPhoneNumberIdHelp')}</span>
+          </label>
+          <label className="field">
+            <span>{t('waWabaId')}</span>
+            <input
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              value={whatsapp.wabaId}
+              onChange={(e) =>
+                setWhatsapp((prev) => ({ ...prev, wabaId: e.target.value }))
+              }
+            />
+            <span className="field-help">{t('waWabaIdHelp')}</span>
+          </label>
+          <label className="field">
+            <span>{t('waAccessToken')}</span>
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={whatsapp.accessToken}
+              onChange={(e) =>
+                setWhatsapp((prev) => ({
+                  ...prev,
+                  accessToken: e.target.value,
+                }))
+              }
+            />
+            <span className="field-help">{t('waAccessTokenHelp')}</span>
+          </label>
+          <button type="submit" className="btn btn--primary">
+            {t('saveWhatsApp')}
+          </button>
+        </form>
       </section>
 
       <section className="panel slide-up delay-1">

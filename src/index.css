@@ -351,6 +351,21 @@ img {
   gap: 8px;
 }
 
+.whatsapp-cloud-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.field-help {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  font-weight: 450;
+}
+
 .prefix-list {
   display: grid;
   gap: 8px;
