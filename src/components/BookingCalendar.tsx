@@ -338,15 +338,15 @@ export function BookingCalendar({
     <main className="screen calendar">
       <header className="calendar__top fade-in">
         <div>
-          {business.address ? (
+          {(business.address || '').trim() ? (
             <a
               className="eyebrow eyebrow--link"
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.address)}`}
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.address.trim())}`}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t('openInMaps')}
             >
-              {business.address}
+              {business.address.trim()}
             </a>
           ) : (
             <p className="eyebrow">{t('categoryPhysio')}</p>

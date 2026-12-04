@@ -43,7 +43,10 @@ export default function App() {
       try {
         const pub = await fetchPublicBusiness()
         if (!cancelled) {
-          setBusiness(pub)
+          setBusiness({
+            ...pub,
+            address: pub.address || DEMO_BUSINESS.address,
+          })
           setCallingPrefix(pub.callingPrefix || '34')
         }
       } catch {

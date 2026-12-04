@@ -63,8 +63,10 @@ export function BusinessSettings({
     DEFAULT_DURATION_MINUTES,
   )
   const [typeError, setTypeError] = useState('')
-  const [profileName, setProfileName] = useState(business.name)
-  const [profileAddress, setProfileAddress] = useState(business.address || '')
+  const [profileName, setProfileName] = useState(business.name || '')
+  const [profileAddress, setProfileAddress] = useState(
+    () => business.address || '',
+  )
   const [profileError, setProfileError] = useState('')
 
   function showSavedTokenMask() {
