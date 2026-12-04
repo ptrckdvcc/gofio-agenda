@@ -16,8 +16,14 @@ export type WhatsAppCloudPublic = {
   hasAccessToken: boolean
 }
 
+/**
+ * Browser calls stay same-origin on `/api/*`.
+ * On Vercel Services, top-level rewrites send `/api` → `server` (path preserved).
+ * Local Vite proxies `/api` → Express (see vite.config.ts). Do not hardcode hosts.
+ */
 function apiUrl(path: string) {
-  return path.startsWith('/api') ? path : `/api${path}`
+  const normalized = path.startsWith('/api') ? path : `/api${path}`
+  return normalized
 }
 
 export function getAuthToken(): string | null {

@@ -422,11 +422,17 @@ if (fs.existsSync(distPath)) {
   })
 }
 
-const port = Number(process.env.PORT || 3001)
-const host = process.env.HOST || '0.0.0.0'
-app.listen(port, host, () => {
-  console.log(`agenda API on http://${host}:${port}`)
-  if (fs.existsSync(distPath)) {
-    console.log(`Serving UI from ${distPath}`)
-  }
-})
+/** Vercel Fluid / Services load the default export; local `npm start` still listens. */
+export default app
+
+const isVercel = Boolean(process.env.VERCEL)
+if (!isVercel) {
+  const port = Number(process.env.PORT || 3001)
+  const host = process.env.HOST || '0.0.0.0'
+  app.listen(port, host, () => {
+    console.log(`agenda API on http://${host}:${port}`)
+    if (fs.existsSync(distPath)) {
+      console.log(`Serving UI from ${distPath}`)
+    }
+  })
+}
