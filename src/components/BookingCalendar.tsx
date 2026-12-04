@@ -26,6 +26,7 @@ import { translateService, useLocale } from '../lib/i18n'
 import {
   DAY_WINDOWS,
   DEFAULT_DURATION_MINUTES,
+  SLOT_STEP_MINUTES,
   TIMELINE_PX_PER_MINUTE,
   candidateStartTimes,
   formatDurationLabel,
@@ -454,7 +455,6 @@ export function BookingCalendar({
 
       {hasTypes ? (
         <section className="type-picker slide-up" aria-label={t('pickType')}>
-          <p className="type-picker__label">{t('pickType')}</p>
           <div className="service-row" role="list">
             {appointmentTypes.map((item) => (
               <button
@@ -574,13 +574,27 @@ export function BookingCalendar({
             )
           })}
 
+          {!hasExistingBooking && selectedTime ? (
+            <div
+              className="day-timeline__preview"
+              aria-hidden
+              style={{
+                top:
+                  (timeToMinutes(selectedTime) - timelineStart) *
+                  TIMELINE_PX_PER_MINUTE,
+                height: durationMinutes * TIMELINE_PX_PER_MINUTE,
+              }}
+            />
+          ) : null}
+
           {!hasExistingBooking
             ? availableStarts.map((time) => {
                 const top =
                   (timeToMinutes(time) - timelineStart) * TIMELINE_PX_PER_MINUTE
+                // Compact start chips (one per 15-min step) so they never stack.
                 const height = Math.max(
-                  durationMinutes * TIMELINE_PX_PER_MINUTE,
-                  28,
+                  SLOT_STEP_MINUTES * TIMELINE_PX_PER_MINUTE - 2,
+                  16,
                 )
                 const active = selectedTime === time
                 return (

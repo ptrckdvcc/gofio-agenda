@@ -588,15 +588,12 @@ a.eyebrow--link:focus-visible {
 }
 
 .type-picker {
-  margin-bottom: 14px;
+  margin-bottom: 6px;
 }
 
-.type-picker__label {
-  margin: 0 0 8px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--muted);
-  letter-spacing: 0.02em;
+.type-picker .service-row {
+  margin-bottom: 0;
+  padding-bottom: 0;
 }
 
 .service-row {
@@ -705,21 +702,23 @@ a.eyebrow--link:focus-visible {
 }
 
 .day-timeline__busy,
-.day-timeline__slot {
+.day-timeline__slot,
+.day-timeline__preview {
   position: absolute;
   left: 56px;
   right: 10px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
   border-radius: 12px;
-  padding: 6px 10px;
   text-align: left;
   overflow: hidden;
 }
 
 .day-timeline__busy {
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 10px;
   background: rgba(15, 118, 110, 0.12);
   border: 1px solid rgba(15, 118, 110, 0.16);
   color: var(--ink);
@@ -745,14 +744,31 @@ a.eyebrow--link:focus-visible {
   color: var(--muted);
 }
 
+.day-timeline__preview {
+  z-index: 1;
+  pointer-events: none;
+  background: rgba(20, 184, 166, 0.14);
+  border: 1px solid rgba(20, 184, 166, 0.28);
+}
+
 .day-timeline__slot {
+  z-index: 3;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
   border: 1px dashed rgba(20, 184, 166, 0.45);
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.94);
   color: var(--ink);
   transition:
     background 160ms ease,
     border-color 160ms ease,
     transform 160ms ease;
+}
+
+.day-timeline__slot span {
+  white-space: nowrap;
 }
 
 .day-timeline__slot:hover {

@@ -88,4 +88,4 @@ export function formatDurationLabel(
 }
 
 /** Pixels per minute for the day timeline graphic. */
-export const TIMELINE_PX_PER_MINUTE = 1.35
+export const TIMELINE_PX_PER_MINUTE = 1.8
