@@ -38,6 +38,11 @@ type Props = {
   onAccountDeleted: () => void
 }
 
+function parseDateKey(key: string) {
+  const [y, m, d] = key.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
 export function BookingCalendar({
   session,
   business,
@@ -71,6 +76,7 @@ export function BookingCalendar({
   const selectedKey = toDateKey(selectedDate)
   const weekdayLabels = weekdays(locale)
   const isGuest = !session
+  const todayKey = toDateKey(new Date())
 
   const takenTimes = useMemo(() => {
     return new Set(
@@ -78,6 +84,17 @@ export function BookingCalendar({
     )
   }, [busySlots, selectedKey])
 
+  const upcomingAppointments = useMemo(
+    () =>
+      appointments
+        .filter((a) => a.date >= todayKey)
+        .sort((a, b) =>
+          a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date),
+        ),
+    [appointments, todayKey],
+  )
+  const existingAppointment = upcomingAppointments[0] ?? null
+  const hasExistingBooking = Boolean(existingAppointment)
   const myOnDay = appointments.filter((a) => a.date === selectedKey)
 
   async function refresh() {
@@ -86,9 +103,10 @@ export function BookingCalendar({
     if (session) {
       const mine = await listAppointments()
       setAppointments(mine.appointments)
-    } else {
-      setAppointments([])
+      return mine.appointments
     }
+    setAppointments([])
+    return [] as Appointment[]
   }
 
   useEffect(() => {
@@ -99,13 +117,19 @@ export function BookingCalendar({
   }, [business.id, session?.phone])
 
   useEffect(() => {
+    if (!existingAppointment || selectedTime) return
+    const date = parseDateKey(existingAppointment.date)
+    setMonth(date)
+    setSelectedDate(date)
+  }, [existingAppointment?.id])
+
+  useEffect(() => {
     if (!pendingBooking || !session) return
     const key = `${pendingBooking.date}|${pendingBooking.time}|${pendingBooking.service}`
     if (pendingHandled.current === key) return
     pendingHandled.current = key
 
-    const [y, m, d] = pendingBooking.date.split('-').map(Number)
-    const date = new Date(y, m - 1, d)
+    const date = parseDateKey(pendingBooking.date)
     setMonth(date)
     setSelectedDate(date)
     setSelectedTime(pendingBooking.time)
@@ -114,6 +138,13 @@ export function BookingCalendar({
 
     void (async () => {
       try {
+        const mine = await refresh()
+        const already = mine.some((a) => a.date >= toDateKey(new Date()))
+        if (already) {
+          setSelectedTime(null)
+          showToast(t('alreadyHaveAppointment'))
+          return
+        }
         const { appointment } = await createAppointment({
           businessId: business.id,
           date: pendingBooking.date,
@@ -126,7 +157,7 @@ export function BookingCalendar({
           t('booked', { time: formatTimeLabel(appointment.time, locale) }),
         )
       } catch (err) {
-        showToast(err instanceof Error ? err.message : t('cancel'))
+        showToast(bookingErrorMessage(err))
       } finally {
         onClearPendingBooking?.()
       }
@@ -138,8 +169,22 @@ export function BookingCalendar({
     window.setTimeout(() => setToast(''), 2200)
   }
 
+  function bookingErrorMessage(err: unknown) {
+    const message = err instanceof Error ? err.message : ''
+    if (message === 'Already have an appointment') {
+      return t('alreadyHaveAppointment')
+    }
+    return message || t('cancel')
+  }
+
   async function handleBook() {
     if (!selectedTime) return
+    if (hasExistingBooking) {
+      setConfirming(false)
+      setSelectedTime(null)
+      showToast(t('alreadyHaveAppointment'))
+      return
+    }
     const pending: PendingBooking = {
       date: selectedKey,
       time: selectedTime,
@@ -164,8 +209,18 @@ export function BookingCalendar({
         t('booked', { time: formatTimeLabel(appointment.time, locale) }),
       )
     } catch (err) {
-      showToast(err instanceof Error ? err.message : t('cancel'))
+      showToast(bookingErrorMessage(err))
     }
+  }
+
+  function selectSlot(time: string) {
+    if (hasExistingBooking) {
+      showToast(t('alreadyHaveAppointment'))
+      return
+    }
+    // Single selection only — replacing any previous pick.
+    setSelectedTime(time)
+    setConfirming(true)
   }
 
   async function handleCancel(apt: Appointment) {
@@ -316,8 +371,32 @@ export function BookingCalendar({
       <section className="calendar__day slide-up delay-1">
         <div className="day-heading">
           <h3>{dayLabel(selectedDate, locale)}</h3>
-          <p className="muted">{t('pickTime')}</p>
+          <p className="muted">
+            {hasExistingBooking ? t('alreadyHaveAppointment') : t('pickTime')}
+          </p>
         </div>
+
+        {existingAppointment ? (
+          <div className="my-bookings">
+            <h4>{t('yourAppointment')}</h4>
+            <div className="booking-row">
+              <div>
+                <strong>
+                  {dayLabel(parseDateKey(existingAppointment.date), locale)} ·{' '}
+                  {formatTimeLabel(existingAppointment.time, locale)}
+                </strong>
+                <span>{translateService(t, existingAppointment.service)}</span>
+              </div>
+              <button
+                type="button"
+                className="linkish"
+                onClick={() => void handleCancel(existingAppointment)}
+              >
+                {t('cancel')}
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <div className="service-row" role="list">
           {business.services.map((item) => (
@@ -326,6 +405,7 @@ export function BookingCalendar({
               type="button"
               role="listitem"
               className={`chip ${service === item ? 'is-active' : ''}`}
+              disabled={hasExistingBooking}
               onClick={() => setService(item)}
             >
               {translateService(t, item)}
@@ -333,28 +413,31 @@ export function BookingCalendar({
           ))}
         </div>
 
-        <div className="slots">
+        <div className="slots" role="radiogroup" aria-label={t('pickTime')}>
           {SLOT_TIMES.map((time) => {
             const taken = takenTimes.has(time)
             const mine = myOnDay.some((a) => a.time === time)
             const active = selectedTime === time
+            const blocked = hasExistingBooking && !mine
             return (
               <button
                 key={time}
                 type="button"
+                role="radio"
+                aria-checked={active || mine}
                 className={[
                   'slot',
                   active ? 'is-active' : '',
                   taken && !mine ? 'is-taken' : '',
                   mine ? 'is-mine' : '',
+                  blocked ? 'is-disabled' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                disabled={taken && !mine}
+                disabled={(taken && !mine) || blocked}
                 onClick={() => {
-                  if (mine) return
-                  setSelectedTime(time)
-                  setConfirming(true)
+                  if (mine || blocked) return
+                  selectSlot(time)
                 }}
               >
                 {formatTimeLabel(time, locale)}
@@ -362,27 +445,6 @@ export function BookingCalendar({
             )
           })}
         </div>
-
-        {myOnDay.length > 0 ? (
-          <div className="my-bookings">
-            <h4>{t('yourBookings')}</h4>
-            {myOnDay.map((apt) => (
-              <div key={apt.id} className="booking-row">
-                <div>
-                  <strong>{formatTimeLabel(apt.time, locale)}</strong>
-                  <span>{translateService(t, apt.service)}</span>
-                </div>
-                <button
-                  type="button"
-                  className="linkish"
-                  onClick={() => void handleCancel(apt)}
-                >
-                  {t('cancel')}
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : null}
       </section>
 
       {isGuest ? (

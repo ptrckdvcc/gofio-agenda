@@ -622,6 +622,12 @@ img {
   color: var(--brand-dark);
 }
 
+.slot.is-disabled,
+.slot:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .my-bookings {
   margin-top: 16px;
   display: grid;
