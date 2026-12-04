@@ -4,7 +4,7 @@ Mobile-first appointment booking for small businesses (physiotherapists, psychol
 
 Spanish is the default UI language (EN/ES switcher in the app).
 
-**Repo:** https://github.com/ptrckdvcc/gofio-agenda
+**Repo:** https://github.com/ptrckdvcc/agenda
 
 ## Stack
 
