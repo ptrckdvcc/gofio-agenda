@@ -21,6 +21,7 @@ export const DEMO_OWNER_PREFIX = '34'
 export const DEMO_BUSINESS: Business = {
   id: 'biz-studio-teal',
   name: 'Studio Teal',
+  address: 'Calle Joaquin Costa 16, 35077',
   category: 'physio',
   services: ['initial', 'followup', 'massage'],
 }

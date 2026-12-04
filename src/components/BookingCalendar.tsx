@@ -4,6 +4,7 @@ import {
   createAppointment,
   deleteAppointment,
   deleteCustomerAccount,
+  listAppointmentTypes,
   listAppointments,
   listBusinessAvailability,
   updateCustomerName,
@@ -11,7 +12,6 @@ import {
 } from '../lib/api'
 import type { PendingBooking } from '../lib/booking'
 import {
-  SLOT_TIMES,
   buildMonthGrid,
   dayLabel,
   formatTimeLabel,
@@ -23,7 +23,18 @@ import {
   weekdays,
 } from '../lib/calendar'
 import { translateService, useLocale } from '../lib/i18n'
-import type { Appointment, Session } from '../lib/types'
+import {
+  DAY_WINDOWS,
+  DEFAULT_DURATION_MINUTES,
+  TIMELINE_PX_PER_MINUTE,
+  candidateStartTimes,
+  formatDurationLabel,
+  minutesToTime,
+  overlapsBusy,
+  timeToMinutes,
+  type BusyInterval,
+} from '../lib/slots'
+import type { Appointment, AppointmentType, Session } from '../lib/types'
 
 type Props = {
   session: Session | null
@@ -43,6 +54,13 @@ function parseDateKey(key: string) {
   return new Date(y, m - 1, d)
 }
 
+function endTimeLabel(time: string, durationMinutes: number, locale: 'es' | 'en') {
+  return formatTimeLabel(
+    minutesToTime(timeToMinutes(time) + durationMinutes),
+    locale,
+  )
+}
+
 export function BookingCalendar({
   session,
   business,
@@ -59,11 +77,12 @@ export function BookingCalendar({
   const [month, setMonth] = useState(() => new Date())
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
-  const [service, setService] = useState(business.services[0] ?? 'initial')
-  const [appointments, setAppointments] = useState<Appointment[]>([])
-  const [busySlots, setBusySlots] = useState<{ date: string; time: string }[]>(
+  const [appointmentTypes, setAppointmentTypes] = useState<AppointmentType[]>(
     [],
   )
+  const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null)
+  const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [busySlots, setBusySlots] = useState<BusyInterval[]>([])
   const [toast, setToast] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [editingName, setEditingName] = useState(false)
@@ -77,29 +96,66 @@ export function BookingCalendar({
   const weekdayLabels = weekdays(locale)
   const isGuest = !session
   const todayKey = toDateKey(new Date())
+  const hasTypes = appointmentTypes.length > 0
+  const selectedType =
+    appointmentTypes.find((item) => item.id === selectedTypeId) ?? null
+  const durationMinutes = selectedType?.durationMinutes ?? DEFAULT_DURATION_MINUTES
+  const serviceLabel = selectedType?.title ?? business.services[0] ?? 'appointment'
 
-  const takenTimes = useMemo(() => {
-    return new Set(
-      busySlots.filter((a) => a.date === selectedKey).map((a) => a.time),
-    )
-  }, [busySlots, selectedKey])
+  const dayBusy = useMemo(
+    () => busySlots.filter((slot) => slot.date === selectedKey),
+    [busySlots, selectedKey],
+  )
 
   const upcomingAppointments = useMemo(
     () =>
       appointments
         .filter((a) => a.date >= todayKey)
         .sort((a, b) =>
-          a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date),
+          a.date === b.date
+            ? a.time.localeCompare(b.time)
+            : a.date.localeCompare(b.date),
         ),
     [appointments, todayKey],
   )
   const existingAppointment = upcomingAppointments[0] ?? null
   const hasExistingBooking = Boolean(existingAppointment)
-  const myOnDay = appointments.filter((a) => a.date === selectedKey)
+
+  const availableStarts = useMemo(() => {
+    return candidateStartTimes(durationMinutes).filter(
+      (time) => !overlapsBusy(time, durationMinutes, dayBusy, selectedKey),
+    )
+  }, [durationMinutes, dayBusy, selectedKey])
+
+  const timelineStart = timeToMinutes(DAY_WINDOWS[0].start)
+  const timelineEnd = timeToMinutes(DAY_WINDOWS[DAY_WINDOWS.length - 1].end)
+  const timelineHeight = (timelineEnd - timelineStart) * TIMELINE_PX_PER_MINUTE
+
+  const hourMarks = useMemo(() => {
+    const marks: number[] = []
+    for (let m = timelineStart; m <= timelineEnd; m += 60) marks.push(m)
+    return marks
+  }, [timelineStart, timelineEnd])
 
   async function refresh() {
-    const availability = await listBusinessAvailability(business.id)
-    setBusySlots(availability.slots)
+    const [availability, types] = await Promise.all([
+      listBusinessAvailability(business.id),
+      listAppointmentTypes(business.id),
+    ])
+    setBusySlots(
+      availability.slots.map((slot) => ({
+        date: slot.date,
+        time: slot.time,
+        durationMinutes: slot.durationMinutes || DEFAULT_DURATION_MINUTES,
+      })),
+    )
+    setAppointmentTypes(types.types)
+    setSelectedTypeId((current) => {
+      if (current && types.types.some((item) => item.id === current)) {
+        return current
+      }
+      return types.types[0]?.id ?? null
+    })
     if (session) {
       const mine = await listAppointments()
       setAppointments(mine.appointments)
@@ -113,6 +169,7 @@ export function BookingCalendar({
     void refresh().catch(() => {
       setAppointments([])
       setBusySlots([])
+      setAppointmentTypes([])
     })
   }, [business.id, session?.phone])
 
@@ -125,7 +182,13 @@ export function BookingCalendar({
 
   useEffect(() => {
     if (!pendingBooking || !session) return
-    const key = `${pendingBooking.date}|${pendingBooking.time}|${pendingBooking.service}`
+    const key = [
+      pendingBooking.date,
+      pendingBooking.time,
+      pendingBooking.service,
+      pendingBooking.appointmentTypeId ?? '',
+      String(pendingBooking.durationMinutes),
+    ].join('|')
     if (pendingHandled.current === key) return
     pendingHandled.current = key
 
@@ -133,7 +196,9 @@ export function BookingCalendar({
     setMonth(date)
     setSelectedDate(date)
     setSelectedTime(pendingBooking.time)
-    setService(pendingBooking.service)
+    if (pendingBooking.appointmentTypeId) {
+      setSelectedTypeId(pendingBooking.appointmentTypeId)
+    }
     setConfirming(false)
 
     void (async () => {
@@ -150,6 +215,8 @@ export function BookingCalendar({
           date: pendingBooking.date,
           time: pendingBooking.time,
           service: pendingBooking.service,
+          appointmentTypeId: pendingBooking.appointmentTypeId,
+          durationMinutes: pendingBooking.durationMinutes,
         })
         setSelectedTime(null)
         await refresh()
@@ -177,6 +244,16 @@ export function BookingCalendar({
     return message || t('cancel')
   }
 
+  function buildPending(time: string): PendingBooking {
+    return {
+      date: selectedKey,
+      time,
+      service: serviceLabel,
+      durationMinutes,
+      appointmentTypeId: selectedType?.id,
+    }
+  }
+
   async function handleBook() {
     if (!selectedTime) return
     if (hasExistingBooking) {
@@ -185,11 +262,7 @@ export function BookingCalendar({
       showToast(t('alreadyHaveAppointment'))
       return
     }
-    const pending: PendingBooking = {
-      date: selectedKey,
-      time: selectedTime,
-      service,
-    }
+    const pending = buildPending(selectedTime)
     if (!session) {
       setConfirming(false)
       onNeedAuth(pending)
@@ -198,9 +271,11 @@ export function BookingCalendar({
     try {
       const { appointment } = await createAppointment({
         businessId: business.id,
-        date: selectedKey,
-        time: selectedTime,
-        service,
+        date: pending.date,
+        time: pending.time,
+        service: pending.service,
+        appointmentTypeId: pending.appointmentTypeId,
+        durationMinutes: pending.durationMinutes,
       })
       setSelectedTime(null)
       setConfirming(false)
@@ -218,7 +293,6 @@ export function BookingCalendar({
       showToast(t('alreadyHaveAppointment'))
       return
     }
-    // Single selection only — replacing any previous pick.
     setSelectedTime(time)
     setConfirming(true)
   }
@@ -264,7 +338,19 @@ export function BookingCalendar({
     <main className="screen calendar">
       <header className="calendar__top fade-in">
         <div>
-          <p className="eyebrow">{t('categoryPhysio')}</p>
+          {business.address ? (
+            <a
+              className="eyebrow eyebrow--link"
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.address)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t('openInMaps')}
+            >
+              {business.address}
+            </a>
+          ) : (
+            <p className="eyebrow">{t('categoryPhysio')}</p>
+          )}
           <h1>{business.name}</h1>
           {session ? (
             <div className="greeting-row">
@@ -306,6 +392,33 @@ export function BookingCalendar({
           </button>
         )}
       </header>
+
+      {hasTypes ? (
+        <section className="type-picker slide-up" aria-label={t('pickType')}>
+          <p className="type-picker__label">{t('pickType')}</p>
+          <div className="service-row" role="list">
+            {appointmentTypes.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="listitem"
+                className={`chip ${selectedTypeId === item.id ? 'is-active' : ''}`}
+                disabled={hasExistingBooking}
+                onClick={() => {
+                  setSelectedTypeId(item.id)
+                  setSelectedTime(null)
+                  setConfirming(false)
+                }}
+              >
+                <span className="chip__title">{item.title}</span>
+                <span className="chip__meta">
+                  {formatDurationLabel(item.durationMinutes, locale)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="calendar__month slide-up">
         <div className="month-nav">
@@ -372,7 +485,9 @@ export function BookingCalendar({
         <div className="day-heading">
           <h3>{dayLabel(selectedDate, locale)}</h3>
           <p className="muted">
-            {hasExistingBooking ? t('alreadyHaveAppointment') : t('pickTime')}
+            {hasExistingBooking
+              ? t('alreadyHaveAppointment')
+              : `${t('pickTime')} · ${formatDurationLabel(durationMinutes, locale)}`}
           </p>
         </div>
 
@@ -384,6 +499,12 @@ export function BookingCalendar({
                 <strong>
                   {dayLabel(parseDateKey(existingAppointment.date), locale)} ·{' '}
                   {formatTimeLabel(existingAppointment.time, locale)}
+                  {' – '}
+                  {endTimeLabel(
+                    existingAppointment.time,
+                    existingAppointment.durationMinutes || DEFAULT_DURATION_MINUTES,
+                    locale,
+                  )}
                 </strong>
                 <span>{translateService(t, existingAppointment.service)}</span>
               </div>
@@ -398,52 +519,93 @@ export function BookingCalendar({
           </div>
         ) : null}
 
-        <div className="service-row" role="list">
-          {business.services.map((item) => (
-            <button
-              key={item}
-              type="button"
-              role="listitem"
-              className={`chip ${service === item ? 'is-active' : ''}`}
-              disabled={hasExistingBooking}
-              onClick={() => setService(item)}
+        <div
+          className="day-timeline"
+          role="radiogroup"
+          aria-label={t('pickTime')}
+          style={{ height: timelineHeight }}
+        >
+          {hourMarks.map((mark) => (
+            <div
+              key={mark}
+              className="day-timeline__hour"
+              style={{ top: (mark - timelineStart) * TIMELINE_PX_PER_MINUTE }}
             >
-              {translateService(t, item)}
-            </button>
+              <span>{formatTimeLabel(minutesToTime(mark), locale)}</span>
+            </div>
           ))}
-        </div>
 
-        <div className="slots" role="radiogroup" aria-label={t('pickTime')}>
-          {SLOT_TIMES.map((time) => {
-            const taken = takenTimes.has(time)
-            const mine = myOnDay.some((a) => a.time === time)
-            const active = selectedTime === time
-            const blocked = hasExistingBooking && !mine
+          {DAY_WINDOWS.length > 1 ? (
+            <div
+              className="day-timeline__break"
+              style={{
+                top:
+                  (timeToMinutes(DAY_WINDOWS[0].end) - timelineStart) *
+                  TIMELINE_PX_PER_MINUTE,
+                height:
+                  (timeToMinutes(DAY_WINDOWS[1].start) -
+                    timeToMinutes(DAY_WINDOWS[0].end)) *
+                  TIMELINE_PX_PER_MINUTE,
+              }}
+            >
+              <span>{t('lunchBreak')}</span>
+            </div>
+          ) : null}
+
+          {dayBusy.map((slot) => {
+            const top =
+              (timeToMinutes(slot.time) - timelineStart) * TIMELINE_PX_PER_MINUTE
+            const height = slot.durationMinutes * TIMELINE_PX_PER_MINUTE
+            const mine =
+              existingAppointment &&
+              existingAppointment.date === selectedKey &&
+              existingAppointment.time === slot.time
             return (
-              <button
-                key={time}
-                type="button"
-                role="radio"
-                aria-checked={active || mine}
-                className={[
-                  'slot',
-                  active ? 'is-active' : '',
-                  taken && !mine ? 'is-taken' : '',
-                  mine ? 'is-mine' : '',
-                  blocked ? 'is-disabled' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                disabled={(taken && !mine) || blocked}
-                onClick={() => {
-                  if (mine || blocked) return
-                  selectSlot(time)
-                }}
+              <div
+                key={`${slot.time}-${slot.durationMinutes}`}
+                className={`day-timeline__busy ${mine ? 'is-mine' : ''}`}
+                style={{ top, height: Math.max(height, 18) }}
               >
-                {formatTimeLabel(time, locale)}
-              </button>
+                <strong>{formatTimeLabel(slot.time, locale)}</strong>
+                <span>
+                  {mine
+                    ? translateService(t, existingAppointment!.service)
+                    : t('busyBlock')}
+                  {' · '}
+                  {formatDurationLabel(slot.durationMinutes, locale)}
+                </span>
+              </div>
             )
           })}
+
+          {!hasExistingBooking
+            ? availableStarts.map((time) => {
+                const top =
+                  (timeToMinutes(time) - timelineStart) * TIMELINE_PX_PER_MINUTE
+                const height = Math.max(
+                  durationMinutes * TIMELINE_PX_PER_MINUTE,
+                  28,
+                )
+                const active = selectedTime === time
+                return (
+                  <button
+                    key={time}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`day-timeline__slot ${active ? 'is-active' : ''}`}
+                    style={{ top, height }}
+                    onClick={() => selectSlot(time)}
+                  >
+                    <strong>{formatTimeLabel(time, locale)}</strong>
+                    <span>
+                      {t('freeStart')} ·{' '}
+                      {formatDurationLabel(durationMinutes, locale)}
+                    </span>
+                  </button>
+                )
+              })
+            : null}
         </div>
       </section>
 
@@ -469,13 +631,17 @@ export function BookingCalendar({
             <h3>{t('confirmBooking')}</h3>
             <p>
               {t('withStudio', {
-                service: translateService(t, service),
+                service: translateService(t, serviceLabel),
                 name: business.name,
               })}
             </p>
             <p className="sheet__when">
               {dayLabel(selectedDate, locale)} ·{' '}
               {formatTimeLabel(selectedTime, locale)}
+              {' – '}
+              {endTimeLabel(selectedTime, durationMinutes, locale)}
+              {' · '}
+              {formatDurationLabel(durationMinutes, locale)}
             </p>
             <button
               type="button"

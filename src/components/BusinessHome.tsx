@@ -6,7 +6,22 @@ import {
 } from '../lib/api'
 import { dayLabel, formatTimeLabel, parseDateKey, toDateKey } from '../lib/calendar'
 import { translateService, useLocale } from '../lib/i18n'
+import {
+  DEFAULT_DURATION_MINUTES,
+  formatDurationLabel,
+  minutesToTime,
+  timeToMinutes,
+} from '../lib/slots'
 import type { Appointment, Session } from '../lib/types'
+
+function rangeLabel(
+  time: string,
+  durationMinutes: number,
+  locale: 'es' | 'en',
+) {
+  const end = minutesToTime(timeToMinutes(time) + durationMinutes)
+  return `${formatTimeLabel(time, locale)} – ${formatTimeLabel(end, locale)}`
+}
 
 type Props = {
   session: Session
@@ -49,8 +64,20 @@ export function BusinessHome({
       <header className="calendar__top fade-in">
         <div>
           <p className="eyebrow">{t('business')}</p>
-          <h1>{session.name}</h1>
-          <p className="muted">{t('categoryPhysio')}</p>
+          <h1>{business.name || session.name}</h1>
+          {business.address ? (
+            <a
+              className="muted address-link"
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.address)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t('openInMaps')}
+            >
+              {business.address}
+            </a>
+          ) : (
+            <p className="muted">{t('categoryPhysio')}</p>
+          )}
         </div>
         <div className="header-actions">
           <button type="button" className="ghost-btn" onClick={onOpenSettings}>
@@ -71,9 +98,19 @@ export function BusinessHome({
             {today.map((apt) => (
               <li key={apt.id}>
                 <div>
-                  <strong>{formatTimeLabel(apt.time, locale)}</strong>
+                  <strong>
+                    {rangeLabel(
+                      apt.time,
+                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                      locale,
+                    )}
+                  </strong>
                   <span>
-                    {apt.customerName} · {translateService(t, apt.service)}
+                    {apt.customerName} · {translateService(t, apt.service)} ·{' '}
+                    {formatDurationLabel(
+                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                      locale,
+                    )}
                   </span>
                 </div>
                 <button
@@ -102,10 +139,18 @@ export function BusinessHome({
                 <div>
                   <strong>
                     {dayLabel(parseDateKey(apt.date), locale)} ·{' '}
-                    {formatTimeLabel(apt.time, locale)}
+                    {rangeLabel(
+                      apt.time,
+                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                      locale,
+                    )}
                   </strong>
                   <span>
-                    {apt.customerName} · {translateService(t, apt.service)}
+                    {apt.customerName} · {translateService(t, apt.service)} ·{' '}
+                    {formatDurationLabel(
+                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                      locale,
+                    )}
                   </span>
                 </div>
                 <button

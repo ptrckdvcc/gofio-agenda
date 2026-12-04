@@ -1,10 +1,16 @@
-import type { Appointment, Session, WhatsAppCloudSettings } from './types'
+import type {
+  Appointment,
+  AppointmentType,
+  Session,
+  WhatsAppCloudSettings,
+} from './types'
 
 const TOKEN_KEY = 'agenda.token'
 
 export type PublicBusiness = {
   id: string
   name: string
+  address: string
   category: string
   services: string[]
   callingPrefix: string
@@ -134,16 +140,62 @@ export function listAppointments() {
 }
 
 export function listBusinessAvailability(businessId: string) {
-  return request<{ slots: { date: string; time: string }[] }>(
-    `/api/business/${businessId}/availability`,
+  return request<{
+    slots: { date: string; time: string; durationMinutes: number }[]
+  }>(`/api/business/${businessId}/availability`)
+}
+
+export function listAppointmentTypes(businessId: string) {
+  return request<{ types: AppointmentType[] }>(
+    `/api/business/${businessId}/appointment-types`,
   )
+}
+
+export function listMyAppointmentTypes() {
+  return request<{ types: AppointmentType[] }>(
+    '/api/business/me/appointment-types',
+  )
+}
+
+export function createAppointmentType(input: {
+  title: string
+  durationMinutes: number
+}) {
+  return request<{ type: AppointmentType }>(
+    '/api/business/me/appointment-types',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  )
+}
+
+export function updateAppointmentType(
+  id: string,
+  input: { title?: string; durationMinutes?: number },
+) {
+  return request<{ type: AppointmentType }>(
+    `/api/business/me/appointment-types/${id}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    },
+  )
+}
+
+export function deleteAppointmentType(id: string) {
+  return request<{ ok: true }>(`/api/business/me/appointment-types/${id}`, {
+    method: 'DELETE',
+  })
 }
 
 export function createAppointment(input: {
   businessId: string
   date: string
   time: string
-  service: string
+  service?: string
+  appointmentTypeId?: string
+  durationMinutes?: number
 }) {
   return request<{ appointment: Appointment }>('/api/appointments', {
     method: 'POST',
@@ -158,6 +210,8 @@ export function deleteAppointment(id: string) {
 export function updateBusinessProfile(input: {
   phone?: string
   callingPrefix?: string
+  name?: string
+  address?: string
 }) {
   return request<{
     token: string
