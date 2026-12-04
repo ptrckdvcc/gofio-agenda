@@ -2,16 +2,15 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLocale } from '../lib/i18n'
 import {
-  DEMO_OWNER_PHONE,
-  DEMO_OWNER_PREFIX,
   authenticateBusiness,
   findCustomer,
+  formatOwnerPhone,
+  getOwnerPhone,
   getPasswordResetWhatsAppUrl,
   isValidOwnerPhone,
   isValidPhone,
   normalizePhone,
 } from '../lib/storage'
-import { formatPhoneForPrefix } from '../lib/phone'
 import type { Session } from '../lib/types'
 
 type Props = {
@@ -19,11 +18,6 @@ type Props = {
   onBusinessReady: (session: Session) => void
 }
 
-/** Demo owner form defaults — phone is the public studio number. */
-const DEMO_OWNER_PHONE_DISPLAY = formatPhoneForPrefix(
-  DEMO_OWNER_PHONE,
-  DEMO_OWNER_PREFIX,
-)
 const DEMO_OWNER_FORM_PASSWORD = 'lama-demo'
 
 export function Login({ onCustomerReady, onBusinessReady }: Props) {
@@ -44,7 +38,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
   function openBusinessLogin() {
     setMode('business')
     setError('')
-    setPhone(DEMO_OWNER_PHONE_DISPLAY)
+    setPhone(formatOwnerPhone(getOwnerPhone()))
     setPassword(DEMO_OWNER_FORM_PASSWORD)
   }
 

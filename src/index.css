@@ -326,10 +326,35 @@ img {
   gap: 8px;
 }
 
+.owner-phone-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.owner-phone-row__value {
+  margin: 0;
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.owner-phone-edit {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.owner-phone-edit__actions {
+  display: grid;
+  gap: 8px;
+}
+
 .prefix-list {
   display: grid;
   gap: 8px;
-  padding: 12px;
+  padding: 12px 0 0;
 }
 
 .prefix-option {

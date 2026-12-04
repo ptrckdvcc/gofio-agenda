@@ -70,13 +70,17 @@ function writeJson(key: string, value: unknown) {
 }
 
 function ensureOwnerAccountSeed() {
-  if (localStorage.getItem(KEYS.ownerSeed) === OWNER_SEED_VERSION) {
-    const existing = getBusinessAccount()
-    if (existing?.passwordHash && existing.phone === DEMO_OWNER_PHONE) return
+  const existing = getBusinessAccount()
+  if (
+    localStorage.getItem(KEYS.ownerSeed) === OWNER_SEED_VERSION &&
+    existing?.passwordHash &&
+    existing.phone
+  ) {
+    return
   }
   writeJson(KEYS.businessAccount, {
-    phone: DEMO_OWNER_PHONE,
-    passwordHash: DEMO_OWNER_PASSWORD_HASH,
+    phone: existing?.phone || DEMO_OWNER_PHONE,
+    passwordHash: existing?.passwordHash || DEMO_OWNER_PASSWORD_HASH,
   } satisfies BusinessAccount)
   localStorage.setItem(KEYS.ownerSeed, OWNER_SEED_VERSION)
 }
@@ -93,9 +97,45 @@ export function ensureSeed() {
   ensureOwnerAccountSeed()
 }
 
-/** wa.me deep link to the demo owner phone with a prefilled reset message. */
+/** Current business-owner phone (E.164 digits), editable in Settings. */
+export function getOwnerPhone(): string {
+  ensureOwnerAccountSeed()
+  return getBusinessAccount()?.phone || DEMO_OWNER_PHONE
+}
+
+export function formatOwnerPhone(phone = getOwnerPhone()): string {
+  const digits = phone.replace(/\D/g, '')
+  // Prefer Spain formatting when the stored number is Spanish; else calling prefix.
+  if (digits.startsWith(DEMO_OWNER_PREFIX)) {
+    return formatPhoneForPrefix(digits, DEMO_OWNER_PREFIX)
+  }
+  return formatPhoneForPrefix(digits, getCallingPrefix())
+}
+
+/** Persist a new owner phone (used for login match + WhatsApp reset). */
+export function setOwnerPhone(phone: string): boolean {
+  ensureOwnerAccountSeed()
+  const account = getBusinessAccount()
+  if (!account?.passwordHash) return false
+
+  const prefix = getCallingPrefix()
+  const normalized = isValidPhoneForPrefix(phone, prefix)
+    ? normalizePhoneForPrefix(phone, prefix)
+    : isValidPhoneForPrefix(phone, DEMO_OWNER_PREFIX)
+      ? normalizePhoneForPrefix(phone, DEMO_OWNER_PREFIX)
+      : null
+  if (!normalized) return false
+
+  writeJson(KEYS.businessAccount, {
+    ...account,
+    phone: normalized,
+  } satisfies BusinessAccount)
+  return true
+}
+
+/** wa.me deep link to the current owner phone with a prefilled reset message. */
 export function getPasswordResetWhatsAppUrl(message: string): string {
-  return `https://wa.me/${DEMO_OWNER_PHONE}?text=${encodeURIComponent(message)}`
+  return `https://wa.me/${getOwnerPhone()}?text=${encodeURIComponent(message)}`
 }
 
 export function getCallingPrefix(): string {
@@ -223,6 +263,16 @@ export function getBusinessAccount(): BusinessAccount | null {
   return readJson<BusinessAccount | null>(KEYS.businessAccount, null)
 }
 
+function ownerPhonesMatch(input: string, stored: string): boolean {
+  const typed = input.replace(/\D/g, '').replace(/^00/, '')
+  const target = stored.replace(/\D/g, '')
+  if (!typed || !target) return false
+  if (typed === target) return true
+  const viaPrefix = normalizePhoneForPrefix(input, getCallingPrefix())
+  const viaSpain = normalizePhoneForPrefix(input, DEMO_OWNER_PREFIX)
+  return viaPrefix === target || viaSpain === target
+}
+
 /** Owner login only — account is seeded with a password hash; no create/claim flow. */
 export async function authenticateBusiness(
   phone: string,
@@ -231,15 +281,17 @@ export async function authenticateBusiness(
   ensureOwnerAccountSeed()
   const account = getBusinessAccount()
   if (!account?.passwordHash) return null
-  const normalized = normalizePhoneForPrefix(phone, DEMO_OWNER_PREFIX)
-  if (normalized !== account.phone) return null
+  if (!ownerPhonesMatch(phone, account.phone)) return null
   const incoming = await hashPassword(password)
   if (incoming !== account.passwordHash) return null
   return { ...DEMO_BUSINESS, phone: account.phone }
 }
 
 export function isValidOwnerPhone(phone: string): boolean {
-  return isValidPhoneForPrefix(phone, DEMO_OWNER_PREFIX)
+  return (
+    isValidPhoneForPrefix(phone, getCallingPrefix()) ||
+    isValidPhoneForPrefix(phone, DEMO_OWNER_PREFIX)
+  )
 }
 
 export function getOwnerPhonePlaceholder(): string {

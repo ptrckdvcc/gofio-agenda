@@ -73,6 +73,9 @@ const messages = {
     langEn: 'EN',
     langLabel: 'Idioma',
     settings: 'Ajustes',
+    ownerPhone: 'Teléfono del negocio',
+    ownerPhoneHelp:
+      'Este es el mismo número del acceso negocio y del enlace de WhatsApp.',
     callingPrefix: 'Prefijo del país',
     callingPrefixHelp:
       'Los clientes pueden introducir el número con o sin este prefijo.',
@@ -150,6 +153,9 @@ const messages = {
     langEn: 'EN',
     langLabel: 'Language',
     settings: 'Settings',
+    ownerPhone: 'Business phone',
+    ownerPhoneHelp:
+      'This is the same number used for business login and the WhatsApp link.',
     callingPrefix: 'Country calling prefix',
     callingPrefixHelp:
       'Customers can enter their number with or without this prefix.',

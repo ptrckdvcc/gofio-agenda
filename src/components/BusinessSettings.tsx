@@ -1,7 +1,14 @@
 import { useState } from 'react'
+import type { FormEvent } from 'react'
 import { useLocale } from '../lib/i18n'
 import { CALLING_PREFIXES } from '../lib/phone'
-import { getCallingPrefix, setCallingPrefix } from '../lib/storage'
+import {
+  formatOwnerPhone,
+  getCallingPrefix,
+  getOwnerPhone,
+  setCallingPrefix,
+  setOwnerPhone,
+} from '../lib/storage'
 
 type Props = {
   onBack: () => void
@@ -10,13 +17,41 @@ type Props = {
 export function BusinessSettings({ onBack }: Props) {
   const { t } = useLocale()
   const [selected, setSelected] = useState(() => getCallingPrefix())
+  const [ownerPhone, setOwnerPhoneState] = useState(() => getOwnerPhone())
+  const [editingPhone, setEditingPhone] = useState(false)
+  const [phoneDraft, setPhoneDraft] = useState(() => formatOwnerPhone())
+  const [phoneError, setPhoneError] = useState('')
   const [saved, setSaved] = useState(false)
+
+  function flashSaved() {
+    setSaved(true)
+    window.setTimeout(() => setSaved(false), 1600)
+  }
 
   function choose(code: string) {
     setCallingPrefix(code)
     setSelected(code)
-    setSaved(true)
-    window.setTimeout(() => setSaved(false), 1600)
+    flashSaved()
+  }
+
+  function startEditPhone() {
+    setPhoneDraft(formatOwnerPhone(ownerPhone))
+    setPhoneError('')
+    setEditingPhone(true)
+  }
+
+  function handleSavePhone(e: FormEvent) {
+    e.preventDefault()
+    if (!setOwnerPhone(phoneDraft)) {
+      setPhoneError(t('invalidPhone'))
+      return
+    }
+    const next = getOwnerPhone()
+    setOwnerPhoneState(next)
+    setPhoneDraft(formatOwnerPhone(next))
+    setEditingPhone(false)
+    setPhoneError('')
+    flashSaved()
   }
 
   return (
@@ -29,29 +64,78 @@ export function BusinessSettings({ onBack }: Props) {
           <p className="eyebrow" style={{ marginTop: 14 }}>
             {t('settings')}
           </p>
-          <h1>{t('callingPrefix')}</h1>
-          <p className="muted">{t('callingPrefixHelp')}</p>
+          <h1>{t('settings')}</h1>
         </div>
       </header>
 
-      <section className="panel slide-up prefix-list" role="listbox" aria-label={t('callingPrefix')}>
-        {CALLING_PREFIXES.map((item) => {
-          const active = selected === item.code
-          return (
-            <button
-              key={item.code}
-              type="button"
-              role="option"
-              aria-selected={active}
-              className={`prefix-option ${active ? 'is-active' : ''}`}
-              onClick={() => choose(item.code)}
-            >
-              <span className="prefix-option__code">+{item.code}</span>
-              <span className="prefix-option__name">{t(item.nameKey)}</span>
-              {active ? <span className="prefix-option__check">✓</span> : null}
+      <section className="panel slide-up">
+        <h2>{t('ownerPhone')}</h2>
+        <p className="muted">{t('ownerPhoneHelp')}</p>
+        {editingPhone ? (
+          <form className="owner-phone-edit" onSubmit={handleSavePhone}>
+            <label className="field">
+              <span>{t('phone')}</span>
+              <input
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                autoFocus
+                value={phoneDraft}
+                onChange={(e) => {
+                  setPhoneDraft(e.target.value)
+                  setPhoneError('')
+                }}
+              />
+            </label>
+            {phoneError ? <p className="form-error">{phoneError}</p> : null}
+            <div className="owner-phone-edit__actions">
+              <button type="submit" className="btn btn--primary">
+                {t('saveName')}
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => {
+                  setEditingPhone(false)
+                  setPhoneError('')
+                }}
+              >
+                {t('cancel')}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="owner-phone-row">
+            <p className="owner-phone-row__value">{formatOwnerPhone(ownerPhone)}</p>
+            <button type="button" className="linkish" onClick={startEditPhone}>
+              {t('editName')}
             </button>
-          )
-        })}
+          </div>
+        )}
+      </section>
+
+      <section className="panel slide-up delay-1">
+        <h2>{t('callingPrefix')}</h2>
+        <p className="muted">{t('callingPrefixHelp')}</p>
+        <div className="prefix-list" role="listbox" aria-label={t('callingPrefix')}>
+          {CALLING_PREFIXES.map((item) => {
+            const active = selected === item.code
+            return (
+              <button
+                key={item.code}
+                type="button"
+                role="option"
+                aria-selected={active}
+                className={`prefix-option ${active ? 'is-active' : ''}`}
+                onClick={() => choose(item.code)}
+              >
+                <span className="prefix-option__code">+{item.code}</span>
+                <span className="prefix-option__name">{t(item.nameKey)}</span>
+                {active ? <span className="prefix-option__check">✓</span> : null}
+              </button>
+            )
+          })}
+        </div>
       </section>
 
       {saved ? <div className="toast">{t('settingsSaved')}</div> : null}
