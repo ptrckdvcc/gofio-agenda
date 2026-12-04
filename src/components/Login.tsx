@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import {
+  businessLogin,
+  customerLookup,
+  type PublicBusiness,
+} from '../lib/api'
 import { useLocale } from '../lib/i18n'
 import {
-  authenticateBusiness,
-  findCustomer,
   formatOwnerPhone,
-  getOwnerPhone,
   getPasswordResetWhatsAppUrl,
   isValidOwnerPhone,
   isValidPhone,
@@ -14,20 +16,35 @@ import {
 import type { Session } from '../lib/types'
 
 type Props = {
-  onCustomerReady: (session: Session, needsName: boolean) => void
-  onBusinessReady: (session: Session) => void
+  ownerPhone: string
+  onCustomerNeedsName: (phone: string) => void
+  onCustomerReady: (token: string, session: Session) => void
+  onBusinessReady: (
+    token: string,
+    session: Session,
+    business: PublicBusiness,
+  ) => void
 }
 
 const DEMO_OWNER_FORM_PASSWORD = 'lama-demo'
 
-export function Login({ onCustomerReady, onBusinessReady }: Props) {
+export function Login({
+  ownerPhone,
+  onCustomerNeedsName,
+  onCustomerReady,
+  onBusinessReady,
+}: Props) {
   const { t } = useLocale()
   const [mode, setMode] = useState<'customer' | 'business'>('customer')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [shake, setShake] = useState(false)
-  const resetWhatsAppUrl = getPasswordResetWhatsAppUrl(t('forgotPasswordMessage'))
+  const [busy, setBusy] = useState(false)
+  const resetWhatsAppUrl = getPasswordResetWhatsAppUrl(
+    t('forgotPasswordMessage'),
+    ownerPhone,
+  )
 
   function flashError(message: string) {
     setError(message)
@@ -38,7 +55,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
   function openBusinessLogin() {
     setMode('business')
     setError('')
-    setPhone(formatOwnerPhone(getOwnerPhone()))
+    setPhone(formatOwnerPhone(ownerPhone))
     setPassword(DEMO_OWNER_FORM_PASSWORD)
   }
 
@@ -49,22 +66,26 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
     setPassword('')
   }
 
-  function handleCustomer(e: FormEvent) {
+  async function handleCustomer(e: FormEvent) {
     e.preventDefault()
     const digits = normalizePhone(phone)
     if (!isValidPhone(digits)) {
       flashError(t('invalidPhone'))
       return
     }
-    const existing = findCustomer(digits)
-    onCustomerReady(
-      {
-        role: 'customer',
-        phone: digits,
-        name: existing?.name ?? '',
-      },
-      !existing?.name,
-    )
+    setBusy(true)
+    try {
+      const result = await customerLookup(digits)
+      if (!result.exists) {
+        onCustomerNeedsName(digits)
+        return
+      }
+      onCustomerReady(result.token, result.session)
+    } catch (err) {
+      flashError(err instanceof Error ? err.message : t('invalidPhone'))
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function handleBusiness(e: FormEvent) {
@@ -77,18 +98,15 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
       flashError(t('passwordShort'))
       return
     }
-
-    const business = await authenticateBusiness(phone, password)
-    if (!business) {
+    setBusy(true)
+    try {
+      const result = await businessLogin(phone, password)
+      onBusinessReady(result.token, result.session, result.business)
+    } catch {
       flashError(t('badCredentials'))
-      return
+    } finally {
+      setBusy(false)
     }
-
-    onBusinessReady({
-      role: 'business',
-      phone: business.phone,
-      name: business.name,
-    })
   }
 
   return (
@@ -116,7 +134,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
             />
           </label>
           {error ? <p className="form-error">{error}</p> : null}
-          <button type="submit" className="btn btn--primary">
+          <button type="submit" className="btn btn--primary" disabled={busy}>
             {t('continue')}
           </button>
         </form>
@@ -154,7 +172,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
             />
           </label>
           {error ? <p className="form-error">{error}</p> : null}
-          <button type="submit" className="btn btn--primary">
+          <button type="submit" className="btn btn--primary" disabled={busy}>
             {t('signIn')}
           </button>
           <a

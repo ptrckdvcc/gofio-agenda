@@ -5,7 +5,7 @@ import { formatPhone } from '../lib/storage'
 
 type Props = {
   phone: string
-  onComplete: (name: string) => void
+  onComplete: (name: string) => Promise<void>
   onBack: () => void
 }
 
@@ -13,15 +13,22 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
   const { t } = useLocale()
   const [name, setName] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const trimmed = name.trim()
     if (trimmed.length < 2) {
       setError(t('enterName'))
       return
     }
-    onComplete(trimmed)
+    setBusy(true)
+    try {
+      await onComplete(trimmed)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('enterName'))
+      setBusy(false)
+    }
   }
 
   return (
@@ -49,7 +56,7 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
           />
         </label>
         {error ? <p className="form-error">{error}</p> : null}
-        <button type="submit" className="btn btn--primary">
+        <button type="submit" className="btn btn--primary" disabled={busy}>
           {t('createAccount')}
         </button>
       </form>

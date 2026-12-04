@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lama
+      POSTGRES_PASSWORD: lama
+      POSTGRES_DB: lama
+    ports:
+      - "5432:5432"
+    volumes:
+      - lama_pg:/var/lib/postgresql/data
+
+volumes:
+  lama_pg:

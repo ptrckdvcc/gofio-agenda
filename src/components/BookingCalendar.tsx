@@ -1,5 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+import {
+  createAppointment,
+  deleteAppointment,
+  deleteCustomerAccount,
+  listAppointments,
+  listBusinessAvailability,
+  updateCustomerName,
+  type PublicBusiness,
+} from '../lib/api'
 import {
   SLOT_TIMES,
   buildMonthGrid,
@@ -13,26 +22,19 @@ import {
   weekdays,
 } from '../lib/calendar'
 import { translateService, useLocale } from '../lib/i18n'
-import {
-  DEMO_BUSINESS,
-  bookAppointment,
-  cancelAppointment,
-  deleteCustomerAccount,
-  getAppointmentsForBusiness,
-  getAppointmentsForCustomer,
-  updateCustomerName,
-} from '../lib/storage'
 import type { Appointment, Session } from '../lib/types'
 
 type Props = {
   session: Session
+  business: PublicBusiness
   onLogout: () => void
-  onSessionUpdate: (session: Session) => void
+  onSessionUpdate: (token: string, session: Session) => void
   onAccountDeleted: () => void
 }
 
 export function BookingCalendar({
   session,
+  business,
   onLogout,
   onSessionUpdate,
   onAccountDeleted,
@@ -41,9 +43,10 @@ export function BookingCalendar({
   const [month, setMonth] = useState(() => new Date())
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
-  const [service, setService] = useState(DEMO_BUSINESS.services[0])
-  const [appointments, setAppointments] = useState(() =>
-    getAppointmentsForCustomer(session.phone),
+  const [service, setService] = useState(business.services[0] ?? 'initial')
+  const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [busySlots, setBusySlots] = useState<{ date: string; time: string }[]>(
+    [],
   )
   const [toast, setToast] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -52,55 +55,62 @@ export function BookingCalendar({
   const [nameError, setNameError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
 
-  const businessBookings = useMemo(
-    () => getAppointmentsForBusiness(DEMO_BUSINESS.id),
-    [appointments],
-  )
-
   const grid = useMemo(() => buildMonthGrid(month), [month])
   const selectedKey = toDateKey(selectedDate)
   const weekdayLabels = weekdays(locale)
 
   const takenTimes = useMemo(() => {
     return new Set(
-      businessBookings
-        .filter((a) => a.date === selectedKey)
-        .map((a) => a.time),
+      busySlots.filter((a) => a.date === selectedKey).map((a) => a.time),
     )
-  }, [businessBookings, selectedKey])
+  }, [busySlots, selectedKey])
 
   const myOnDay = appointments.filter((a) => a.date === selectedKey)
 
-  function refresh() {
-    setAppointments(getAppointmentsForCustomer(session.phone))
+  async function refresh() {
+    const [mine, availability] = await Promise.all([
+      listAppointments(),
+      listBusinessAvailability(business.id),
+    ])
+    setAppointments(mine.appointments)
+    setBusySlots(availability.slots)
   }
+
+  useEffect(() => {
+    void refresh().catch(() => {
+      setAppointments([])
+      setBusySlots([])
+    })
+  }, [business.id])
 
   function showToast(message: string) {
     setToast(message)
     window.setTimeout(() => setToast(''), 2200)
   }
 
-  function handleBook() {
+  async function handleBook() {
     if (!selectedTime) return
-    const appointment = bookAppointment({
-      businessId: DEMO_BUSINESS.id,
-      customerPhone: session.phone,
-      customerName: session.name,
-      date: selectedKey,
-      time: selectedTime,
-      service,
-    })
-    setSelectedTime(null)
-    setConfirming(false)
-    refresh()
-    showToast(
-      t('booked', { time: formatTimeLabel(appointment.time, locale) }),
-    )
+    try {
+      const { appointment } = await createAppointment({
+        businessId: business.id,
+        date: selectedKey,
+        time: selectedTime,
+        service,
+      })
+      setSelectedTime(null)
+      setConfirming(false)
+      await refresh()
+      showToast(
+        t('booked', { time: formatTimeLabel(appointment.time, locale) }),
+      )
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : t('cancel'))
+    }
   }
 
-  function handleCancel(apt: Appointment) {
-    cancelAppointment(apt.id)
-    refresh()
+  async function handleCancel(apt: Appointment) {
+    await deleteAppointment(apt.id)
+    await refresh()
     showToast(t('canceled'))
   }
 
@@ -112,20 +122,24 @@ export function BookingCalendar({
     setConfirming(false)
   }
 
-  function handleSaveName(e: FormEvent) {
+  async function handleSaveName(e: FormEvent) {
     e.preventDefault()
     const trimmed = nameDraft.trim()
     if (trimmed.length < 2) {
       setNameError(t('enterName'))
       return
     }
-    updateCustomerName(session.phone, trimmed)
-    onSessionUpdate({ ...session, name: trimmed })
-    setEditingName(false)
+    try {
+      const result = await updateCustomerName(trimmed)
+      onSessionUpdate(result.token, result.session)
+      setEditingName(false)
+    } catch (err) {
+      setNameError(err instanceof Error ? err.message : t('enterName'))
+    }
   }
 
-  function handleDeleteAccount() {
-    deleteCustomerAccount(session.phone)
+  async function handleDeleteAccount() {
+    await deleteCustomerAccount()
     setConfirmDelete(false)
     onAccountDeleted()
   }
@@ -135,7 +149,7 @@ export function BookingCalendar({
       <header className="calendar__top fade-in">
         <div>
           <p className="eyebrow">{t('categoryPhysio')}</p>
-          <h1>{DEMO_BUSINESS.name}</h1>
+          <h1>{business.name}</h1>
           <div className="greeting-row">
             <p className="greeting-row__hi">
               {t('hi', { name: session.name })}
@@ -231,7 +245,7 @@ export function BookingCalendar({
         </div>
 
         <div className="service-row" role="list">
-          {DEMO_BUSINESS.services.map((item) => (
+          {business.services.map((item) => (
             <button
               key={item}
               type="button"
@@ -283,7 +297,11 @@ export function BookingCalendar({
                   <strong>{formatTimeLabel(apt.time, locale)}</strong>
                   <span>{translateService(t, apt.service)}</span>
                 </div>
-                <button type="button" className="linkish" onClick={() => handleCancel(apt)}>
+                <button
+                  type="button"
+                  className="linkish"
+                  onClick={() => void handleCancel(apt)}
+                >
                   {t('cancel')}
                 </button>
               </div>
@@ -305,14 +323,18 @@ export function BookingCalendar({
             <p>
               {t('withStudio', {
                 service: translateService(t, service),
-                name: DEMO_BUSINESS.name,
+                name: business.name,
               })}
             </p>
             <p className="sheet__when">
               {dayLabel(selectedDate, locale)} ·{' '}
               {formatTimeLabel(selectedTime, locale)}
             </p>
-            <button type="button" className="btn btn--primary" onClick={handleBook}>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => void handleBook()}
+            >
               {t('bookAppointment')}
             </button>
             <button
@@ -333,7 +355,7 @@ export function BookingCalendar({
             role="dialog"
             aria-label={t('editNameTitle')}
             onClick={(e) => e.stopPropagation()}
-            onSubmit={handleSaveName}
+            onSubmit={(e) => void handleSaveName(e)}
           >
             <div className="sheet__handle" />
             <h3>{t('editNameTitle')}</h3>
@@ -379,7 +401,7 @@ export function BookingCalendar({
             <button
               type="button"
               className="btn btn--danger"
-              onClick={handleDeleteAccount}
+              onClick={() => void handleDeleteAccount()}
             >
               {t('deleteConfirm')}
             </button>

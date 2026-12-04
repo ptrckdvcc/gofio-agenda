@@ -5,13 +5,14 @@ import { BusinessSettings } from './components/BusinessSettings'
 import { Login } from './components/Login'
 import { Onboarding } from './components/Onboarding'
 import { PortraitGate } from './components/PortraitGate'
-import { LanguageSwitcher } from './lib/i18n'
 import {
-  ensureSeed,
-  getSession,
-  setSession,
-  upsertCustomer,
-} from './lib/storage'
+  customerRegister,
+  fetchPublicBusiness,
+  type PublicBusiness,
+} from './lib/api'
+import { LanguageSwitcher } from './lib/i18n'
+import { clearAuth, persistAuth, readPersistedSession } from './lib/session'
+import { DEMO_BUSINESS } from './lib/storage'
 import type { Session } from './lib/types'
 
 type View = 'login' | 'onboarding' | 'customer' | 'business' | 'settings'
@@ -20,30 +21,45 @@ export default function App() {
   const [ready, setReady] = useState(false)
   const [view, setView] = useState<View>('login')
   const [session, setLocalSession] = useState<Session | null>(null)
+  const [pendingPhone, setPendingPhone] = useState('')
+  const [business, setBusiness] = useState<PublicBusiness | null>(null)
 
   useEffect(() => {
-    ensureSeed()
-    const existing = getSession()
-    if (existing?.role === 'customer' && existing.name) {
-      setLocalSession(existing)
-      setView('customer')
-    } else if (existing?.role === 'business') {
-      setLocalSession(existing)
-      setView('business')
-    } else if (existing?.role === 'customer' && !existing.name) {
-      setLocalSession(existing)
-      setView('onboarding')
+    let cancelled = false
+    ;(async () => {
+      try {
+        const pub = await fetchPublicBusiness()
+        if (!cancelled) setBusiness(pub)
+      } catch {
+        if (!cancelled) {
+          setBusiness({
+            ...DEMO_BUSINESS,
+            callingPrefix: '34',
+            phone: '34624995407',
+          })
+        }
+      }
+      const existing = readPersistedSession()
+      if (!cancelled && existing?.role === 'customer' && existing.name) {
+        setLocalSession(existing)
+        setView('customer')
+      } else if (!cancelled && existing?.role === 'business') {
+        setLocalSession(existing)
+        setView('business')
+      } else if (!cancelled) {
+        clearAuth()
+      }
+      if (!cancelled) setReady(true)
+    })()
+    return () => {
+      cancelled = true
     }
-    setReady(true)
   }, [])
 
-  function persist(next: Session | null) {
-    setSession(next)
-    setLocalSession(next)
-  }
-
   function logout() {
-    persist(null)
+    clearAuth()
+    setLocalSession(null)
+    setPendingPhone('')
     setView('login')
   }
 
@@ -58,29 +74,44 @@ export default function App() {
     )
   }
 
+  const studio = business ?? {
+    ...DEMO_BUSINESS,
+    callingPrefix: '34',
+    phone: '34624995407',
+  }
+
   return (
     <PortraitGate>
       {view === 'login' ? (
         <Login
-          onCustomerReady={(next, needsName) => {
-            persist(next)
-            setView(needsName ? 'onboarding' : 'customer')
+          ownerPhone={studio.phone}
+          onCustomerNeedsName={(phone) => {
+            setPendingPhone(phone)
+            setView('onboarding')
           }}
-          onBusinessReady={(next) => {
-            persist(next)
+          onCustomerReady={(token, next) => {
+            persistAuth(token, next)
+            setLocalSession(next)
+            setView('customer')
+          }}
+          onBusinessReady={(token, next, biz) => {
+            persistAuth(token, next)
+            setLocalSession(next)
+            setBusiness(biz)
             setView('business')
           }}
         />
       ) : null}
 
-      {view === 'onboarding' && session ? (
+      {view === 'onboarding' ? (
         <Onboarding
-          phone={session.phone}
+          phone={pendingPhone}
           onBack={logout}
-          onComplete={(name) => {
-            upsertCustomer({ phone: session.phone, name })
-            const next = { ...session, name }
-            persist(next)
+          onComplete={async (name) => {
+            const result = await customerRegister(pendingPhone, name)
+            persistAuth(result.token, result.session)
+            setLocalSession(result.session)
+            setPendingPhone('')
             setView('customer')
           }}
         />
@@ -89,8 +120,12 @@ export default function App() {
       {view === 'customer' && session ? (
         <BookingCalendar
           session={session}
+          business={studio}
           onLogout={logout}
-          onSessionUpdate={(next) => persist(next)}
+          onSessionUpdate={(token, next) => {
+            persistAuth(token, next)
+            setLocalSession(next)
+          }}
           onAccountDeleted={logout}
         />
       ) : null}
@@ -98,13 +133,22 @@ export default function App() {
       {view === 'business' && session ? (
         <BusinessHome
           session={session}
+          business={studio}
           onLogout={logout}
           onOpenSettings={() => setView('settings')}
         />
       ) : null}
 
       {view === 'settings' && session?.role === 'business' ? (
-        <BusinessSettings onBack={() => setView('business')} />
+        <BusinessSettings
+          business={studio}
+          onBack={() => setView('business')}
+          onBusinessUpdated={(token, next, biz) => {
+            persistAuth(token, next)
+            setLocalSession(next)
+            setBusiness(biz)
+          }}
+        />
       ) : null}
 
       <LanguageSwitcher />

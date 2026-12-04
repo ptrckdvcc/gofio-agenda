@@ -1,50 +1,83 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import {
+  getWhatsAppSettings,
+  saveWhatsAppSettings,
+  updateBusinessProfile,
+  type PublicBusiness,
+} from '../lib/api'
 import { useLocale } from '../lib/i18n'
 import { CALLING_PREFIXES } from '../lib/phone'
 import {
   formatOwnerPhone,
   getCallingPrefix,
-  getOwnerPhone,
-  getWhatsAppCloudSettings,
   setCallingPrefix,
-  setOwnerPhone,
-  setWhatsAppCloudSettings,
 } from '../lib/storage'
-import type { WhatsAppCloudSettings } from '../lib/types'
+import type { Session } from '../lib/types'
 
 type Props = {
+  business: PublicBusiness
   onBack: () => void
+  onBusinessUpdated: (
+    token: string,
+    session: Session,
+    business: PublicBusiness,
+  ) => void
 }
 
-export function BusinessSettings({ onBack }: Props) {
+export function BusinessSettings({
+  business,
+  onBack,
+  onBusinessUpdated,
+}: Props) {
   const { t } = useLocale()
-  const [selected, setSelected] = useState(() => getCallingPrefix())
-  const [ownerPhone, setOwnerPhoneState] = useState(() => getOwnerPhone())
-  const [editingPhone, setEditingPhone] = useState(false)
-  const [phoneDraft, setPhoneDraft] = useState(() => formatOwnerPhone())
-  const [phoneError, setPhoneError] = useState('')
-  const [whatsapp, setWhatsapp] = useState<WhatsAppCloudSettings>(() =>
-    getWhatsAppCloudSettings(),
+  const [selected, setSelected] = useState(
+    () => business.callingPrefix || getCallingPrefix(),
   )
-  const [whatsappEditing, setWhatsappEditing] = useState(() => {
-    const cfg = getWhatsAppCloudSettings()
-    return !(cfg.phoneNumberId && cfg.accessToken)
-  })
+  const [ownerPhone, setOwnerPhoneState] = useState(business.phone)
+  const [editingPhone, setEditingPhone] = useState(false)
+  const [phoneDraft, setPhoneDraft] = useState(() =>
+    formatOwnerPhone(business.phone),
+  )
+  const [phoneError, setPhoneError] = useState('')
+  const [phoneNumberId, setPhoneNumberId] = useState('')
+  const [accessToken, setAccessToken] = useState('')
+  const [hasAccessToken, setHasAccessToken] = useState(false)
+  const [whatsappEditing, setWhatsappEditing] = useState(true)
   const [saved, setSaved] = useState(false)
 
+  useEffect(() => {
+    void getWhatsAppSettings()
+      .then((cfg) => {
+        setPhoneNumberId(cfg.phoneNumberId)
+        setHasAccessToken(cfg.hasAccessToken)
+        setAccessToken('')
+        setWhatsappEditing(!(cfg.phoneNumberId && cfg.hasAccessToken))
+      })
+      .catch(() => {
+        setWhatsappEditing(true)
+      })
+  }, [])
+
   const whatsappLocked =
-    !whatsappEditing && Boolean(whatsapp.phoneNumberId && whatsapp.accessToken)
+    !whatsappEditing && Boolean(phoneNumberId && hasAccessToken)
 
   function flashSaved() {
     setSaved(true)
     window.setTimeout(() => setSaved(false), 1600)
   }
 
-  function choose(code: string) {
+  async function choose(code: string) {
     setCallingPrefix(code)
     setSelected(code)
-    flashSaved()
+    try {
+      const result = await updateBusinessProfile({ callingPrefix: code })
+      onBusinessUpdated(result.token, result.session, result.business)
+      flashSaved()
+    } catch {
+      /* keep local prefix preference */
+      flashSaved()
+    }
   }
 
   function startEditPhone() {
@@ -53,28 +86,39 @@ export function BusinessSettings({ onBack }: Props) {
     setEditingPhone(true)
   }
 
-  function handleSavePhone(e: FormEvent) {
+  async function handleSavePhone(e: FormEvent) {
     e.preventDefault()
-    if (!setOwnerPhone(phoneDraft)) {
+    try {
+      const result = await updateBusinessProfile({ phone: phoneDraft })
+      setOwnerPhoneState(result.business.phone)
+      setPhoneDraft(formatOwnerPhone(result.business.phone))
+      setEditingPhone(false)
+      setPhoneError('')
+      onBusinessUpdated(result.token, result.session, result.business)
+      flashSaved()
+    } catch {
       setPhoneError(t('invalidPhone'))
-      return
     }
-    const next = getOwnerPhone()
-    setOwnerPhoneState(next)
-    setPhoneDraft(formatOwnerPhone(next))
-    setEditingPhone(false)
-    setPhoneError('')
-    flashSaved()
   }
 
-  function handleSaveWhatsApp(e: FormEvent) {
+  async function handleSaveWhatsApp(e: FormEvent) {
     e.preventDefault()
     if (whatsappLocked) return
-    if (!whatsapp.phoneNumberId.trim() || !whatsapp.accessToken.trim()) return
-    const next = setWhatsAppCloudSettings(whatsapp)
-    setWhatsapp(next)
-    setWhatsappEditing(false)
-    flashSaved()
+    if (!phoneNumberId.trim()) return
+    if (!accessToken.trim() && !hasAccessToken) return
+    try {
+      const next = await saveWhatsAppSettings({
+        phoneNumberId,
+        accessToken: accessToken.trim() || undefined,
+      })
+      setPhoneNumberId(next.phoneNumberId)
+      setHasAccessToken(next.hasAccessToken)
+      setAccessToken('')
+      setWhatsappEditing(false)
+      flashSaved()
+    } catch {
+      /* ignore */
+    }
   }
 
   return (
@@ -95,7 +139,7 @@ export function BusinessSettings({ onBack }: Props) {
         <h2>{t('ownerPhone')}</h2>
         <p className="muted">{t('ownerPhoneHelp')}</p>
         {editingPhone ? (
-          <form className="owner-phone-edit" onSubmit={handleSavePhone}>
+          <form className="owner-phone-edit" onSubmit={(e) => void handleSavePhone(e)}>
             <label className="field">
               <span>{t('phone')}</span>
               <input
@@ -139,7 +183,10 @@ export function BusinessSettings({ onBack }: Props) {
 
       <section className="panel slide-up delay-1">
         <h2>{t('whatsappCloud')}</h2>
-        <form className="whatsapp-cloud-form" onSubmit={handleSaveWhatsApp}>
+        <form
+          className="whatsapp-cloud-form"
+          onSubmit={(e) => void handleSaveWhatsApp(e)}
+        >
           <label className="field">
             <span>{t('waPhoneNumberId')}</span>
             <input
@@ -147,13 +194,8 @@ export function BusinessSettings({ onBack }: Props) {
               autoComplete="off"
               spellCheck={false}
               disabled={whatsappLocked}
-              value={whatsapp.phoneNumberId}
-              onChange={(e) =>
-                setWhatsapp((prev) => ({
-                  ...prev,
-                  phoneNumberId: e.target.value,
-                }))
-              }
+              value={phoneNumberId}
+              onChange={(e) => setPhoneNumberId(e.target.value)}
             />
           </label>
           <label className="field">
@@ -163,13 +205,8 @@ export function BusinessSettings({ onBack }: Props) {
               autoComplete="off"
               spellCheck={false}
               disabled={whatsappLocked}
-              value={whatsapp.accessToken}
-              onChange={(e) =>
-                setWhatsapp((prev) => ({
-                  ...prev,
-                  accessToken: e.target.value,
-                }))
-              }
+              value={accessToken}
+              onChange={(e) => setAccessToken(e.target.value)}
             />
           </label>
           <div className="whatsapp-cloud-actions">
@@ -178,8 +215,8 @@ export function BusinessSettings({ onBack }: Props) {
               className="btn btn--primary"
               disabled={
                 whatsappLocked ||
-                !whatsapp.phoneNumberId.trim() ||
-                !whatsapp.accessToken.trim()
+                !phoneNumberId.trim() ||
+                (!accessToken.trim() && !hasAccessToken)
               }
             >
               {t('saveWhatsApp')}
@@ -210,7 +247,7 @@ export function BusinessSettings({ onBack }: Props) {
                 role="option"
                 aria-selected={active}
                 className={`prefix-option ${active ? 'is-active' : ''}`}
-                onClick={() => choose(item.code)}
+                onClick={() => void choose(item.code)}
               >
                 <span className="prefix-option__code">+{item.code}</span>
                 <span className="prefix-option__name">{t(item.nameKey)}</span>

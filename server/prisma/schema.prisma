@@ -1,0 +1,63 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Business {
+  id            String   @id @default(cuid())
+  name          String
+  category      String
+  services      String[]
+  callingPrefix String   @default("34")
+  phone         String   @unique
+  passwordHash  String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  appointments Appointment[]
+  whatsapp     WhatsAppCredential?
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  appointments Appointment[]
+}
+
+model Appointment {
+  id            String   @id @default(cuid())
+  businessId    String
+  customerId    String
+  customerPhone String
+  customerName  String
+  date          String
+  time          String
+  service       String
+  createdAt     DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, date, time])
+  @@index([customerPhone])
+  @@index([businessId, date])
+}
+
+model WhatsAppCredential {
+  id                   String   @id @default(cuid())
+  businessId           String   @unique
+  phoneNumberId        String
+  accessTokenEncrypted String
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}

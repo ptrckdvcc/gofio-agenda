@@ -2,19 +2,89 @@
 
 Mobile-first appointment booking for small businesses (physiotherapists, psychologists, hairdressers, and similar studios).
 
-## Run locally
+Spanish is the default UI language (EN/ES switcher in the app).
+
+## Stack
+
+- **Frontend:** Vite + React (`/`)
+- **API:** Express + Prisma (`/server`)
+- **Database:** PostgreSQL
+
+## Prerequisites
+
+- Node.js 20+
+- PostgreSQL 16+ (local install **or** Docker)
+
+### Postgres with Docker
 
 ```bash
+docker compose up -d db
+```
+
+### Postgres without Docker (local)
+
+Create a DB/user matching `server/.env.example`, for example:
+
+```bash
+sudo service postgresql start
+sudo -u postgres psql -c "CREATE USER lama WITH PASSWORD 'lama' SUPERUSER;"
+sudo -u postgres psql -c "CREATE DATABASE lama OWNER lama;"
+```
+
+## Setup
+
+```bash
+# Frontend deps
 npm install
+
+# API deps + schema + seed
+cd server
+cp .env.example .env   # if needed
+npm install
+npx prisma db push
+npm run db:seed
+cd ..
+```
+
+Seed creates the demo business owner:
+
+- Phone: `+34 624 995 407` (`34624995407`)
+- Password: value of `DEMO_OWNER_PASSWORD` in `server/.env` (default `lama-demo`)
+
+WhatsApp access tokens are encrypted at rest with `TOKEN_ENCRYPTION_KEY` (AES-256-GCM) and are **never** returned to the client.
+
+## Run locally
+
+Terminal 1 — API:
+
+```bash
+cd server && npm run dev
+```
+
+API listens on `http://127.0.0.1:3001`.
+
+Terminal 2 — UI:
+
+```bash
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173`.
+UI on `http://127.0.0.1:5173` (Vite proxies `/api` → the API).
 
-## Demo usage
+## Schema (Postgres)
 
-- **Customer:** phone for the business calling prefix (default Spain `+34`, with or without the prefix); full name on first login
-- **Business login:** owner phone `+34 624 995 407` (password is not stored in plaintext in the repo; ask the project owner for the demo passphrase)
-- **Forgot password:** opens WhatsApp (`wa.me`) to the demo owner number with a prefilled reset message (no backend send)
+| Table | Purpose |
+| --- | --- |
+| `Business` | Owner studio profile, login phone, password hash, calling prefix, services |
+| `Customer` | Customer phone + name |
+| `Appointment` | Bookings (unique per business/date/time) |
+| `WhatsAppCredential` | Meta Phone Number ID + **encrypted** access token (per business) |
 
-Data persists in `localStorage` for this browser.
+## Still client-only
+
+- UI language preference (`lama.locale`)
+- Calling-prefix preference cache in `localStorage` (also stored on `Business` when saved from Settings)
+- JWT + session snapshot in `localStorage` (`lama.token`, `lama.session`) — not booking data
+- Portrait gate / layout preferences
+
+Auth, customers, appointments, and WhatsApp credentials live in Postgres via the API.

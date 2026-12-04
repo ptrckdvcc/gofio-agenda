@@ -1,31 +1,47 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  deleteAppointment,
+  listAppointments,
+  type PublicBusiness,
+} from '../lib/api'
 import { dayLabel, formatTimeLabel, parseDateKey, toDateKey } from '../lib/calendar'
 import { translateService, useLocale } from '../lib/i18n'
-import {
-  DEMO_BUSINESS,
-  cancelAppointment,
-  getAppointmentsForBusiness,
-} from '../lib/storage'
-import type { Session } from '../lib/types'
+import type { Appointment, Session } from '../lib/types'
 
 type Props = {
   session: Session
+  business: PublicBusiness
   onLogout: () => void
   onOpenSettings: () => void
 }
 
-export function BusinessHome({ session, onLogout, onOpenSettings }: Props) {
+export function BusinessHome({
+  session,
+  business,
+  onLogout,
+  onOpenSettings,
+}: Props) {
   const { locale, t } = useLocale()
-  const [tick, setTick] = useState(0)
-  const appointments = useMemo(() => {
-    void tick
-    return getAppointmentsForBusiness(DEMO_BUSINESS.id).sort((a, b) =>
-      `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`),
+  const [appointments, setAppointments] = useState<Appointment[]>([])
+
+  async function refresh() {
+    const result = await listAppointments()
+    setAppointments(
+      result.appointments.sort((a, b) =>
+        `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`),
+      ),
     )
-  }, [tick])
+  }
+
+  useEffect(() => {
+    void refresh().catch(() => setAppointments([]))
+  }, [])
 
   const todayKey = toDateKey(new Date())
-  const upcoming = appointments.filter((a) => a.date >= todayKey)
+  const upcoming = useMemo(
+    () => appointments.filter((a) => a.date >= todayKey),
+    [appointments, todayKey],
+  )
   const today = upcoming.filter((a) => a.date === todayKey)
 
   return (
@@ -64,8 +80,7 @@ export function BusinessHome({ session, onLogout, onOpenSettings }: Props) {
                   type="button"
                   className="linkish"
                   onClick={() => {
-                    cancelAppointment(apt.id)
-                    setTick((n) => n + 1)
+                    void deleteAppointment(apt.id).then(() => refresh())
                   }}
                 >
                   {t('cancel')}
@@ -97,8 +112,7 @@ export function BusinessHome({ session, onLogout, onOpenSettings }: Props) {
                   type="button"
                   className="linkish"
                   onClick={() => {
-                    cancelAppointment(apt.id)
-                    setTick((n) => n + 1)
+                    void deleteAppointment(apt.id).then(() => refresh())
                   }}
                 >
                   {t('cancel')}
@@ -108,6 +122,9 @@ export function BusinessHome({ session, onLogout, onOpenSettings }: Props) {
           </ul>
         )}
       </section>
+      <p className="muted" style={{ marginTop: 8 }}>
+        {business.name}
+      </p>
     </main>
   )
 }

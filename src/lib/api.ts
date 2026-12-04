@@ -1,0 +1,169 @@
+import type { Appointment, Session, WhatsAppCloudSettings } from './types'
+
+const TOKEN_KEY = 'lama.token'
+
+export type PublicBusiness = {
+  id: string
+  name: string
+  category: string
+  services: string[]
+  callingPrefix: string
+  phone: string
+}
+
+export type WhatsAppCloudPublic = {
+  phoneNumberId: string
+  hasAccessToken: boolean
+}
+
+function apiUrl(path: string) {
+  return path.startsWith('/api') ? path : `/api${path}`
+}
+
+export function getAuthToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setAuthToken(token: string | null) {
+  try {
+    if (!token) localStorage.removeItem(TOKEN_KEY)
+    else localStorage.setItem(TOKEN_KEY, token)
+  } catch {
+    /* ignore */
+  }
+}
+
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (!headers.has('Content-Type') && init.body) {
+    headers.set('Content-Type', 'application/json')
+  }
+  const token = getAuthToken()
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+
+  const res = await fetch(apiUrl(path), { ...init, headers })
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`
+    try {
+      const data = (await res.json()) as { error?: string }
+      if (data.error) message = data.error
+    } catch {
+      /* ignore */
+    }
+    throw new Error(message)
+  }
+  if (res.status === 204) return undefined as T
+  return (await res.json()) as T
+}
+
+export function fetchPublicBusiness() {
+  return request<PublicBusiness>('/api/business/public')
+}
+
+export function customerLookup(phone: string) {
+  return request<
+    | { exists: false; phone: string }
+    | { exists: true; token: string; session: Session }
+  >('/api/auth/customer', {
+    method: 'POST',
+    body: JSON.stringify({ phone }),
+  })
+}
+
+export function customerRegister(phone: string, name: string) {
+  return request<{ token: string; session: Session }>(
+    '/api/auth/customer/register',
+    {
+      method: 'POST',
+      body: JSON.stringify({ phone, name }),
+    },
+  )
+}
+
+export function businessLogin(phone: string, password: string) {
+  return request<{
+    token: string
+    session: Session
+    business: PublicBusiness
+  }>('/api/auth/business/login', {
+    method: 'POST',
+    body: JSON.stringify({ phone, password }),
+  })
+}
+
+export function updateCustomerName(name: string) {
+  return request<{ token: string; session: Session }>('/api/customers/me', {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  })
+}
+
+export function deleteCustomerAccount() {
+  return request<{ ok: true }>('/api/customers/me', { method: 'DELETE' })
+}
+
+export function listAppointments() {
+  return request<{ appointments: Appointment[] }>('/api/appointments')
+}
+
+export function listBusinessAvailability(businessId: string) {
+  return request<{ slots: { date: string; time: string }[] }>(
+    `/api/business/${businessId}/availability`,
+  )
+}
+
+export function createAppointment(input: {
+  businessId: string
+  date: string
+  time: string
+  service: string
+}) {
+  return request<{ appointment: Appointment }>('/api/appointments', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function deleteAppointment(id: string) {
+  return request<{ ok: true }>(`/api/appointments/${id}`, { method: 'DELETE' })
+}
+
+export function updateBusinessProfile(input: {
+  phone?: string
+  callingPrefix?: string
+}) {
+  return request<{
+    token: string
+    session: Session
+    business: PublicBusiness
+  }>('/api/business/me', {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
+}
+
+export function getWhatsAppSettings() {
+  return request<WhatsAppCloudPublic>('/api/business/me/whatsapp')
+}
+
+export function saveWhatsAppSettings(input: {
+  phoneNumberId: string
+  accessToken?: string
+}) {
+  return request<WhatsAppCloudPublic>('/api/business/me/whatsapp', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+}
+
+/** Client form shape — access token never returned from API. */
+export type WhatsAppFormState = WhatsAppCloudSettings & {
+  hasAccessToken: boolean
+}
