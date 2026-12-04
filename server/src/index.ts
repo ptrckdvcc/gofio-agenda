@@ -15,6 +15,7 @@ import {
 import { encryptSecret } from './crypto.js'
 import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
+import { ensureDemoBusiness } from './seed.js'
 
 const app = express()
 app.use(cors({ origin: true }))
@@ -47,13 +48,8 @@ app.get('/api/health', (_req, res) => {
 })
 
 app.get('/api/business/public', async (_req, res) => {
-  const business = await prisma.business.findFirst({
-    orderBy: { createdAt: 'asc' },
-  })
-  if (!business) {
-    res.status(404).json({ error: 'No business' })
-    return
-  }
+  // After migrate-only deploys the Business table can be empty — seed demo owner.
+  const business = await ensureDemoBusiness()
   res.json(publicBusiness(business))
 })
 
@@ -256,6 +252,7 @@ app.post('/api/auth/business/login', async (req, res) => {
     res.status(400).json({ error: 'Invalid payload' })
     return
   }
+  await ensureDemoBusiness()
   const phone = digits(body.data.phone)
   const business = await prisma.business.findUnique({ where: { phone } })
   if (!business) {
