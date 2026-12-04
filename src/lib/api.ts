@@ -1,3 +1,4 @@
+import type { OpeningHours } from './openingHours'
 import type {
   Appointment,
   AppointmentType,
@@ -15,6 +16,7 @@ export type PublicBusiness = {
   services: string[]
   callingPrefix: string
   phone: string
+  openingHours: OpeningHours
 }
 
 export type WhatsAppCloudPublic = {
@@ -157,6 +159,7 @@ export function listAppointments() {
 export function listBusinessAvailability(businessId: string) {
   return request<{
     slots: { date: string; time: string; durationMinutes: number }[]
+    openingHours?: OpeningHours
   }>(`/api/business/${businessId}/availability`)
 }
 
@@ -227,6 +230,7 @@ export function updateBusinessProfile(input: {
   callingPrefix?: string
   name?: string
   address?: string
+  openingHours?: OpeningHours
 }) {
   return request<{
     token: string
