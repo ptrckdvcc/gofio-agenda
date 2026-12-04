@@ -90,6 +90,7 @@ export function BookingCalendar({
   const [nameDraft, setNameDraft] = useState(session?.name ?? '')
   const [nameError, setNameError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [pendingCancel, setPendingCancel] = useState<Appointment | null>(null)
   const pendingHandled = useRef<string | null>(null)
 
   const grid = useMemo(() => buildMonthGrid(month), [month])
@@ -298,7 +299,17 @@ export function BookingCalendar({
     setConfirming(true)
   }
 
-  async function handleCancel(apt: Appointment) {
+  function requestCancel(apt: Appointment) {
+    setConfirming(false)
+    setEditingName(false)
+    setConfirmDelete(false)
+    setPendingCancel(apt)
+  }
+
+  async function confirmCancelAppointment() {
+    if (!pendingCancel) return
+    const apt = pendingCancel
+    setPendingCancel(null)
     await deleteAppointment(apt.id)
     await refresh()
     showToast(t('canceled'))
@@ -311,6 +322,7 @@ export function BookingCalendar({
     setEditingName(true)
     setConfirmDelete(false)
     setConfirming(false)
+    setPendingCancel(null)
   }
 
   async function handleSaveName(e: FormEvent) {
@@ -507,7 +519,7 @@ export function BookingCalendar({
               <button
                 type="button"
                 className="linkish"
-                onClick={() => void handleCancel(existingAppointment)}
+                onClick={() => requestCancel(existingAppointment)}
               >
                 {t('cancel')}
               </button>
@@ -734,6 +746,38 @@ export function BookingCalendar({
               onClick={() => setConfirmDelete(false)}
             >
               {t('cancel')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {pendingCancel ? (
+        <div
+          className="sheet-backdrop"
+          onClick={() => setPendingCancel(null)}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('confirmCancelTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('confirmCancelTitle')}</h3>
+            <p>{t('confirmCancelBody')}</p>
+            <button
+              type="button"
+              className="btn btn--danger"
+              onClick={() => void confirmCancelAppointment()}
+            >
+              {t('confirmCancelAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setPendingCancel(null)}
+            >
+              {t('notNow')}
             </button>
           </div>
         </div>
