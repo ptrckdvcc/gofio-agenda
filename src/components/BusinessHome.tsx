@@ -65,15 +65,15 @@ export function BusinessHome({
         <div>
           <p className="eyebrow">{t('business')}</p>
           <h1>{business.name || session.name}</h1>
-          {business.address ? (
+          {(business.address || '').trim() ? (
             <a
               className="muted address-link"
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.address)}`}
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.address.trim())}`}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={t('openInMaps')}
             >
-              {business.address}
+              {business.address.trim()}
             </a>
           ) : (
             <p className="muted">{t('categoryPhysio')}</p>

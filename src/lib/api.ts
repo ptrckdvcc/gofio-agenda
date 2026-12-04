@@ -60,11 +60,26 @@ async function request<T>(
   const token = getAuthToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
+  const timeoutMs = 12_000
+  const controller = new AbortController()
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs)
+  if (init.signal) {
+    init.signal.addEventListener('abort', () => controller.abort(), {
+      once: true,
+    })
+  }
+
   let res: Response
   try {
-    res = await fetch(apiUrl(path), { ...init, headers })
+    res = await fetch(apiUrl(path), {
+      ...init,
+      headers,
+      signal: controller.signal,
+    })
   } catch {
     throw new Error('API_UNAVAILABLE')
+  } finally {
+    window.clearTimeout(timeoutId)
   }
   if (!res.ok) {
     const contentType = res.headers.get('content-type') || ''

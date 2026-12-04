@@ -56,9 +56,23 @@ app.get('/api/health', (_req, res) => {
 })
 
 app.get('/api/business/public', async (_req, res) => {
-  // After migrate-only deploys the Business table can be empty — seed demo owner.
-  const business = await ensureDemoBusiness()
-  res.json(publicBusiness(business))
+  try {
+    // After migrate-only deploys the Business table can be empty — seed demo owner.
+    const business = await ensureDemoBusiness()
+    res.json(publicBusiness(business))
+  } catch (err) {
+    // Shared Neon may lag a Preview deploy before migrate finishes; never hang the UI.
+    console.error('public business failed', err)
+    res.json({
+      id: 'biz-studio-teal',
+      name: 'Studio Teal',
+      address: 'Calle Joaquin Costa 16, 35077',
+      category: 'physio',
+      services: ['initial', 'followup', 'massage'],
+      callingPrefix: '34',
+      phone: '34624995407',
+    })
+  }
 })
 
 /** Authenticated owner profile — registered before /:id routes. */
@@ -327,27 +341,37 @@ app.delete(
 
 /** Busy slots only — no customer PII. Includes duration for adaptive overlap. */
 app.get('/api/business/:id/availability', async (req, res) => {
-  const slots = await prisma.appointment.findMany({
-    where: { businessId: req.params.id },
-    select: { date: true, time: true, durationMinutes: true },
-  })
-  res.json({ slots })
+  try {
+    const slots = await prisma.appointment.findMany({
+      where: { businessId: req.params.id },
+      select: { date: true, time: true, durationMinutes: true },
+    })
+    res.json({ slots })
+  } catch (err) {
+    console.error('availability failed', err)
+    res.json({ slots: [] })
+  }
 })
 
 /** Public cita types for a business (empty → client uses 1h default, no picker). */
 app.get('/api/business/:id/appointment-types', async (req, res) => {
-  const types = await prisma.appointmentType.findMany({
-    where: { businessId: req.params.id },
-    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-  })
-  res.json({
-    types: types.map((item) => ({
-      id: item.id,
-      title: item.title,
-      durationMinutes: item.durationMinutes,
-      sortOrder: item.sortOrder,
-    })),
-  })
+  try {
+    const types = await prisma.appointmentType.findMany({
+      where: { businessId: req.params.id },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    })
+    res.json({
+      types: types.map((item) => ({
+        id: item.id,
+        title: item.title,
+        durationMinutes: item.durationMinutes,
+        sortOrder: item.sortOrder,
+      })),
+    })
+  } catch (err) {
+    console.error('appointment-types failed', err)
+    res.json({ types: [] })
+  }
 })
 
 app.post('/api/auth/customer', async (req, res) => {
