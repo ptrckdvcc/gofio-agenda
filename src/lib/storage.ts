@@ -21,7 +21,17 @@ const KEYS = {
   businessAccount: 'lama.businessAccount',
   callingPrefix: 'lama.callingPrefix',
   seeded: 'lama.seeded',
+  ownerSeed: 'lama.ownerSeed',
 } as const
+
+/** Public demo owner WhatsApp / login phone (E.164 digits, no +). */
+export const DEMO_OWNER_PHONE = '34624995407'
+
+/** Owner numbers are Spanish; login validation always uses +34. */
+export const DEMO_OWNER_PREFIX = '34'
+
+const OWNER_SEED_VERSION = 'owner-v1'
+const DEMO_OWNER_PASSWORD = 'lama-demo'
 
 /** Sample studio profile — service ids are translated in the UI. */
 export const DEMO_BUSINESS: Business = {
@@ -45,14 +55,32 @@ function writeJson(key: string, value: unknown) {
   localStorage.setItem(key, JSON.stringify(value))
 }
 
-export function ensureSeed() {
-  if (localStorage.getItem(KEYS.seeded)) return
-  writeJson(KEYS.customers, [] as Customer[])
-  writeJson(KEYS.appointments, [] as Appointment[])
-  if (!localStorage.getItem(KEYS.callingPrefix)) {
-    localStorage.setItem(KEYS.callingPrefix, DEFAULT_CALLING_PREFIX)
+function ensureOwnerAccountSeed() {
+  if (localStorage.getItem(KEYS.ownerSeed) === OWNER_SEED_VERSION) {
+    if (getBusinessAccount()) return
   }
-  localStorage.setItem(KEYS.seeded, '1')
+  writeJson(KEYS.businessAccount, {
+    phone: DEMO_OWNER_PHONE,
+    password: DEMO_OWNER_PASSWORD,
+  } satisfies BusinessAccount)
+  localStorage.setItem(KEYS.ownerSeed, OWNER_SEED_VERSION)
+}
+
+export function ensureSeed() {
+  if (!localStorage.getItem(KEYS.seeded)) {
+    writeJson(KEYS.customers, [] as Customer[])
+    writeJson(KEYS.appointments, [] as Appointment[])
+    if (!localStorage.getItem(KEYS.callingPrefix)) {
+      localStorage.setItem(KEYS.callingPrefix, DEFAULT_CALLING_PREFIX)
+    }
+    localStorage.setItem(KEYS.seeded, '1')
+  }
+  ensureOwnerAccountSeed()
+}
+
+/** wa.me deep link to the demo owner phone with a prefilled reset message. */
+export function getPasswordResetWhatsAppUrl(message: string): string {
+  return `https://wa.me/${DEMO_OWNER_PHONE}?text=${encodeURIComponent(message)}`
 }
 
 export function getCallingPrefix(): string {
@@ -180,35 +208,25 @@ export function getBusinessAccount(): BusinessAccount | null {
   return readJson<BusinessAccount | null>(KEYS.businessAccount, null)
 }
 
-export function hasBusinessAccount(): boolean {
-  return getBusinessAccount() !== null
-}
-
-/** First visit: store owner credentials in this browser only. */
-export function claimBusiness(
-  phone: string,
-  password: string,
-): (Business & { phone: string }) | null {
-  if (hasBusinessAccount()) return null
-  const normalized = normalizePhone(phone)
-  if (!isValidPhone(normalized) || password.trim().length < 4) return null
-  writeJson(KEYS.businessAccount, {
-    phone: normalized,
-    password: password.trim(),
-  } satisfies BusinessAccount)
-  return { ...DEMO_BUSINESS, phone: normalized }
-}
-
-/** Later visits: check credentials against localStorage only. */
+/** Owner login only — account is seeded; no create/claim flow. */
 export function authenticateBusiness(
   phone: string,
   password: string,
 ): (Business & { phone: string }) | null {
+  ensureOwnerAccountSeed()
   const account = getBusinessAccount()
   if (!account) return null
-  const normalized = normalizePhone(phone)
+  const normalized = normalizePhoneForPrefix(phone, DEMO_OWNER_PREFIX)
   if (normalized === account.phone && password.trim() === account.password) {
     return { ...DEMO_BUSINESS, phone: account.phone }
   }
   return null
+}
+
+export function isValidOwnerPhone(phone: string): boolean {
+  return isValidPhoneForPrefix(phone, DEMO_OWNER_PREFIX)
+}
+
+export function getOwnerPhonePlaceholder(): string {
+  return phonePlaceholder(DEMO_OWNER_PREFIX)
 }

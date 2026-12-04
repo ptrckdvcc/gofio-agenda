@@ -13,7 +13,8 @@ Open `http://127.0.0.1:5173`.
 
 ## Demo usage
 
-- **Customer:** Spanish mobile (`+34` / 9 digits starting with 6 or 7); full name on first login
-- **Business:** on first visit, choose any Spanish mobile and password to claim the demo studio; later visits reuse those credentials. Credentials are stored only in this browser’s `localStorage` — nothing is hardcoded in the app.
+- **Customer:** phone for the business calling prefix (default Spain `+34`, with or without the prefix); full name on first login
+- **Business login:** `+34 624 995 407` / `lama-demo` (seeded into this browser’s `localStorage`)
+- **Forgot password:** opens WhatsApp (`wa.me`) to the demo owner number with a prefilled reset message (no backend send)
 
 Data persists in `localStorage` for this browser.

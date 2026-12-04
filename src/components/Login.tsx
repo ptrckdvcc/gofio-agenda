@@ -3,10 +3,11 @@ import type { FormEvent } from 'react'
 import { useLocale } from '../lib/i18n'
 import {
   authenticateBusiness,
-  claimBusiness,
   findCustomer,
+  getOwnerPhonePlaceholder,
+  getPasswordResetWhatsAppUrl,
   getPhonePlaceholder,
-  hasBusinessAccount,
+  isValidOwnerPhone,
   isValidPhone,
   normalizePhone,
 } from '../lib/storage'
@@ -24,8 +25,9 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [shake, setShake] = useState(false)
-  const claimed = hasBusinessAccount()
-  const phonePlaceholder = getPhonePlaceholder()
+  const customerPlaceholder = getPhonePlaceholder()
+  const ownerPlaceholder = getOwnerPhonePlaceholder()
+  const resetWhatsAppUrl = getPasswordResetWhatsAppUrl(t('forgotPasswordMessage'))
 
   function flashError(message: string) {
     setError(message)
@@ -53,9 +55,8 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
 
   function handleBusiness(e: FormEvent) {
     e.preventDefault()
-    const digits = normalizePhone(phone)
-    if (!isValidPhone(digits)) {
-      flashError(t('invalidPhone'))
+    if (!isValidOwnerPhone(phone)) {
+      flashError(t('invalidOwnerPhone'))
       return
     }
     if (password.trim().length < 4) {
@@ -63,12 +64,9 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
       return
     }
 
-    const business = claimed
-      ? authenticateBusiness(phone, password)
-      : claimBusiness(phone, password)
-
+    const business = authenticateBusiness(phone, password)
     if (!business) {
-      flashError(claimed ? t('badCredentials') : t('claimFailed'))
+      flashError(t('badCredentials'))
       return
     }
 
@@ -95,7 +93,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              placeholder={phonePlaceholder}
+              placeholder={customerPlaceholder}
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value)
@@ -112,7 +110,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
       ) : (
         <form className="panel slide-up" onSubmit={handleBusiness}>
           <div className="panel__header">
-            <h2>{claimed ? t('businessLogin') : t('claimStudio')}</h2>
+            <h2>{t('businessLogin')}</h2>
             <button
               type="button"
               className="linkish"
@@ -131,7 +129,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
               type="tel"
               inputMode="tel"
               autoComplete="tel"
-              placeholder={phonePlaceholder}
+              placeholder={ownerPlaceholder}
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value)
@@ -143,7 +141,7 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
             <span>{t('password')}</span>
             <input
               type="password"
-              autoComplete={claimed ? 'current-password' : 'new-password'}
+              autoComplete="current-password"
               placeholder="••••••••"
               value={password}
               onChange={(e) => {
@@ -154,8 +152,16 @@ export function Login({ onCustomerReady, onBusinessReady }: Props) {
           </label>
           {error ? <p className="form-error">{error}</p> : null}
           <button type="submit" className="btn btn--primary">
-            {claimed ? t('signIn') : t('createAccess')}
+            {t('signIn')}
           </button>
+          <a
+            className="forgot-link"
+            href={resetWhatsAppUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t('forgotPassword')}
+          </a>
         </form>
       )}
 
