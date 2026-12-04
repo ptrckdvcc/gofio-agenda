@@ -18,6 +18,10 @@ import type { Session } from '../lib/types'
 
 type Props = {
   ownerPhone: string
+  /** When true, copy explains phone is needed to finish a booking. */
+  bookingContext?: boolean
+  initialMode?: 'customer' | 'business'
+  onBackToCalendar?: () => void
   onCustomerNeedsName: (phone: string) => void
   onCustomerReady: (token: string, session: Session) => void
   onBusinessReady: (
@@ -31,14 +35,21 @@ const DEMO_OWNER_FORM_PASSWORD = 'agenda-demo'
 
 export function Login({
   ownerPhone,
+  bookingContext = false,
+  initialMode = 'customer',
+  onBackToCalendar,
   onCustomerNeedsName,
   onCustomerReady,
   onBusinessReady,
 }: Props) {
   const { t } = useLocale()
-  const [mode, setMode] = useState<'customer' | 'business'>('customer')
-  const [phone, setPhone] = useState('')
-  const [password, setPassword] = useState('')
+  const [mode, setMode] = useState<'customer' | 'business'>(initialMode)
+  const [phone, setPhone] = useState(() =>
+    initialMode === 'business' ? formatOwnerPhone(ownerPhone) : '',
+  )
+  const [password, setPassword] = useState(() =>
+    initialMode === 'business' ? DEMO_OWNER_FORM_PASSWORD : '',
+  )
   const [error, setError] = useState('')
   const [shake, setShake] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -120,14 +131,32 @@ export function Login({
 
   return (
     <main className={`screen login ${shake ? 'is-shake' : ''}`}>
+      {onBackToCalendar ? (
+        <button
+          type="button"
+          className="back-btn"
+          onClick={onBackToCalendar}
+          aria-label={t('backToCalendar')}
+        >
+          ←
+        </button>
+      ) : null}
+
       <div className="login__hero">
         <img src="/agenda-logo.jpg" alt="agenda" className="login__logo fade-in" />
         <h1 className="login__brand fade-in delay-1">agenda</h1>
-        <p className="login__tagline fade-in delay-2">{t('tagline')}</p>
+        <p className="login__tagline fade-in delay-2">
+          {bookingContext && mode === 'customer'
+            ? t('signInToBookCopy')
+            : t('tagline')}
+        </p>
       </div>
 
       {mode === 'customer' ? (
         <form className="panel slide-up" onSubmit={handleCustomer}>
+          {bookingContext ? (
+            <h2 className="panel__title">{t('signInToBook')}</h2>
+          ) : null}
           <label className="field">
             <span>{t('phone')}</span>
             <input
