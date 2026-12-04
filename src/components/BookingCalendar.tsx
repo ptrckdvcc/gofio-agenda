@@ -374,9 +374,7 @@ export function BookingCalendar({
                 </button>
               </div>
             </div>
-          ) : (
-            <p className="greeting-row__hi muted">{t('browseAsGuest')}</p>
-          )}
+          ) : null}
         </div>
         {session ? (
           <button type="button" className="ghost-btn" onClick={onLogout}>
@@ -392,33 +390,6 @@ export function BookingCalendar({
           </button>
         )}
       </header>
-
-      {hasTypes ? (
-        <section className="type-picker slide-up" aria-label={t('pickType')}>
-          <p className="type-picker__label">{t('pickType')}</p>
-          <div className="service-row" role="list">
-            {appointmentTypes.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="listitem"
-                className={`chip ${selectedTypeId === item.id ? 'is-active' : ''}`}
-                disabled={hasExistingBooking}
-                onClick={() => {
-                  setSelectedTypeId(item.id)
-                  setSelectedTime(null)
-                  setConfirming(false)
-                }}
-              >
-                <span className="chip__title">{item.title}</span>
-                <span className="chip__meta">
-                  {formatDurationLabel(item.durationMinutes, locale)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
 
       <section className="calendar__month slide-up">
         <div className="month-nav">
@@ -481,14 +452,39 @@ export function BookingCalendar({
         </div>
       </section>
 
+      {hasTypes ? (
+        <section className="type-picker slide-up" aria-label={t('pickType')}>
+          <p className="type-picker__label">{t('pickType')}</p>
+          <div className="service-row" role="list">
+            {appointmentTypes.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="listitem"
+                className={`chip ${selectedTypeId === item.id ? 'is-active' : ''}`}
+                disabled={hasExistingBooking}
+                onClick={() => {
+                  setSelectedTypeId(item.id)
+                  setSelectedTime(null)
+                  setConfirming(false)
+                }}
+              >
+                <span className="chip__title">{item.title}</span>
+                <span className="chip__meta">
+                  {formatDurationLabel(item.durationMinutes, locale)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <section className="calendar__day slide-up delay-1">
         <div className="day-heading">
           <h3>{dayLabel(selectedDate, locale)}</h3>
-          <p className="muted">
-            {hasExistingBooking
-              ? t('alreadyHaveAppointment')
-              : `${t('pickTime')} · ${formatDurationLabel(durationMinutes, locale)}`}
-          </p>
+          {hasExistingBooking ? (
+            <p className="muted">{t('alreadyHaveAppointment')}</p>
+          ) : null}
         </div>
 
         {existingAppointment ? (
