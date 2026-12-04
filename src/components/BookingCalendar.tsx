@@ -31,6 +31,7 @@ type Props = {
   pendingBooking?: PendingBooking | null
   onClearPendingBooking?: () => void
   onNeedAuth: (pending: PendingBooking) => void
+  onOpenCustomerLogin: () => void
   onOpenOwnerLogin: () => void
   onLogout: () => void
   onSessionUpdate: (token: string, session: Session) => void
@@ -48,6 +49,7 @@ export function BookingCalendar({
   pendingBooking = null,
   onClearPendingBooking,
   onNeedAuth,
+  onOpenCustomerLogin,
   onOpenOwnerLogin,
   onLogout,
   onSessionUpdate,
@@ -294,7 +296,15 @@ export function BookingCalendar({
           <button type="button" className="ghost-btn" onClick={onLogout}>
             {t('logOut')}
           </button>
-        ) : null}
+        ) : (
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={onOpenCustomerLogin}
+          >
+            {t('signIn')}
+          </button>
+        )}
       </header>
 
       <section className="calendar__month slide-up">
