@@ -27,7 +27,14 @@ export function BusinessSettings({ onBack }: Props) {
   const [whatsapp, setWhatsapp] = useState<WhatsAppCloudSettings>(() =>
     getWhatsAppCloudSettings(),
   )
+  const [whatsappEditing, setWhatsappEditing] = useState(() => {
+    const cfg = getWhatsAppCloudSettings()
+    return !(cfg.phoneNumberId && cfg.accessToken)
+  })
   const [saved, setSaved] = useState(false)
+
+  const whatsappLocked =
+    !whatsappEditing && Boolean(whatsapp.phoneNumberId && whatsapp.accessToken)
 
   function flashSaved() {
     setSaved(true)
@@ -62,8 +69,11 @@ export function BusinessSettings({ onBack }: Props) {
 
   function handleSaveWhatsApp(e: FormEvent) {
     e.preventDefault()
+    if (whatsappLocked) return
+    if (!whatsapp.phoneNumberId.trim() || !whatsapp.accessToken.trim()) return
     const next = setWhatsAppCloudSettings(whatsapp)
     setWhatsapp(next)
+    setWhatsappEditing(false)
     flashSaved()
   }
 
@@ -136,6 +146,7 @@ export function BusinessSettings({ onBack }: Props) {
               type="text"
               autoComplete="off"
               spellCheck={false}
+              disabled={whatsappLocked}
               value={whatsapp.phoneNumberId}
               onChange={(e) =>
                 setWhatsapp((prev) => ({
@@ -151,6 +162,7 @@ export function BusinessSettings({ onBack }: Props) {
               type="password"
               autoComplete="off"
               spellCheck={false}
+              disabled={whatsappLocked}
               value={whatsapp.accessToken}
               onChange={(e) =>
                 setWhatsapp((prev) => ({
@@ -160,9 +172,28 @@ export function BusinessSettings({ onBack }: Props) {
               }
             />
           </label>
-          <button type="submit" className="btn btn--primary">
-            {t('saveWhatsApp')}
-          </button>
+          <div className="whatsapp-cloud-actions">
+            <button
+              type="submit"
+              className="btn btn--primary"
+              disabled={
+                whatsappLocked ||
+                !whatsapp.phoneNumberId.trim() ||
+                !whatsapp.accessToken.trim()
+              }
+            >
+              {t('saveWhatsApp')}
+            </button>
+            {whatsappLocked ? (
+              <button
+                type="button"
+                className="linkish"
+                onClick={() => setWhatsappEditing(true)}
+              >
+                {t('editName')}
+              </button>
+            ) : null}
+          </div>
         </form>
       </section>
 

@@ -357,6 +357,23 @@ img {
   margin-top: 10px;
 }
 
+.whatsapp-cloud-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.whatsapp-cloud-form input:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+  background: var(--bg-wash);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .field-help {
   display: block;
   margin-top: 6px;
