@@ -371,6 +371,30 @@ export function OwnerAgendaCalendar({
     setNewPhone('')
   }
 
+  function durationFitsCreateSlot(
+    time: string,
+    durationMinutes: number,
+    dateKey: string,
+  ) {
+    const starts = candidateStartTimes(durationMinutes, dayWindows)
+    if (!starts.includes(time)) return false
+    return !overlapsBusy(time, durationMinutes, busyForSlots, dateKey)
+  }
+
+  function chooseCreateType(type: AppointmentType) {
+    setSelectedTypeId(type.id)
+    setPendingCreate((prev) =>
+      prev
+        ? {
+            ...prev,
+            appointmentTypeId: type.id,
+            durationMinutes: type.durationMinutes,
+            service: type.title,
+          }
+        : prev,
+    )
+  }
+
   function openCreate(time: string) {
     if (moving || busy) return
     if (selectedIsHoliday || !isBookableDay(selectedDate)) {
@@ -399,6 +423,14 @@ export function OwnerAgendaCalendar({
       specialistId: hasSpecialists ? browseSpecialistId : null,
     })
   }
+
+  const createTypeFits = pendingCreate
+    ? durationFitsCreateSlot(
+        pendingCreate.time,
+        pendingCreate.durationMinutes,
+        pendingCreate.date,
+      )
+    : true
 
   async function confirmMove(time: string) {
     if (!moving || busy) return
@@ -444,6 +476,17 @@ export function OwnerAgendaCalendar({
 
   async function submitCreate() {
     if (!pendingCreate || busy) return
+
+    if (
+      !durationFitsCreateSlot(
+        pendingCreate.time,
+        pendingCreate.durationMinutes,
+        pendingCreate.date,
+      )
+    ) {
+      showToast(t('createTypeDoesNotFit'))
+      return
+    }
 
     let customerName = ''
     let customerPhone: string | undefined
@@ -799,6 +842,39 @@ export function OwnerAgendaCalendar({
               })}
             </p>
 
+            {appointmentTypes.length > 0 ? (
+              <section
+                className="type-picker owner-agenda__create-types"
+                aria-label={t('pickType')}
+              >
+                <div className="service-row" role="list">
+                  {appointmentTypes.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="listitem"
+                      className={`chip ${
+                        pendingCreate.appointmentTypeId === item.id
+                          ? 'is-active'
+                          : ''
+                      }`}
+                      onClick={() => chooseCreateType(item)}
+                    >
+                      <span className="chip__title">{item.title}</span>
+                      <span className="chip__meta">
+                        {formatDurationLabel(item.durationMinutes, locale)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {!createTypeFits ? (
+                  <p className="form-error" role="alert">
+                    {t('createTypeDoesNotFit')}
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+
             <div className="availability-step" role="group">
               <button
                 type="button"
@@ -878,7 +954,7 @@ export function OwnerAgendaCalendar({
             <button
               type="button"
               className="btn btn--primary"
-              disabled={busy}
+              disabled={busy || !createTypeFits}
               onClick={() => void submitCreate()}
             >
               {t('createAppointmentAction')}

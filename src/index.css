@@ -1101,6 +1101,14 @@ a.eyebrow--link:focus-visible {
   margin: 0 0 12px;
 }
 
+.owner-agenda__create-types {
+  margin: 0 0 14px;
+}
+
+.owner-agenda__create-types .form-error {
+  margin-top: 8px;
+}
+
 .owner-agenda__customers,
 .owner-agenda__new-customer {
   display: grid;

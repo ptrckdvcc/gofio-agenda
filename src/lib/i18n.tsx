@@ -169,6 +169,8 @@ const messages = {
     appointmentCreated: 'Cita creada',
     createAppointmentFailed: 'No se pudo crear la cita.',
     enterCustomerName: 'Introduce el nombre del cliente.',
+    createTypeDoesNotFit:
+      'Este tipo no cabe en el hueco (demasiado largo o solapa con otra cita). Elige otro tipo o otro horario.',
     rescheduleSaved: 'Cita reprogramada',
     rescheduleFailed: 'No se pudo reprogramar.',
     slotUnavailable: 'Ese horario no está libre.',
@@ -371,6 +373,8 @@ const messages = {
     appointmentCreated: 'Appointment created',
     createAppointmentFailed: 'Couldn’t create the appointment.',
     enterCustomerName: 'Enter the customer’s name.',
+    createTypeDoesNotFit:
+      'This type doesn’t fit the free slot (too long or overlaps another appointment). Pick another type or time.',
     rescheduleSaved: 'Appointment rescheduled',
     rescheduleFailed: 'Couldn’t reschedule.',
     slotUnavailable: 'That slot isn’t free.',
