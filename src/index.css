@@ -1404,6 +1404,19 @@ a.eyebrow--link:focus-visible {
   opacity: 0.28;
 }
 
+.closed-days__weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+
+.closed-days__weekday {
+  min-width: 2.75rem;
+  justify-content: center;
+  padding-inline: 10px;
+}
+
 .closed-days__month {
   margin-top: 8px;
 }

@@ -196,7 +196,11 @@ const messages = {
     openInMaps: 'Abrir en Google Maps',
     vacationsClosed: 'Vacaciones / Cerrado',
     vacationsClosedHelp:
-      'Marca días cerrados o de vacaciones. Arrastra para seleccionar un rango. Los clientes no podrán reservar esos días.',
+      'Elige días de la semana siempre cerrados (p. ej. Sáb/Dom) o marca fechas sueltas. Arrastra para un rango. Puedes desmarcar una fecha concreta aunque el día de la semana esté cerrado. Los clientes no podrán reservar esos días.',
+    closedWeekdaysLabel: 'Días siempre cerrados',
+    cannotCloseBookedDayTitle: 'Cancela las citas primero',
+    cannotCloseBookedDayBody:
+      'Hay citas en ese día (o en ese día de la semana). Cancélalas desde Agenda antes de marcarlo como cerrado.',
     savingClosedDays: 'Guardando…',
     ownerPhone: 'Teléfono del negocio',
     ownerPhoneHelp: 'Número para el acceso negocio.',
@@ -403,7 +407,11 @@ const messages = {
     openInMaps: 'Open in Google Maps',
     vacationsClosed: 'Holidays / Closed',
     vacationsClosedHelp:
-      'Mark closed or holiday days. Drag to select a range. Customers can’t book those days.',
+      'Pick always-closed weekdays (e.g. Sat/Sun) or mark one-off dates. Drag for a range. You can turn off a single date even when that weekday is always closed. Customers can’t book those days.',
+    closedWeekdaysLabel: 'Always-closed weekdays',
+    cannotCloseBookedDayTitle: 'Cancel the appointments first',
+    cannotCloseBookedDayBody:
+      'There are appointments on that day (or that weekday). Cancel them from Schedule before marking it closed.',
     savingClosedDays: 'Saving…',
     ownerPhone: 'Business phone',
     ownerPhoneHelp: 'Phone used to sign in as the business.',

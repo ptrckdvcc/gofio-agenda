@@ -76,3 +76,68 @@ export function normalizeClosedDates(raw: unknown): string[] {
   }
   return [...unique].sort()
 }
+
+export function normalizeClosedWeekdays(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return []
+  const unique = new Set<number>()
+  for (const item of raw) {
+    const n = typeof item === 'number' ? item : Number(item)
+    if (!Number.isInteger(n) || n < 0 || n > 6) continue
+    unique.add(n)
+  }
+  return [...unique].sort((a, b) => a - b)
+}
+
+export function normalizeOpenDates(raw: unknown): string[] {
+  return normalizeClosedDates(raw)
+}
+
+export type ClosedDaysPolicy = {
+  dates?: Iterable<string>
+  weekdays?: Iterable<number>
+  openDates?: Iterable<string>
+}
+
+function asStringSet(items?: Iterable<string>): Set<string> {
+  if (!items) return new Set()
+  return items instanceof Set ? items : new Set(items)
+}
+
+function asWeekdaySet(items?: Iterable<number>): Set<number> {
+  if (!items) return new Set()
+  const next = new Set<number>()
+  for (const item of items) {
+    if (typeof item !== 'number') continue
+    if (!Number.isInteger(item) || item < 0 || item > 6) continue
+    next.add(item)
+  }
+  return next
+}
+
+/** Explicit closed dates, or always-closed weekdays unless date is in openDates. */
+export function isClosedDate(
+  dateOrKey: Date | string,
+  closed: Iterable<string> | ClosedDaysPolicy,
+): boolean {
+  const key = typeof dateOrKey === 'string' ? dateOrKey : toDateKey(dateOrKey)
+  const isPolicy =
+    closed &&
+    typeof closed === 'object' &&
+    !Array.isArray(closed) &&
+    !(closed instanceof Set) &&
+    ('dates' in closed || 'weekdays' in closed || 'openDates' in closed)
+  const dates = isPolicy
+    ? asStringSet((closed as ClosedDaysPolicy).dates)
+    : asStringSet(closed as Iterable<string>)
+  if (dates.has(key)) return true
+  if (!isPolicy) return false
+  const weekdays = asWeekdaySet((closed as ClosedDaysPolicy).weekdays)
+  if (weekdays.size === 0) return false
+  const openDates = asStringSet((closed as ClosedDaysPolicy).openDates)
+  if (openDates.has(key)) return false
+  const day =
+    typeof dateOrKey === 'string'
+      ? parseDateKey(dateOrKey).getDay()
+      : dateOrKey.getDay()
+  return weekdays.has(day)
+}

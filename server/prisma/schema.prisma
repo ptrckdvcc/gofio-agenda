@@ -23,6 +23,10 @@ model Business {
   maxUpcomingAppointments Int @default(1)
   /// Owner-marked holiday / closed calendar days (YYYY-MM-DD), no hours.
   closedDates   String[] @default([])
+  /// Always-closed weekdays (JS getDay: 0=Sun … 6=Sat).
+  closedWeekdays Int[] @default([])
+  /// Dates open despite a closed weekday (YYYY-MM-DD exceptions).
+  openDates     String[] @default([])
   phone         String   @unique
   passwordHash  String
   createdAt     DateTime @default(now())

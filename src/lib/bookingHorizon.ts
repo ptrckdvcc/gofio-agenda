@@ -10,26 +10,42 @@ export function addDays(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
 }
 
+export type ClosedDaysPolicy = {
+  dates?: Iterable<string>
+  weekdays?: Iterable<number>
+  openDates?: Iterable<string>
+}
+
+function asStringSet(items?: Iterable<string>): Set<string> {
+  if (!items) return new Set()
+  return items instanceof Set ? items : new Set(items)
+}
+
+function asWeekdaySet(items?: Iterable<number>): Set<number> {
+  if (!items) return new Set()
+  const next = new Set<number>()
+  for (const item of items) {
+    if (typeof item !== 'number') continue
+    if (!Number.isInteger(item) || item < 0 || item > 6) continue
+    next.add(item)
+  }
+  return next
+}
+
 /**
  * Next/previous selectable calendar day within the booking window.
- * Skips closed/holiday days when `closedDates` is provided.
+ * Skips closed/holiday days when a closed-days policy is provided.
  */
 export function findAdjacentSelectableDay(
   from: Date,
   direction: 1 | -1,
-  closedDates?: Iterable<string>,
+  policy?: Iterable<string> | ClosedDaysPolicy,
 ): Date | null {
-  const closed =
-    closedDates == null
-      ? null
-      : closedDates instanceof Set
-        ? closedDates
-        : new Set(closedDates)
   let cursor = startOfDay(from)
   for (let i = 0; i < 120; i += 1) {
     cursor = addDays(cursor, direction)
     if (!isBookableDay(cursor)) return null
-    if (closed && isClosedDate(cursor, closed)) continue
+    if (policy && isClosedDate(cursor, policy)) continue
     return cursor
   }
   return null
@@ -94,14 +110,61 @@ export function normalizeClosedDates(raw: unknown): string[] {
   return [...unique].sort()
 }
 
+export function normalizeClosedWeekdays(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return []
+  const unique = new Set<number>()
+  for (const item of raw) {
+    const n = typeof item === 'number' ? item : Number(item)
+    if (!Number.isInteger(n) || n < 0 || n > 6) continue
+    unique.add(n)
+  }
+  return [...unique].sort((a, b) => a - b)
+}
+
+export function normalizeOpenDates(raw: unknown): string[] {
+  return normalizeClosedDates(raw)
+}
+
+function toClosedPolicy(
+  closed: Iterable<string> | ClosedDaysPolicy,
+): {
+  dates: Set<string>
+  weekdays: Set<number>
+  openDates: Set<string>
+} {
+  if (
+    closed &&
+    typeof closed === 'object' &&
+    !Array.isArray(closed) &&
+    !(closed instanceof Set) &&
+    ('dates' in closed || 'weekdays' in closed || 'openDates' in closed)
+  ) {
+    return {
+      dates: asStringSet(closed.dates),
+      weekdays: asWeekdaySet(closed.weekdays),
+      openDates: asStringSet(closed.openDates),
+    }
+  }
+  return {
+    dates: asStringSet(closed as Iterable<string>),
+    weekdays: new Set(),
+    openDates: new Set(),
+  }
+}
+
+/** Explicit closed dates, or always-closed weekdays unless date is in openDates. */
 export function isClosedDate(
   dateOrKey: Date | string,
-  closedDates: Iterable<string>,
+  closed: Iterable<string> | ClosedDaysPolicy,
 ): boolean {
   const key = typeof dateOrKey === 'string' ? dateOrKey : toDateKey(dateOrKey)
-  if (closedDates instanceof Set) return closedDates.has(key)
-  for (const item of closedDates) {
-    if (item === key) return true
-  }
-  return false
+  const policy = toClosedPolicy(closed)
+  if (policy.dates.has(key)) return true
+  if (policy.weekdays.size === 0) return false
+  if (policy.openDates.has(key)) return false
+  const day =
+    typeof dateOrKey === 'string'
+      ? parseDateKey(dateOrKey).getDay()
+      : dateOrKey.getDay()
+  return policy.weekdays.has(day)
 }

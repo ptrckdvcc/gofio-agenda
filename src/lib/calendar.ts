@@ -60,6 +60,9 @@ export {
   isBookableDay,
   isClosedDate,
   normalizeClosedDates,
+  normalizeClosedWeekdays,
+  normalizeOpenDates,
+  type ClosedDaysPolicy,
 } from './bookingHorizon'
 
 export function monthLabel(date: Date, locale: Locale = 'es'): string {

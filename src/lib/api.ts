@@ -23,6 +23,8 @@ export type PublicBusiness = {
   specialists: Specialist[]
   maxUpcomingAppointments: number
   closedDates: string[]
+  closedWeekdays: number[]
+  openDates: string[]
 }
 
 export type WhatsAppCloudPublic = {
@@ -182,17 +184,29 @@ export function listBusinessAvailability(
     requiresSpecialist?: boolean
     specialistId?: string | null
     closedDates?: string[]
+    closedWeekdays?: number[]
+    openDates?: string[]
   }>(`/api/business/${businessId}/availability${query}`)
 }
 
-export function getMyClosedDates() {
-  return request<{ closedDates: string[] }>('/api/business/me/closed-dates')
+export type ClosedDaysPayload = {
+  closedDates: string[]
+  closedWeekdays: number[]
+  openDates: string[]
 }
 
-export function saveMyClosedDates(closedDates: string[]) {
-  return request<{ closedDates: string[] }>('/api/business/me/closed-dates', {
+export function getMyClosedDates() {
+  return request<ClosedDaysPayload>('/api/business/me/closed-dates')
+}
+
+export function saveMyClosedDates(payload: {
+  closedDates: string[]
+  closedWeekdays: number[]
+  openDates: string[]
+}) {
+  return request<ClosedDaysPayload>('/api/business/me/closed-dates', {
     method: 'PUT',
-    body: JSON.stringify({ closedDates }),
+    body: JSON.stringify(payload),
   })
 }
 

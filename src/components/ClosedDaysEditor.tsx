@@ -1,19 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { getMyClosedDates, saveMyClosedDates } from '../lib/api'
+import {
+  getMyClosedDates,
+  listAppointments,
+  saveMyClosedDates,
+} from '../lib/api'
 import {
   addMonths,
   buildMonthGrid,
+  isClosedDate,
   isSameDay,
   monthLabel,
+  parseDateKey,
   startOfMonth,
   toDateKey,
   weekdays,
 } from '../lib/calendar'
-import { normalizeClosedDates } from '../lib/bookingHorizon'
+import {
+  normalizeClosedDates,
+  normalizeClosedWeekdays,
+  normalizeOpenDates,
+} from '../lib/bookingHorizon'
 import { useLocale } from '../lib/i18n'
+import type { Appointment } from '../lib/types'
 
 type Props = {
   onSaved?: () => void
+}
+
+type ClosedState = {
+  dates: Set<string>
+  weekdays: Set<number>
+  openDates: Set<string>
 }
 
 function keysInRange(a: string, b: string): string[] {
@@ -37,18 +54,96 @@ function keysInRange(a: string, b: string): string[] {
   return keys
 }
 
+function cloneState(state: ClosedState): ClosedState {
+  return {
+    dates: new Set(state.dates),
+    weekdays: new Set(state.weekdays),
+    openDates: new Set(state.openDates),
+  }
+}
+
+function applyDayClosed(
+  state: ClosedState,
+  key: string,
+  shouldClose: boolean,
+): ClosedState {
+  const next = cloneState(state)
+  const weekday = parseDateKey(key).getDay()
+  if (shouldClose) {
+    next.openDates.delete(key)
+    if (!next.weekdays.has(weekday)) next.dates.add(key)
+    else next.dates.delete(key)
+  } else {
+    next.dates.delete(key)
+    if (next.weekdays.has(weekday)) next.openDates.add(key)
+    else next.openDates.delete(key)
+  }
+  return next
+}
+
+function setWeekdayClosed(
+  state: ClosedState,
+  weekday: number,
+  closed: boolean,
+): ClosedState {
+  const next = cloneState(state)
+  if (closed) {
+    next.weekdays.add(weekday)
+    for (const key of [...next.dates]) {
+      if (parseDateKey(key).getDay() === weekday) next.dates.delete(key)
+    }
+    for (const key of [...next.openDates]) {
+      if (parseDateKey(key).getDay() === weekday) next.openDates.delete(key)
+    }
+  } else {
+    next.weekdays.delete(weekday)
+    for (const key of [...next.openDates]) {
+      if (parseDateKey(key).getDay() === weekday) next.openDates.delete(key)
+    }
+  }
+  return next
+}
+
+function policyOf(state: ClosedState) {
+  return {
+    dates: state.dates,
+    weekdays: state.weekdays,
+    openDates: state.openDates,
+  }
+}
+
+function wouldNewlyCloseBookedDay(
+  prev: ClosedState,
+  next: ClosedState,
+  appointments: Appointment[],
+): boolean {
+  const prevPolicy = policyOf(prev)
+  const nextPolicy = policyOf(next)
+  return appointments.some((apt) => {
+    const wasClosed = isClosedDate(apt.date, prevPolicy)
+    const willBeClosed = isClosedDate(apt.date, nextPolicy)
+    return !wasClosed && willBeClosed
+  })
+}
+
 export function ClosedDaysEditor({ onSaved }: Props) {
   const { locale, t } = useLocale()
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
-  const [closed, setClosed] = useState<Set<string>>(() => new Set())
+  const [state, setState] = useState<ClosedState>(() => ({
+    dates: new Set(),
+    weekdays: new Set(),
+    openDates: new Set(),
+  }))
+  const [appointments, setAppointments] = useState<Appointment[]>([])
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [blockSheetOpen, setBlockSheetOpen] = useState(false)
   const [dragging, setDragging] = useState(false)
   const dragRef = useRef<{
     active: boolean
     mode: 'add' | 'remove'
     anchor: string
-    base: Set<string>
+    base: ClosedState
   } | null>(null)
   const saveTimer = useRef<number | null>(null)
   const lastPainted = useRef<string | null>(null)
@@ -58,10 +153,15 @@ export function ClosedDaysEditor({ onSaved }: Props) {
 
   useEffect(() => {
     let cancelled = false
-    void getMyClosedDates()
-      .then((result) => {
+    void Promise.all([getMyClosedDates(), listAppointments()])
+      .then(([result, apts]) => {
         if (cancelled) return
-        setClosed(new Set(normalizeClosedDates(result.closedDates)))
+        setState({
+          dates: new Set(normalizeClosedDates(result.closedDates)),
+          weekdays: new Set(normalizeClosedWeekdays(result.closedWeekdays)),
+          openDates: new Set(normalizeOpenDates(result.openDates)),
+        })
+        setAppointments(apts.appointments)
         setLoaded(true)
       })
       .catch(() => {
@@ -78,20 +178,54 @@ export function ClosedDaysEditor({ onSaved }: Props) {
     }
   }, [])
 
-  function persist(next: Set<string>) {
+  function persist(next: ClosedState) {
     if (saveTimer.current) window.clearTimeout(saveTimer.current)
     saveTimer.current = window.setTimeout(() => {
       setSaving(true)
-      void saveMyClosedDates([...next].sort())
+      void saveMyClosedDates({
+        closedDates: [...next.dates].sort(),
+        closedWeekdays: [...next.weekdays].sort((a, b) => a - b),
+        openDates: [...next.openDates].sort(),
+      })
         .then((result) => {
-          setClosed(new Set(normalizeClosedDates(result.closedDates)))
+          setState({
+            dates: new Set(normalizeClosedDates(result.closedDates)),
+            weekdays: new Set(normalizeClosedWeekdays(result.closedWeekdays)),
+            openDates: new Set(normalizeOpenDates(result.openDates)),
+          })
           onSaved?.()
         })
-        .catch(() => {
-          /* keep local selection; owner can retry by toggling */
+        .catch((err) => {
+          const message = err instanceof Error ? err.message : ''
+          if (message === 'Appointments on closed day') {
+            setBlockSheetOpen(true)
+          }
+          void getMyClosedDates()
+            .then((result) => {
+              setState({
+                dates: new Set(normalizeClosedDates(result.closedDates)),
+                weekdays: new Set(
+                  normalizeClosedWeekdays(result.closedWeekdays),
+                ),
+                openDates: new Set(normalizeOpenDates(result.openDates)),
+              })
+            })
+            .catch(() => {
+              /* keep local selection */
+            })
         })
         .finally(() => setSaving(false))
     }, 350)
+  }
+
+  function tryApply(prev: ClosedState, next: ClosedState): boolean {
+    if (wouldNewlyCloseBookedDay(prev, next, appointments)) {
+      setBlockSheetOpen(true)
+      return false
+    }
+    setState(next)
+    persist(next)
+    return true
   }
 
   function paintRange(from: string, to: string) {
@@ -99,22 +233,29 @@ export function ClosedDaysEditor({ onSaved }: Props) {
     if (!drag?.active) return
     if (lastPainted.current === `${from}:${to}:${drag.mode}`) return
     lastPainted.current = `${from}:${to}:${drag.mode}`
-    const next = new Set(drag.base)
+    let next = cloneState(drag.base)
     for (const key of keysInRange(from, to)) {
-      if (drag.mode === 'add') next.add(key)
-      else next.delete(key)
+      next = applyDayClosed(next, key, drag.mode === 'add')
     }
-    setClosed(next)
+    if (wouldNewlyCloseBookedDay(drag.base, next, appointments)) {
+      setBlockSheetOpen(true)
+      setState(cloneState(drag.base))
+      endDrag()
+      return
+    }
+    setState(next)
     persist(next)
   }
 
   function beginDrag(key: string) {
-    const mode: 'add' | 'remove' = closed.has(key) ? 'remove' : 'add'
+    const mode: 'add' | 'remove' = isClosedDate(key, policyOf(state))
+      ? 'remove'
+      : 'add'
     dragRef.current = {
       active: true,
       mode,
       anchor: key,
-      base: new Set(closed),
+      base: cloneState(state),
     }
     lastPainted.current = null
     setDragging(true)
@@ -137,10 +278,42 @@ export function ClosedDaysEditor({ onSaved }: Props) {
     setDragging(false)
   }
 
+  function toggleWeekday(weekday: number) {
+    if (!loaded) return
+    const next = setWeekdayClosed(
+      state,
+      weekday,
+      !state.weekdays.has(weekday),
+    )
+    tryApply(state, next)
+  }
+
   return (
     <section className="panel slide-up closed-days">
       <h2>{t('vacationsClosed')}</h2>
       <p className="muted">{t('vacationsClosedHelp')}</p>
+
+      <div
+        className="closed-days__weekdays"
+        role="group"
+        aria-label={t('closedWeekdaysLabel')}
+      >
+        {weekdayLabels.map((label, weekday) => {
+          const active = state.weekdays.has(weekday)
+          return (
+            <button
+              key={weekday}
+              type="button"
+              className={`chip closed-days__weekday ${active ? 'is-active' : ''}`}
+              aria-pressed={active}
+              disabled={!loaded}
+              onClick={() => toggleWeekday(weekday)}
+            >
+              <span className="chip__title">{label}</span>
+            </button>
+          )
+        })}
+      </div>
 
       <div className="calendar__month closed-days__month">
         <div className="month-nav">
@@ -194,7 +367,7 @@ export function ClosedDaysEditor({ onSaved }: Props) {
               return <span key={`empty-${idx}`} className="day-cell is-empty" />
             }
             const key = toDateKey(day)
-            const selected = closed.has(key)
+            const selected = isClosedDate(key, policyOf(state))
             const today = isSameDay(day, new Date())
             return (
               <button
@@ -221,6 +394,31 @@ export function ClosedDaysEditor({ onSaved }: Props) {
       </div>
 
       {saving ? <p className="muted">{t('savingClosedDays')}</p> : null}
+
+      {blockSheetOpen ? (
+        <div
+          className="sheet-backdrop"
+          onClick={() => setBlockSheetOpen(false)}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('cannotCloseBookedDayTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('cannotCloseBookedDayTitle')}</h3>
+            <p>{t('cannotCloseBookedDayBody')}</p>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => setBlockSheetOpen(false)}
+            >
+              {t('gotIt')}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

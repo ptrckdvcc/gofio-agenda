@@ -23,6 +23,8 @@ import {
   isSameDay,
   monthLabel,
   normalizeClosedDates,
+  normalizeClosedWeekdays,
+  normalizeOpenDates,
   parseDateKey,
   startOfMonth,
   toDateKey,
@@ -94,6 +96,12 @@ export function OwnerAgendaCalendar({
   const [closedDates, setClosedDates] = useState<string[]>(() =>
     normalizeClosedDates(business.closedDates),
   )
+  const [closedWeekdays, setClosedWeekdays] = useState<number[]>(() =>
+    normalizeClosedWeekdays(business.closedWeekdays),
+  )
+  const [openDates, setOpenDates] = useState<string[]>(() =>
+    normalizeOpenDates(business.openDates),
+  )
   const [specialists, setSpecialists] = useState<Specialist[]>(
     () => business.specialists || [],
   )
@@ -136,22 +144,29 @@ export function OwnerAgendaCalendar({
   const grid = useMemo(() => buildMonthGrid(month), [month])
   const weekdayLabels = weekdays(locale)
   const selectedKey = toDateKey(selectedDate)
-  const closedDateSet = useMemo(() => new Set(closedDates), [closedDates])
+  const closedPolicy = useMemo(
+    () => ({
+      dates: closedDates,
+      weekdays: closedWeekdays,
+      openDates,
+    }),
+    [closedDates, closedWeekdays, openDates],
+  )
   const horizonEnd = useMemo(() => bookingHorizonEnd(), [])
   const canGoPrevMonth =
     startOfMonth(month).getTime() > startOfMonth(new Date()).getTime()
   const canGoNextMonth =
     startOfMonth(month).getTime() < startOfMonth(horizonEnd).getTime()
   const prevSelectableDay = useMemo(
-    () => findAdjacentSelectableDay(selectedDate, -1, closedDateSet),
-    [selectedDate, closedDateSet],
+    () => findAdjacentSelectableDay(selectedDate, -1, closedPolicy),
+    [selectedDate, closedPolicy],
   )
   const nextSelectableDay = useMemo(
-    () => findAdjacentSelectableDay(selectedDate, 1, closedDateSet),
-    [selectedDate, closedDateSet],
+    () => findAdjacentSelectableDay(selectedDate, 1, closedPolicy),
+    [selectedDate, closedPolicy],
   )
   const hasSpecialists = specialists.length > 0
-  const selectedIsHoliday = isClosedDate(selectedDate, closedDateSet)
+  const selectedIsHoliday = isClosedDate(selectedDate, closedPolicy)
   const selectedType =
     appointmentTypes.find((item) => item.id === selectedTypeId) ?? null
   const createDurationMinutes =
@@ -175,6 +190,8 @@ export function OwnerAgendaCalendar({
       .then(([closed, mine, avail, types, cust]) => {
         if (cancelled) return
         setClosedDates(normalizeClosedDates(closed.closedDates))
+        setClosedWeekdays(normalizeClosedWeekdays(closed.closedWeekdays))
+        setOpenDates(normalizeOpenDates(closed.openDates))
         setSpecialists(mine.specialists)
         const map = new Map<string, AvailabilityTemplate>()
         for (const row of mine.specialists) {
@@ -648,7 +665,7 @@ export function OwnerAgendaCalendar({
               return <span key={`empty-${idx}`} className="day-cell is-empty" />
             }
             const key = toDateKey(day)
-            const holiday = isClosedDate(day, closedDateSet)
+            const holiday = isClosedDate(day, closedPolicy)
             const beyond = isBeyondBookingHorizon(day)
             const disabled = !isBookableDay(day) || holiday
             const selected = isSameDay(day, selectedDate)

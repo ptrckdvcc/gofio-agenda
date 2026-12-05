@@ -24,6 +24,8 @@ import {
   monthLabel,
   addMonths,
   normalizeClosedDates,
+  normalizeClosedWeekdays,
+  normalizeOpenDates,
   startOfMonth,
   toDateKey,
   weekdays,
@@ -103,6 +105,12 @@ export function BookingCalendar({
   const [closedDates, setClosedDates] = useState<string[]>(() =>
     normalizeClosedDates(business.closedDates),
   )
+  const [closedWeekdays, setClosedWeekdays] = useState<number[]>(() =>
+    normalizeClosedWeekdays(business.closedWeekdays),
+  )
+  const [openDates, setOpenDates] = useState<string[]>(() =>
+    normalizeOpenDates(business.openDates),
+  )
   const [appointmentTypes, setAppointmentTypes] = useState<AppointmentType[]>(
     [],
   )
@@ -171,19 +179,26 @@ export function BookingCalendar({
     return t('alreadyAtAppointmentLimit', { n: String(maxUpcoming) })
   }
 
-  const closedDateSet = useMemo(() => new Set(closedDates), [closedDates])
+  const closedPolicy = useMemo(
+    () => ({
+      dates: closedDates,
+      weekdays: closedWeekdays,
+      openDates,
+    }),
+    [closedDates, closedWeekdays, openDates],
+  )
   const horizonEnd = useMemo(() => bookingHorizonEnd(), [])
   const canGoPrevMonth =
     startOfMonth(month).getTime() > startOfMonth(new Date()).getTime()
   const canGoNextMonth =
     startOfMonth(month).getTime() < startOfMonth(horizonEnd).getTime()
   const prevSelectableDay = useMemo(
-    () => findAdjacentSelectableDay(selectedDate, -1, closedDateSet),
-    [selectedDate, closedDateSet],
+    () => findAdjacentSelectableDay(selectedDate, -1, closedPolicy),
+    [selectedDate, closedPolicy],
   )
   const nextSelectableDay = useMemo(
-    () => findAdjacentSelectableDay(selectedDate, 1, closedDateSet),
-    [selectedDate, closedDateSet],
+    () => findAdjacentSelectableDay(selectedDate, 1, closedPolicy),
+    [selectedDate, closedPolicy],
   )
 
   function goToDay(next: Date) {
@@ -193,7 +208,7 @@ export function BookingCalendar({
     setConfirming(false)
   }
 
-  const selectedIsHoliday = isClosedDate(selectedDate, closedDateSet)
+  const selectedIsHoliday = isClosedDate(selectedDate, closedPolicy)
   const dayWindows = useMemo(
     () =>
       needsSpecialist || selectedIsHoliday || !isBookableDay(selectedDate)
@@ -270,6 +285,14 @@ export function BookingCalendar({
         availability.closedDates ?? business.closedDates ?? [],
       ),
     )
+    setClosedWeekdays(
+      normalizeClosedWeekdays(
+        availability.closedWeekdays ?? business.closedWeekdays ?? [],
+      ),
+    )
+    setOpenDates(
+      normalizeOpenDates(availability.openDates ?? business.openDates ?? []),
+    )
     setAppointmentTypes(types.types)
     setSelectedTypeId((current) => {
       if (current && types.types.some((item) => item.id === current)) {
@@ -295,11 +318,15 @@ export function BookingCalendar({
       ),
     )
     setClosedDates(normalizeClosedDates(business.closedDates))
+    setClosedWeekdays(normalizeClosedWeekdays(business.closedWeekdays))
+    setOpenDates(normalizeOpenDates(business.openDates))
   }, [
     business.availability,
     business.openingHours,
     business.specialists,
     business.closedDates,
+    business.closedWeekdays,
+    business.openDates,
   ])
 
   useEffect(() => {
@@ -315,6 +342,8 @@ export function BookingCalendar({
         ),
       )
       setClosedDates(normalizeClosedDates(business.closedDates))
+      setClosedWeekdays(normalizeClosedWeekdays(business.closedWeekdays))
+      setOpenDates(normalizeOpenDates(business.openDates))
     })
   }, [business.id, session?.phone, selectedSpecialistId])
 
@@ -616,7 +645,7 @@ export function BookingCalendar({
         <div className="day-grid">
           {grid.map((day, idx) => {
             if (!day) return <span key={`empty-${idx}`} className="day-cell is-empty" />
-            const holiday = isClosedDate(day, closedDateSet)
+            const holiday = isClosedDate(day, closedPolicy)
             const beyond = isBeyondBookingHorizon(day)
             const disabled = !isBookableDay(day) || holiday
             const selected = isSameDay(day, selectedDate)
