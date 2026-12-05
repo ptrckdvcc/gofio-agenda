@@ -43,7 +43,6 @@ import { translateService, useLocale } from '../lib/i18n'
 import {
   isValidPhoneForPrefix,
   normalizePhoneForPrefix,
-  phonePlaceholder,
 } from '../lib/phone'
 import {
   DEFAULT_DURATION_MINUTES,
@@ -856,7 +855,6 @@ export function OwnerAgendaCalendar({
                     type="text"
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder={t('namePlaceholder')}
                     autoComplete="name"
                   />
                 </label>
@@ -866,7 +864,6 @@ export function OwnerAgendaCalendar({
                     type="tel"
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value)}
-                    placeholder={phonePlaceholder(callingPrefix)}
                     autoComplete="tel"
                   />
                 </label>
