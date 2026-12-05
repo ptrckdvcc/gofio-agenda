@@ -1017,6 +1017,11 @@ a.eyebrow--link:focus-visible {
   margin: 0;
 }
 
+.owner-agenda .calendar__day .day-timeline {
+  /* Browse mode is denser; keep hour labels readable without huge empty rows. */
+  min-height: 0;
+}
+
 .owner-agenda__moving {
   margin-bottom: 12px;
 }

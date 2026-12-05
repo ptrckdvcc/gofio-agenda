@@ -37,7 +37,6 @@ import { translateService, useLocale } from '../lib/i18n'
 import {
   DEFAULT_DURATION_MINUTES,
   SLOT_STEP_MINUTES,
-  TIMELINE_PX_PER_MINUTE,
   candidateStartTimes,
   formatDurationLabel,
   minutesToTime,
@@ -47,6 +46,10 @@ import {
 } from '../lib/slots'
 import type { Appointment, Specialist } from '../lib/types'
 import { Toast } from './Toast'
+
+/** Compact browse mode (~42px/hour). Move mode denser for 15-min chips. */
+const OWNER_VIEW_PX_PER_MIN = 0.7
+const OWNER_MOVE_PX_PER_MIN = 1.25
 
 type Props = {
   business: PublicBusiness
@@ -249,9 +252,10 @@ export function OwnerAgendaCalendar({
   }, [dayWindows, dayAppointments])
   const timelineStart = timelineBounds.start
   const timelineEnd = timelineBounds.end
+  const pxPerMin = moving ? OWNER_MOVE_PX_PER_MIN : OWNER_VIEW_PX_PER_MIN
   const timelineHeight = Math.max(
-    (timelineEnd - timelineStart) * TIMELINE_PX_PER_MINUTE,
-    80,
+    (timelineEnd - timelineStart) * pxPerMin,
+    64,
   )
   const hourMarks = useMemo(() => {
     const marks: number[] = []
@@ -421,13 +425,11 @@ export function OwnerAgendaCalendar({
       <section className="calendar__day">
         <div className="day-heading">
           <h3>{dayLabel(selectedDate, locale)}</h3>
-          <p className="muted">
-            {moving
-              ? t('pickNewSlot')
-              : dayAppointments.length === 0
-                ? t('noAppointmentsThisDay')
-                : t('tapAppointmentToMove')}
-          </p>
+          {moving ? (
+            <p className="muted">{t('pickNewSlot')}</p>
+          ) : dayAppointments.length === 0 ? (
+            <p className="muted">{t('noAppointmentsThisDay')}</p>
+          ) : null}
         </div>
 
         {moving ? (
@@ -467,7 +469,7 @@ export function OwnerAgendaCalendar({
                 key={mark}
                 className="day-timeline__hour"
                 style={{
-                  top: (mark - timelineStart) * TIMELINE_PX_PER_MINUTE,
+                  top: (mark - timelineStart) * pxPerMin,
                 }}
               >
                 <span>{formatTimeLabel(minutesToTime(mark), locale)}</span>
@@ -479,12 +481,10 @@ export function OwnerAgendaCalendar({
                 key={`${gap.start}-${gap.end}`}
                 className="day-timeline__break"
                 style={{
-                  top:
-                    (timeToMinutes(gap.start) - timelineStart) *
-                    TIMELINE_PX_PER_MINUTE,
+                  top: (timeToMinutes(gap.start) - timelineStart) * pxPerMin,
                   height:
                     (timeToMinutes(gap.end) - timeToMinutes(gap.start)) *
-                    TIMELINE_PX_PER_MINUTE,
+                    pxPerMin,
                 }}
               >
                 <span>{t('lunchBreak')}</span>
@@ -493,11 +493,9 @@ export function OwnerAgendaCalendar({
 
             {dayAppointments.map((apt) => {
               const top =
-                (timeToMinutes(apt.time) - timelineStart) *
-                TIMELINE_PX_PER_MINUTE
+                (timeToMinutes(apt.time) - timelineStart) * pxPerMin
               const height =
-                (apt.durationMinutes || DEFAULT_DURATION_MINUTES) *
-                TIMELINE_PX_PER_MINUTE
+                (apt.durationMinutes || DEFAULT_DURATION_MINUTES) * pxPerMin
               const active = moving?.id === apt.id
               return (
                 <button
@@ -528,10 +526,9 @@ export function OwnerAgendaCalendar({
             {moving
               ? availableStarts.map((time) => {
                   const top =
-                    (timeToMinutes(time) - timelineStart) *
-                    TIMELINE_PX_PER_MINUTE
+                    (timeToMinutes(time) - timelineStart) * pxPerMin
                   const height = Math.max(
-                    SLOT_STEP_MINUTES * TIMELINE_PX_PER_MINUTE - 2,
+                    SLOT_STEP_MINUTES * pxPerMin - 2,
                     16,
                   )
                   return (
