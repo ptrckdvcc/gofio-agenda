@@ -37,7 +37,7 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
         ←
       </button>
       <div className="onboarding__copy fade-in">
-        <img src="/agenda-logo.jpg" alt="" className="onboarding__mark" />
+        <img src="/gofio-logo.png" alt="" className="onboarding__mark" />
         <h1>{t('createAccountTitle')}</h1>
         <p>{t('bookWith', { phone: formatPhone(phone) })}</p>
       </div>
