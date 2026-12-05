@@ -17,6 +17,7 @@ export type PublicBusiness = {
   callingPrefix: string
   phone: string
   openingHours: OpeningHours
+  maxUpcomingAppointments: number
 }
 
 export type WhatsAppCloudPublic = {
@@ -231,6 +232,7 @@ export function updateBusinessProfile(input: {
   name?: string
   address?: string
   openingHours?: OpeningHours
+  maxUpcomingAppointments?: number
 }) {
   return request<{
     token: string

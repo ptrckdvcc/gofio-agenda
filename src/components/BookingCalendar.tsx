@@ -119,19 +119,25 @@ export function BookingCalendar({
     [busySlots, selectedKey],
   )
 
+  const maxUpcoming = Math.max(1, business.maxUpcomingAppointments || 1)
   const upcomingAppointments = useMemo(
     () =>
       appointments
-        .filter((a) => a.date >= todayKey)
+        .filter((a) => a.date >= todayKey && a.businessId === business.id)
         .sort((a, b) =>
           a.date === b.date
             ? a.time.localeCompare(b.time)
             : a.date.localeCompare(b.date),
         ),
-    [appointments, todayKey],
+    [appointments, todayKey, business.id],
   )
   const existingAppointment = upcomingAppointments[0] ?? null
-  const hasExistingBooking = Boolean(existingAppointment)
+  const atAppointmentLimit = upcomingAppointments.length >= maxUpcoming
+
+  function limitMessage() {
+    if (maxUpcoming <= 1) return t('alreadyHaveAppointment')
+    return t('alreadyAtAppointmentLimit', { n: String(maxUpcoming) })
+  }
 
   const dayWindows = useMemo(
     () => windowsForDate(openingHours, selectedDate),
@@ -225,11 +231,11 @@ export function BookingCalendar({
   }, [dayClosed, availableStarts, selectedTime])
 
   useEffect(() => {
-    if (!existingAppointment || selectedTime) return
+    if (!atAppointmentLimit || !existingAppointment || selectedTime) return
     const date = parseDateKey(existingAppointment.date)
     setMonth(date)
     setSelectedDate(date)
-  }, [existingAppointment?.id])
+  }, [atAppointmentLimit, existingAppointment?.id])
 
   useEffect(() => {
     if (!pendingBooking || !session) return
@@ -255,10 +261,12 @@ export function BookingCalendar({
     void (async () => {
       try {
         const mine = await refresh()
-        const already = mine.some((a) => a.date >= toDateKey(new Date()))
-        if (already) {
+        const upcoming = mine.filter(
+          (a) => a.date >= toDateKey(new Date()) && a.businessId === business.id,
+        )
+        if (upcoming.length >= maxUpcoming) {
           setSelectedTime(null)
-          showToast(t('alreadyHaveAppointment'))
+          showToast(limitMessage())
           return
         }
         const { appointment } = await createAppointment({
@@ -289,8 +297,11 @@ export function BookingCalendar({
 
   function bookingErrorMessage(err: unknown) {
     const message = err instanceof Error ? err.message : ''
-    if (message === 'Already have an appointment') {
-      return t('alreadyHaveAppointment')
+    if (
+      message === 'Already have an appointment' ||
+      message === 'Appointment limit reached'
+    ) {
+      return limitMessage()
     }
     return message || t('cancel')
   }
@@ -307,10 +318,10 @@ export function BookingCalendar({
 
   async function handleBook() {
     if (!selectedTime) return
-    if (hasExistingBooking) {
+    if (atAppointmentLimit) {
       setConfirming(false)
       setSelectedTime(null)
-      showToast(t('alreadyHaveAppointment'))
+      showToast(limitMessage())
       return
     }
     const pending = buildPending(selectedTime)
@@ -340,8 +351,8 @@ export function BookingCalendar({
   }
 
   function selectSlot(time: string) {
-    if (hasExistingBooking) {
-      showToast(t('alreadyHaveAppointment'))
+    if (atAppointmentLimit) {
+      showToast(limitMessage())
       return
     }
     setSelectedTime(time)
@@ -523,7 +534,7 @@ export function BookingCalendar({
                 type="button"
                 role="listitem"
                 className={`chip ${selectedTypeId === item.id ? 'is-active' : ''}`}
-                disabled={hasExistingBooking}
+                disabled={atAppointmentLimit}
                 onClick={() => {
                   setSelectedTypeId(item.id)
                   setSelectedTime(null)
@@ -543,36 +554,44 @@ export function BookingCalendar({
       <section className="calendar__day slide-up delay-1">
         <div className="day-heading">
           <h3>{dayLabel(selectedDate, locale)}</h3>
-          {hasExistingBooking ? (
-            <p className="muted">{t('alreadyHaveAppointment')}</p>
-          ) : null}
+          <p className="muted">
+            {atAppointmentLimit
+              ? limitMessage()
+              : `${t('pickTime')} · ${formatDurationLabel(durationMinutes, locale)}`}
+          </p>
         </div>
 
-        {existingAppointment ? (
+        {upcomingAppointments.length > 0 ? (
           <div className="my-bookings">
-            <h4>{t('yourAppointment')}</h4>
-            <div className="booking-row">
-              <div>
-                <strong>
-                  {dayLabel(parseDateKey(existingAppointment.date), locale)} ·{' '}
-                  {formatTimeLabel(existingAppointment.time, locale)}
-                  {' – '}
-                  {endTimeLabel(
-                    existingAppointment.time,
-                    existingAppointment.durationMinutes || DEFAULT_DURATION_MINUTES,
-                    locale,
-                  )}
-                </strong>
-                <span>{translateService(t, existingAppointment.service)}</span>
+            <h4>
+              {upcomingAppointments.length === 1
+                ? t('yourAppointment')
+                : t('yourAppointments')}
+            </h4>
+            {upcomingAppointments.map((apt) => (
+              <div key={apt.id} className="booking-row">
+                <div>
+                  <strong>
+                    {dayLabel(parseDateKey(apt.date), locale)} ·{' '}
+                    {formatTimeLabel(apt.time, locale)}
+                    {' – '}
+                    {endTimeLabel(
+                      apt.time,
+                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                      locale,
+                    )}
+                  </strong>
+                  <span>{translateService(t, apt.service)}</span>
+                </div>
+                <button
+                  type="button"
+                  className="linkish"
+                  onClick={() => requestCancel(apt)}
+                >
+                  {t('cancel')}
+                </button>
               </div>
-              <button
-                type="button"
-                className="linkish"
-                onClick={() => requestCancel(existingAppointment)}
-              >
-                {t('cancel')}
-              </button>
-            </div>
+            ))}
           </div>
         ) : null}
 
@@ -616,10 +635,13 @@ export function BookingCalendar({
             const top =
               (timeToMinutes(slot.time) - timelineStart) * TIMELINE_PX_PER_MINUTE
             const height = slot.durationMinutes * TIMELINE_PX_PER_MINUTE
-            const mine =
-              existingAppointment &&
-              existingAppointment.date === selectedKey &&
-              existingAppointment.time === slot.time
+            const mine = upcomingAppointments.find(
+              (apt) =>
+                apt.date === selectedKey &&
+                apt.time === slot.time &&
+                (apt.durationMinutes || DEFAULT_DURATION_MINUTES) ===
+                  slot.durationMinutes,
+            )
             return (
               <div
                 key={`${slot.time}-${slot.durationMinutes}`}
@@ -629,7 +651,7 @@ export function BookingCalendar({
                 <strong>{formatTimeLabel(slot.time, locale)}</strong>
                 <span>
                   {mine
-                    ? translateService(t, existingAppointment!.service)
+                    ? translateService(t, mine.service)
                     : t('busyBlock')}
                   {' · '}
                   {formatDurationLabel(slot.durationMinutes, locale)}
@@ -638,7 +660,7 @@ export function BookingCalendar({
             )
           })}
 
-          {!hasExistingBooking && selectedTime ? (
+          {!atAppointmentLimit && selectedTime ? (
             <div
               className="day-timeline__preview"
               aria-hidden
@@ -651,7 +673,7 @@ export function BookingCalendar({
             />
           ) : null}
 
-          {!hasExistingBooking
+          {!atAppointmentLimit
             ? availableStarts.map((time) => {
                 const top =
                   (timeToMinutes(time) - timelineStart) * TIMELINE_PX_PER_MINUTE

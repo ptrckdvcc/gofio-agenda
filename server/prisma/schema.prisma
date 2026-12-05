@@ -17,6 +17,8 @@ model Business {
   callingPrefix String   @default("34")
   /// Calendar open ranges: week-wide or per weekday (JSON OpeningHours).
   openingHours  Json     @default("{\"mode\":\"week\",\"week\":{\"closed\":false,\"windows\":[{\"start\":\"09:00\",\"end\":\"12:00\"},{\"start\":\"13:00\",\"end\":\"18:00\"}]},\"days\":{}}")
+  /// Max non-cancelled upcoming appointments a customer may hold at once.
+  maxUpcomingAppointments Int @default(1)
   phone         String   @unique
   passwordHash  String
   createdAt     DateTime @default(now())
