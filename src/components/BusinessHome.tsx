@@ -205,7 +205,10 @@ export function BusinessHome({
         onChanged={refresh}
       />
 
-      <SpecialistsAvailabilityPanel business={business} />
+      <SpecialistsAvailabilityPanel
+        business={business}
+        appointments={appointments}
+      />
 
       {pendingCancel ? (
         <div

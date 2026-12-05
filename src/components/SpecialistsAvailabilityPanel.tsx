@@ -13,7 +13,7 @@ import {
 } from '../lib/availability'
 import { useLocale } from '../lib/i18n'
 import { specialistColorAt } from '../lib/specialistColors'
-import type { Specialist } from '../lib/types'
+import type { Appointment, Specialist } from '../lib/types'
 import {
   AvailabilityEditor,
   type EditorSpecialist,
@@ -24,6 +24,7 @@ type SpecialistRow = Specialist & { availability: AvailabilityTemplate }
 
 type Props = {
   business: PublicBusiness
+  appointments?: Appointment[]
   onBusinessTouch?: () => void
 }
 
@@ -33,6 +34,7 @@ const BUSINESS_KEY = 'business'
 /** Owner-home Disponibilidad grid (specialists CRUD lives in Settings). */
 export function SpecialistsAvailabilityPanel({
   business,
+  appointments = [],
   onBusinessTouch,
 }: Props) {
   const { t } = useLocale()
@@ -222,6 +224,7 @@ export function SpecialistsAvailabilityPanel({
         <AvailabilityEditor
           businessAvailability={businessAvailability}
           specialists={editorSpecialists}
+          appointments={appointments}
           saving={saving}
           onSaveBusiness={queueBusinessAvailability}
           onSaveSpecialist={queueSpecialistAvailability}

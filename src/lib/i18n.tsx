@@ -128,6 +128,10 @@ const messages = {
     fullDay: 'Día completo',
     availabilitySaveFailed:
       'No se pudo guardar la disponibilidad. Se deshizo el cambio.',
+    cannotRemoveBookedAvailabilityTitle: 'Cancela la cita primero',
+    cannotRemoveBookedAvailabilityBody:
+      'Hay una cita en este horario. Cancélala antes de quitar la disponibilidad.',
+    gotIt: 'Entendido',
     nameSaveFailed: 'No se pudo guardar el nombre.',
     weekdaySun: 'Domingo',
     weekdayMon: 'Lunes',
@@ -314,6 +318,10 @@ const messages = {
     availabilityStep60: '1 hour',
     fullDay: 'Full day',
     availabilitySaveFailed: 'Couldn’t save availability. Your last change was undone.',
+    cannotRemoveBookedAvailabilityTitle: 'Cancel the appointment first',
+    cannotRemoveBookedAvailabilityBody:
+      'There’s an appointment in this slot. Cancel it before removing availability.',
+    gotIt: 'Got it',
     nameSaveFailed: 'Couldn’t save the name.',
     weekdaySun: 'Sunday',
     weekdayMon: 'Monday',
