@@ -1229,6 +1229,14 @@ a.eyebrow--link:focus-visible {
   text-decoration-thickness: 1px;
 }
 
+.day-timeline--editor {
+  /* Allow the 06:00–23:00 span to scroll instead of clipping the last hour. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  max-height: min(72vh, 720px);
+  -webkit-overflow-scrolling: touch;
+}
+
 .day-timeline--editor .day-timeline__slot.is-free {
   border-style: dashed;
   border-color: rgba(20, 184, 166, 0.45);

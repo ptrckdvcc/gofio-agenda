@@ -24,11 +24,16 @@ import {
   timeToMinutes,
 } from '../lib/slots'
 
-/** Editable day span for the owner timeline (15-min toggles). */
-const EDITOR_START = timeToMinutes('08:00')
-const EDITOR_END = timeToMinutes('20:00')
+/**
+ * Editable day span for the owner timeline (15-min toggles).
+ * 06:00–24:00 so hours through 23:00 are fully visible (not clipped).
+ */
+const EDITOR_START = timeToMinutes('06:00')
+const EDITOR_END = 24 * 60
 const BUSINESS_PX_PER_MIN = 1.8
 const SPECIALIST_ROW_PX = 44
+/** Extra space so the last hour label / bottom row isn’t cut by overflow. */
+const TIMELINE_BOTTOM_PAD_PX = 14
 
 export type EditorSpecialist = {
   id: string
@@ -139,11 +144,13 @@ export function AvailabilityEditor({
   const pxPerMin = multi
     ? specialistRowPx / SLOT_STEP_MINUTES
     : BUSINESS_PX_PER_MIN
-  const timelineHeight = (EDITOR_END - EDITOR_START) * pxPerMin
+  const timelineHeight =
+    (EDITOR_END - EDITOR_START) * pxPerMin + TIMELINE_BOTTOM_PAD_PX
 
   const hourMarks = useMemo(() => {
     const marks: number[] = []
-    for (let m = EDITOR_START; m <= EDITOR_END; m += 60) marks.push(m)
+    // 06:00 … 23:00 (end bound is exclusive midnight).
+    for (let m = EDITOR_START; m < EDITOR_END; m += 60) marks.push(m)
     return marks
   }, [])
 
