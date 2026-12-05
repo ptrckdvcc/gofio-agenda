@@ -19,10 +19,8 @@ import {
 } from '../lib/slots'
 import { getCustomerWhatsAppUrl } from '../lib/storage'
 import type { Appointment, Session } from '../lib/types'
-import { ClosedDaysEditor } from './ClosedDaysEditor'
 import { OwnerAgendaCalendar } from './OwnerAgendaCalendar'
 import { SpecialistsAvailabilityPanel } from './SpecialistsAvailabilityPanel'
-import { Toast } from './Toast'
 
 function rangeLabel(
   time: string,
@@ -55,12 +53,6 @@ export function BusinessHome({
   const { locale, t } = useLocale()
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [pendingCancel, setPendingCancel] = useState<Appointment | null>(null)
-  const [saved, setSaved] = useState(false)
-
-  function flashSaved() {
-    setSaved(true)
-    window.setTimeout(() => setSaved(false), 1600)
-  }
 
   async function refresh() {
     const result = await listAppointments()
@@ -214,10 +206,6 @@ export function BusinessHome({
       />
 
       <SpecialistsAvailabilityPanel business={business} />
-
-      <ClosedDaysEditor onSaved={flashSaved} />
-
-      {saved ? <Toast message={t('settingsSaved')} /> : null}
 
       {pendingCancel ? (
         <div
