@@ -362,6 +362,31 @@ export function OwnerAgendaCalendar({
     setTargetSpecialistId(null)
   }
 
+  useEffect(() => {
+    if (!moving) return
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      // Keep move interactions: selected apt, free slots, specialist chips,
+      // month day picker, and day arrows. Everything else (page chrome,
+      // empty timeline, lists above) clears the selection.
+      if (
+        target.closest('.owner-agenda__apt-wrap') ||
+        target.closest('.day-timeline__slot') ||
+        target.closest('.type-picker') ||
+        target.closest('.calendar__month') ||
+        target.closest('.day-heading')
+      ) {
+        return
+      }
+      cancelMove()
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+    }
+  }, [moving])
+
   function closeCreateSheet() {
     setPendingCreate(null)
     setCustomerMode(customers.length > 0 ? 'existing' : 'new')
@@ -710,18 +735,6 @@ export function OwnerAgendaCalendar({
                   ? t('pickCreateSlot')
                   : t('manageAppointments')
             }
-            onClick={(e) => {
-              if (!moving) return
-              const target = e.target as HTMLElement
-              if (
-                target.closest('.owner-agenda__apt') ||
-                target.closest('.day-timeline__slot') ||
-                target.closest('.owner-agenda__move-hint')
-              ) {
-                return
-              }
-              cancelMove()
-            }}
           >
             {hourMarks.map((mark) => (
               <div
