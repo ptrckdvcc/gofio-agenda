@@ -354,13 +354,13 @@ export function BusinessSettings({
           onSubmit={(e) => void handleSaveMaxUpcoming(e)}
         >
           <label className="field">
-            <span>{t('maxUpcomingAppointments')}</span>
             <input
               type="number"
               inputMode="numeric"
               min={1}
               max={20}
               step={1}
+              aria-label={t('maxUpcomingAppointments')}
               value={maxUpcoming}
               onChange={(e) => {
                 setMaxUpcoming(Number(e.target.value))

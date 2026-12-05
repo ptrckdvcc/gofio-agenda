@@ -86,7 +86,7 @@ const messages = {
     deleteType: 'Eliminar',
     noTypesYet: 'Aún no hay tipos. Sin tipos, las citas duran 1 hora.',
     typeTitleRequired: 'Introduce un nombre para el tipo.',
-    maxUpcomingAppointments: 'Citas futuras por cliente',
+    maxUpcomingAppointments: 'Citas por cliente',
     maxUpcomingAppointmentsHelp:
       'Cuántas citas próximas puede tener un cliente a la vez (de 1 a 20).',
     maxUpcomingInvalid: 'Introduce un número entre 1 y 20.',
@@ -262,7 +262,7 @@ const messages = {
     deleteType: 'Delete',
     noTypesYet: 'No types yet. Without types, appointments last 1 hour.',
     typeTitleRequired: 'Enter a title for the type.',
-    maxUpcomingAppointments: 'Upcoming appointments per customer',
+    maxUpcomingAppointments: 'Appointments per customer',
     maxUpcomingAppointmentsHelp:
       'How many upcoming appointments a customer can hold at once (1 to 20).',
     maxUpcomingInvalid: 'Enter a number between 1 and 20.',
