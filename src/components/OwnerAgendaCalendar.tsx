@@ -640,33 +640,12 @@ export function OwnerAgendaCalendar({
             if (nextSelectableDay) goToDay(nextSelectableDay)
           }}
         >
-          {moving ? (
-            <p className="muted">{t('pickNewSlot')}</p>
-          ) : showFreeSlots ? (
+          {!moving && showFreeSlots ? (
             <p className="muted">{t('pickCreateSlot')}</p>
-          ) : dayAppointments.length === 0 ? (
+          ) : !moving && dayAppointments.length === 0 ? (
             <p className="muted">{t('noAppointmentsThisDay')}</p>
           ) : null}
         </DayHeadingNav>
-
-        {moving ? (
-          <div className="booking-row owner-agenda__moving">
-            <div>
-              <strong>
-                {moving.customerName} · {formatTimeLabel(moving.time, locale)}
-              </strong>
-              <span>
-                {translateService(t, moving.service)}
-                {specialistName(moving.specialistId)
-                  ? ` · ${specialistName(moving.specialistId)}`
-                  : ''}
-              </span>
-            </div>
-            <button type="button" className="linkish" onClick={cancelMove}>
-              {t('cancel')}
-            </button>
-          </div>
-        ) : null}
 
         {selectedIsHoliday && dayAppointments.length === 0 ? (
           <p className="muted empty-state">{t('holidayClosedDay')}</p>
@@ -678,16 +657,28 @@ export function OwnerAgendaCalendar({
           <p className="muted empty-state">{t('pickSpecialistFirst')}</p>
         ) : (
           <div
-            className="day-timeline"
+            className={`day-timeline ${moving ? 'day-timeline--moving' : ''}`}
             style={{ height: timelineHeight }}
             role={moving || showFreeSlots ? 'radiogroup' : 'list'}
             aria-label={
               moving
-                ? t('pickNewSlot')
+                ? t('moveAppointmentHint')
                 : showFreeSlots
                   ? t('pickCreateSlot')
                   : t('manageAppointments')
             }
+            onClick={(e) => {
+              if (!moving) return
+              const target = e.target as HTMLElement
+              if (
+                target.closest('.owner-agenda__apt') ||
+                target.closest('.day-timeline__slot') ||
+                target.closest('.owner-agenda__move-hint')
+              ) {
+                return
+              }
+              cancelMove()
+            }}
           >
             {hourMarks.map((mark) => (
               <div
@@ -722,29 +713,43 @@ export function OwnerAgendaCalendar({
               const height =
                 (apt.durationMinutes || DEFAULT_DURATION_MINUTES) * pxPerMin
               const active = moving?.id === apt.id
+              const blockHeight = Math.max(height, active ? 52 : 28)
               return (
-                <button
+                <div
                   key={apt.id}
-                  type="button"
-                  className={`day-timeline__busy is-mine owner-agenda__apt ${active ? 'is-active' : ''}`}
-                  style={{ top, height: Math.max(height, 28) }}
-                  onClick={() => startMove(apt)}
+                  className={`owner-agenda__apt-wrap ${active ? 'is-active' : ''}`}
+                  style={{ top, height: blockHeight }}
                 >
-                  <strong>
-                    {formatTimeLabel(apt.time, locale)} · {apt.customerName}
-                  </strong>
-                  <span>
-                    {translateService(t, apt.service)}
-                    {' · '}
-                    {formatDurationLabel(
-                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
-                      locale,
-                    )}
-                    {specialistName(apt.specialistId)
-                      ? ` · ${specialistName(apt.specialistId)}`
-                      : ''}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    className={`day-timeline__busy is-mine owner-agenda__apt ${active ? 'is-active' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (active) cancelMove()
+                      else startMove(apt)
+                    }}
+                  >
+                    <strong>
+                      {formatTimeLabel(apt.time, locale)} · {apt.customerName}
+                    </strong>
+                    <span>
+                      {translateService(t, apt.service)}
+                      {' · '}
+                      {formatDurationLabel(
+                        apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                        locale,
+                      )}
+                      {specialistName(apt.specialistId)
+                        ? ` · ${specialistName(apt.specialistId)}`
+                        : ''}
+                    </span>
+                  </button>
+                  {active ? (
+                    <p className="owner-agenda__move-hint">
+                      {t('moveAppointmentHint')}
+                    </p>
+                  ) : null}
+                </div>
               )
             })}
 
