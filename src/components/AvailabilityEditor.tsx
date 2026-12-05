@@ -179,12 +179,17 @@ export function AvailabilityEditor({
         30 + Math.ceil(specialists.length / 2) * 26,
       )
     : SPECIALIST_ROW_PX
-  // Keep minute density from the 15-min base so coarser steps are taller rows.
-  const pxPerMin = multi
+  // 15-min keeps full density; 30/60 compress so the day stays compact
+  // (coarser rows ≈ one 15-min row tall, not 2×/4×).
+  const basePxPerMin = multi
     ? specialistRowPx / SLOT_STEP_MINUTES
     : BUSINESS_PX_PER_MIN
+  const stepDensity =
+    stepMinutes === 15 ? 1 : stepMinutes === 30 ? 0.5 : 15 / 60
+  const pxPerMin = basePxPerMin * stepDensity
   const timelineHeight =
     (EDITOR_END - EDITOR_START) * pxPerMin + TIMELINE_BOTTOM_PAD_PX
+  const slotRowMinPx = multi ? Math.round(specialistRowPx * 0.9) : 16
 
   const hourMarks = useMemo(() => {
     const marks: number[] = []
@@ -420,7 +425,7 @@ export function AvailabilityEditor({
 
           {slotTimes.map((time) => {
             const top = (timeToMinutes(time) - EDITOR_START) * pxPerMin
-            const height = Math.max(pxPerMin * stepMinutes - 2, 16)
+            const height = Math.max(pxPerMin * stepMinutes - 2, slotRowMinPx)
 
             if (!multi) {
               const free =
