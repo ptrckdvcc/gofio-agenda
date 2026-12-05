@@ -323,7 +323,6 @@ export function OwnerAgendaCalendar({
     <section className="owner-agenda slide-up">
       <div className="panel">
         <h2>{t('manageAppointments')}</h2>
-        <p className="muted">{t('manageAppointmentsHelp')}</p>
       </div>
 
       <section className="calendar__month">

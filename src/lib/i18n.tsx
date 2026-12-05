@@ -149,8 +149,6 @@ const messages = {
     noUpcoming: 'Cuando los clientes reserven, verás las citas aquí.',
     messageWhatsApp: 'WhatsApp',
     manageAppointments: 'Agenda',
-    manageAppointmentsHelp:
-      'Pulsa una cita para cambiar día, hora o especialista. No se puede solapar ni usar un día cerrado.',
     tapAppointmentToMove: 'Pulsa una cita para reprogramarla',
     pickNewSlot: 'Elige el nuevo horario',
     noAppointmentsThisDay: 'No hay citas este día.',
@@ -336,8 +334,6 @@ const messages = {
     noUpcoming: 'When customers book, their appointments show up here.',
     messageWhatsApp: 'WhatsApp',
     manageAppointments: 'Schedule',
-    manageAppointmentsHelp:
-      'Tap an appointment to change day, time, or specialist. Overlaps and closed days are blocked.',
     tapAppointmentToMove: 'Tap an appointment to reschedule',
     pickNewSlot: 'Pick the new time',
     noAppointmentsThisDay: 'No appointments this day.',
