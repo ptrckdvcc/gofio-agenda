@@ -124,7 +124,7 @@ export default function App() {
     return (
       <PortraitGate>
         <main className="screen splash">
-          <img src="/agenda-logo.jpg" alt="agenda" className="login__logo" />
+          <img src="/gofio-logo.png" alt="agenda" className="login__logo" />
         </main>
         <LanguageSwitcher />
       </PortraitGate>

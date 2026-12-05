@@ -143,7 +143,7 @@ export function Login({
       ) : null}
 
       <div className="login__hero">
-        <img src="/agenda-logo.jpg" alt="agenda" className="login__logo fade-in" />
+        <img src="/gofio-logo.png" alt="agenda" className="login__logo fade-in" />
         <h1 className="login__brand fade-in delay-1">agenda</h1>
         <p className="login__tagline fade-in delay-2">
           {bookingContext && mode === 'customer'

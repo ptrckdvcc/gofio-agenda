@@ -1,8 +1,8 @@
 /** Distinct specialist colors for Settings availability (stable by list index). */
 export const SPECIALIST_COLORS = [
-  '#14b8a6', // teal
-  '#f59e0b', // amber
-  '#3b82f6', // blue
+  '#DE9234', // brand gold
+  '#297AC9', // brand blue
+  '#173A6B', // brand outline
   '#ef4444', // red
   '#0ea5e9', // sky
   '#10b981', // emerald
