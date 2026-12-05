@@ -23,6 +23,7 @@ import {
   setCallingPrefix,
 } from '../lib/storage'
 import type { AppointmentType, Session } from '../lib/types'
+import { ClosedDaysEditor } from './ClosedDaysEditor'
 import { SpecialistsAvailabilityPanel } from './SpecialistsAvailabilityPanel'
 import { Toast } from './Toast'
 
@@ -342,6 +343,8 @@ export function BusinessSettings({
         business={business}
         onBusinessTouch={flashSaved}
       />
+
+      <ClosedDaysEditor onSaved={flashSaved} />
 
       <section className="panel slide-up delay-1">
         <h2>{t('maxUpcomingAppointments')}</h2>

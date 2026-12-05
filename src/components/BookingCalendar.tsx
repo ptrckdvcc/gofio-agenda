@@ -13,12 +13,17 @@ import {
 import type { PendingBooking } from '../lib/booking'
 import {
   buildMonthGrid,
+  bookingHorizonEnd,
   dayLabel,
   formatTimeLabel,
-  isBeforeToday,
+  isBeyondBookingHorizon,
+  isBookableDay,
+  isClosedDate,
   isSameDay,
   monthLabel,
   addMonths,
+  normalizeClosedDates,
+  startOfMonth,
   toDateKey,
   weekdays,
 } from '../lib/calendar'
@@ -90,9 +95,12 @@ export function BookingCalendar({
   onAccountDeleted,
 }: Props) {
   const { locale, t } = useLocale()
-  const [month, setMonth] = useState(() => new Date())
+  const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
+  const [closedDates, setClosedDates] = useState<string[]>(() =>
+    normalizeClosedDates(business.closedDates),
+  )
   const [appointmentTypes, setAppointmentTypes] = useState<AppointmentType[]>(
     [],
   )
@@ -161,12 +169,25 @@ export function BookingCalendar({
     return t('alreadyAtAppointmentLimit', { n: String(maxUpcoming) })
   }
 
+  const closedDateSet = useMemo(() => new Set(closedDates), [closedDates])
+  const horizonEnd = useMemo(() => bookingHorizonEnd(), [])
+  const canGoPrevMonth =
+    startOfMonth(month).getTime() > startOfMonth(new Date()).getTime()
+  const canGoNextMonth =
+    startOfMonth(month).getTime() < startOfMonth(horizonEnd).getTime()
+
+  const selectedIsHoliday = isClosedDate(selectedDate, closedDateSet)
   const dayWindows = useMemo(
     () =>
-      needsSpecialist
+      needsSpecialist || selectedIsHoliday || !isBookableDay(selectedDate)
         ? []
         : windowsForAvailabilityDate(availabilityTemplate, selectedDate),
-    [availabilityTemplate, selectedDate, needsSpecialist],
+    [
+      availabilityTemplate,
+      selectedDate,
+      needsSpecialist,
+      selectedIsHoliday,
+    ],
   )
   const dayBreaks = useMemo(
     () => breaksBetweenWindows(dayWindows),
@@ -227,6 +248,11 @@ export function BookingCalendar({
           DEFAULT_OPENING_HOURS,
       ),
     )
+    setClosedDates(
+      normalizeClosedDates(
+        availability.closedDates ?? business.closedDates ?? [],
+      ),
+    )
     setAppointmentTypes(types.types)
     setSelectedTypeId((current) => {
       if (current && types.types.some((item) => item.id === current)) {
@@ -251,7 +277,13 @@ export function BookingCalendar({
         business.openingHours || DEFAULT_OPENING_HOURS,
       ),
     )
-  }, [business.availability, business.openingHours, business.specialists])
+    setClosedDates(normalizeClosedDates(business.closedDates))
+  }, [
+    business.availability,
+    business.openingHours,
+    business.specialists,
+    business.closedDates,
+  ])
 
   useEffect(() => {
     void refresh(selectedSpecialistId).catch(() => {
@@ -265,6 +297,7 @@ export function BookingCalendar({
           business.openingHours || DEFAULT_OPENING_HOURS,
         ),
       )
+      setClosedDates(normalizeClosedDates(business.closedDates))
     })
   }, [business.id, session?.phone, selectedSpecialistId])
 
@@ -350,6 +383,12 @@ export function BookingCalendar({
       message === 'Appointment limit reached'
     ) {
       return limitMessage()
+    }
+    if (message === 'Business closed that day') {
+      return t('holidayClosedDay')
+    }
+    if (message === 'Date outside booking window') {
+      return t('outsideBookingWindow')
     }
     return message || t('cancel')
   }
@@ -528,7 +567,11 @@ export function BookingCalendar({
             type="button"
             className="icon-btn"
             aria-label={t('prevMonth')}
-            onClick={() => setMonth((m) => addMonths(m, -1))}
+            disabled={!canGoPrevMonth}
+            onClick={() => {
+              if (!canGoPrevMonth) return
+              setMonth((m) => addMonths(m, -1))
+            }}
           >
             ‹
           </button>
@@ -537,7 +580,11 @@ export function BookingCalendar({
             type="button"
             className="icon-btn"
             aria-label={t('nextMonth')}
-            onClick={() => setMonth((m) => addMonths(m, 1))}
+            disabled={!canGoNextMonth}
+            onClick={() => {
+              if (!canGoNextMonth) return
+              setMonth((m) => addMonths(m, 1))
+            }}
           >
             ›
           </button>
@@ -552,7 +599,9 @@ export function BookingCalendar({
         <div className="day-grid">
           {grid.map((day, idx) => {
             if (!day) return <span key={`empty-${idx}`} className="day-cell is-empty" />
-            const disabled = isBeforeToday(day)
+            const holiday = isClosedDate(day, closedDateSet)
+            const beyond = isBeyondBookingHorizon(day)
+            const disabled = !isBookableDay(day) || holiday
             const selected = isSameDay(day, selectedDate)
             const today = isSameDay(day, new Date())
             const hasBooking = appointments.some((a) => a.date === toDateKey(day))
@@ -565,12 +614,15 @@ export function BookingCalendar({
                   selected ? 'is-selected' : '',
                   today ? 'is-today' : '',
                   hasBooking ? 'has-dot' : '',
+                  holiday ? 'is-closed-day' : '',
                   disabled ? 'is-disabled' : '',
+                  beyond ? 'is-beyond-horizon' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
                 disabled={disabled}
                 onClick={() => {
+                  if (disabled) return
                   setSelectedDate(day)
                   setSelectedTime(null)
                   setConfirming(false)
@@ -681,6 +733,8 @@ export function BookingCalendar({
 
         {needsSpecialist ? (
           <p className="muted empty-state">{t('pickSpecialistFirst')}</p>
+        ) : selectedIsHoliday ? (
+          <p className="muted empty-state">{t('holidayClosedDay')}</p>
         ) : dayClosed ? (
           <p className="muted empty-state">{t('closedDay')}</p>
         ) : (

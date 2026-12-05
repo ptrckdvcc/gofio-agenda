@@ -32,6 +32,10 @@ import {
   isStartWithinWindows,
   overlapsBusy,
 } from './slots.js'
+import {
+  isBookableDateKey,
+  normalizeClosedDates,
+} from './bookingHorizon.js'
 import { ensureDemoBusiness } from './seed.js'
 
 function publicSpecialist(specialist: {
@@ -129,6 +133,7 @@ function publicBusiness(
     openingHours?: unknown
     availability?: unknown
     maxUpcomingAppointments?: number | null
+    closedDates?: unknown
   },
   specialists: { id: string; name: string; sortOrder: number }[] = [],
 ) {
@@ -152,6 +157,7 @@ function publicBusiness(
     maxUpcomingAppointments: clampMaxUpcoming(
       business.maxUpcomingAppointments ?? MIN_UPCOMING_APPOINTMENTS,
     ),
+    closedDates: normalizeClosedDates(business.closedDates),
   }
 }
 
@@ -194,6 +200,7 @@ app.get('/api/business/public', async (_req, res) => {
       availability: template,
       specialists: [],
       maxUpcomingAppointments: MIN_UPCOMING_APPOINTMENTS,
+      closedDates: [],
     })
   }
 })
@@ -672,12 +679,17 @@ app.get('/api/business/:id/availability', async (req, res) => {
       select: { id: true, name: true, sortOrder: true },
     })
     if (specialists.length > 0 && !specialistId) {
+      const business = await prisma.business.findUnique({
+        where: { id: req.params.id },
+        select: { closedDates: true },
+      })
       res.json({
         slots: [],
         specialists: specialists.map(publicSpecialist),
         openingHours: DEFAULT_OPENING_HOURS,
         availability: normalizeAvailabilityTemplate(null, DEFAULT_OPENING_HOURS),
         requiresSpecialist: true,
+        closedDates: normalizeClosedDates(business?.closedDates),
       })
       return
     }
@@ -708,6 +720,10 @@ app.get('/api/business/:id/availability', async (req, res) => {
         specialistId: true,
       },
     })
+    const business = await prisma.business.findUnique({
+      where: { id: req.params.id },
+      select: { closedDates: true },
+    })
     res.json({
       slots,
       specialists: specialists.map(publicSpecialist),
@@ -715,6 +731,7 @@ app.get('/api/business/:id/availability', async (req, res) => {
       availability: resolved.template,
       requiresSpecialist: specialists.length > 0,
       specialistId: resolved.specialistId,
+      closedDates: normalizeClosedDates(business?.closedDates),
     })
   } catch (err) {
     console.error('availability failed', err)
@@ -728,8 +745,41 @@ app.get('/api/business/:id/availability', async (req, res) => {
       openingHours: DEFAULT_OPENING_HOURS,
       availability: normalizeAvailabilityTemplate(null, DEFAULT_OPENING_HOURS),
       requiresSpecialist: false,
+      closedDates: [],
     })
   }
+})
+
+/** Owner: holiday / closed calendar days (no hours). */
+app.get('/api/business/me/closed-dates', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const business = await prisma.business.findUniqueOrThrow({
+    where: { id: req.user.businessId },
+    select: { closedDates: true },
+  })
+  res.json({ closedDates: normalizeClosedDates(business.closedDates) })
+})
+
+app.put('/api/business/me/closed-dates', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const body = z.object({ closedDates: z.array(z.string()) }).safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  const closedDates = normalizeClosedDates(body.data.closedDates)
+  const updated = await prisma.business.update({
+    where: { id: req.user.businessId },
+    data: { closedDates },
+    select: { closedDates: true },
+  })
+  res.json({ closedDates: normalizeClosedDates(updated.closedDates) })
 })
 
 app.get('/api/business/:id/specialists', async (req, res) => {
@@ -969,12 +1019,22 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
     durationMinutes = body.data.durationMinutes
   }
 
+  if (!isBookableDateKey(body.data.date)) {
+    res.status(400).json({ error: 'Date outside booking window' })
+    return
+  }
+
   const studio = await prisma.business.findUnique({
     where: { id: body.data.businessId },
-    select: { maxUpcomingAppointments: true },
+    select: { maxUpcomingAppointments: true, closedDates: true },
   })
   if (!studio) {
     res.status(404).json({ error: 'Business not found' })
+    return
+  }
+  const closedDates = normalizeClosedDates(studio.closedDates)
+  if (closedDates.includes(body.data.date)) {
+    res.status(400).json({ error: 'Business closed that day' })
     return
   }
 

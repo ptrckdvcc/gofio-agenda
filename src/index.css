@@ -287,6 +287,11 @@ img {
   line-height: 1;
 }
 
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .back-btn {
   width: 44px;
   height: 44px;
@@ -1243,6 +1248,37 @@ a.eyebrow--link:focus-visible {
   opacity: 0.45;
   text-decoration: line-through;
   text-decoration-thickness: 1px;
+}
+
+.day-cell.is-beyond-horizon {
+  opacity: 0.28;
+}
+
+.closed-days__month {
+  margin-top: 8px;
+}
+
+.closed-days__grid {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.closed-days__grid.is-dragging {
+  cursor: grabbing;
+}
+
+.closed-days__grid .day-cell {
+  touch-action: none;
+}
+
+.closed-days__grid .day-cell.is-closed-mark {
+  background: var(--brand);
+  color: white;
+}
+
+.closed-days .muted {
+  margin-top: 0;
 }
 
 .day-timeline--editor {

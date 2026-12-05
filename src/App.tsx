@@ -50,6 +50,7 @@ export default function App() {
             openingHours: pub.openingHours || DEFAULT_OPENING_HOURS,
             specialists: pub.specialists || [],
             maxUpcomingAppointments: pub.maxUpcomingAppointments || 1,
+            closedDates: pub.closedDates || [],
           })
           setCallingPrefix(pub.callingPrefix || '34')
         }
@@ -62,6 +63,7 @@ export default function App() {
             openingHours: DEFAULT_OPENING_HOURS,
             specialists: [],
             maxUpcomingAppointments: 1,
+            closedDates: [],
           })
         }
       }
@@ -132,6 +134,7 @@ export default function App() {
     openingHours: DEFAULT_OPENING_HOURS,
     specialists: [],
     maxUpcomingAppointments: 1,
+    closedDates: [],
   }
 
   return (

@@ -50,6 +50,16 @@ export function isBeforeToday(date: Date): boolean {
   return compare < today
 }
 
+export {
+  BOOKING_HORIZON_MONTHS,
+  bookingHorizonEnd,
+  bookingHorizonEndKey,
+  isBeyondBookingHorizon,
+  isBookableDay,
+  isClosedDate,
+  normalizeClosedDates,
+} from './bookingHorizon'
+
 export function monthLabel(date: Date, locale: Locale = 'es'): string {
   return date.toLocaleDateString(BCP47[locale], {
     month: 'long',

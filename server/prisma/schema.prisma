@@ -21,6 +21,8 @@ model Business {
   availability  Json?
   /// Max non-cancelled upcoming appointments a customer may hold at once.
   maxUpcomingAppointments Int @default(1)
+  /// Owner-marked holiday / closed calendar days (YYYY-MM-DD), no hours.
+  closedDates   String[] @default([])
   phone         String   @unique
   passwordHash  String
   createdAt     DateTime @default(now())
