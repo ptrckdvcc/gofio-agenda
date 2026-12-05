@@ -867,7 +867,6 @@ export function OwnerAgendaCalendar({
                     autoComplete="tel"
                   />
                 </label>
-                <p className="muted field-help">{t('walkInPhoneOptional')}</p>
               </div>
             )}
 
