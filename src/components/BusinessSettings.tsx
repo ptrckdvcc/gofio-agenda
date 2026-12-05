@@ -23,7 +23,9 @@ import {
   setCallingPrefix,
 } from '../lib/storage'
 import type { AppointmentType, Session } from '../lib/types'
+import { ClosedDaysEditor } from './ClosedDaysEditor'
 import { SpecialistsAvailabilityPanel } from './SpecialistsAvailabilityPanel'
+import { SpecialistsManager } from './SpecialistsManager'
 import { Toast } from './Toast'
 
 /** Placeholder only — never a real token; keeps the password field non-empty when saved. */
@@ -338,10 +340,14 @@ export function BusinessSettings({
         </form>
       </section>
 
+      <SpecialistsManager business={business} onBusinessTouch={flashSaved} />
+
       <SpecialistsAvailabilityPanel
         business={business}
         onBusinessTouch={flashSaved}
       />
+
+      <ClosedDaysEditor onSaved={flashSaved} />
 
       <section className="panel slide-up delay-1">
         <h2>{t('maxUpcomingAppointments')}</h2>
@@ -351,13 +357,13 @@ export function BusinessSettings({
           onSubmit={(e) => void handleSaveMaxUpcoming(e)}
         >
           <label className="field">
-            <span>{t('maxUpcomingAppointments')}</span>
             <input
               type="number"
               inputMode="numeric"
               min={1}
               max={20}
               step={1}
+              aria-label={t('maxUpcomingAppointments')}
               value={maxUpcoming}
               onChange={(e) => {
                 setMaxUpcoming(Number(e.target.value))

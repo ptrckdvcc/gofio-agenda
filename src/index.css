@@ -287,6 +287,11 @@ img {
   line-height: 1;
 }
 
+.icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .back-btn {
   width: 44px;
   height: 44px;
@@ -585,6 +590,23 @@ a.eyebrow--link:focus-visible {
 
 .day-heading {
   margin-bottom: 12px;
+}
+
+.day-heading__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.day-heading__nav h3 {
+  flex: 1;
+  text-align: center;
+  min-width: 0;
+}
+
+.day-heading__nav .icon-btn {
+  flex-shrink: 0;
 }
 
 .type-picker {
@@ -995,6 +1017,139 @@ a.eyebrow--link:focus-visible {
   padding: 0;
 }
 
+.apt-list__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.owner-agenda {
+  display: grid;
+  gap: 12px;
+}
+
+.owner-agenda .panel {
+  margin: 0;
+}
+
+.owner-agenda .calendar__day .day-timeline {
+  /* Browse mode is denser; keep hour labels readable without huge empty rows. */
+  min-height: 0;
+}
+
+.owner-agenda__apt-wrap {
+  position: absolute;
+  left: 56px;
+  right: 10px;
+  z-index: 2;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.owner-agenda__apt-wrap.is-active {
+  z-index: 5;
+}
+
+.owner-agenda__apt {
+  pointer-events: auto;
+  cursor: pointer;
+  font: inherit;
+  position: relative;
+  left: auto;
+  right: auto;
+  top: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+}
+
+.owner-agenda__apt.is-active {
+  background: color-mix(in srgb, var(--brand) 28%, white);
+  border: 2px solid var(--brand-dark);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent);
+  color: var(--brand-dark);
+  z-index: 4;
+}
+
+.owner-agenda__apt.is-active span {
+  color: var(--brand-dark);
+}
+
+.owner-agenda__move-hint {
+  pointer-events: none;
+  flex: 0 0 min(38%, 7.5rem);
+  align-self: center;
+  margin: 0;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: var(--brand-dark);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.day-timeline--moving {
+  cursor: pointer;
+}
+
+.owner-agenda__create-sheet .availability-step {
+  margin: 0 0 12px;
+}
+
+.owner-agenda__create-types {
+  margin: 0 0 14px;
+}
+
+.owner-agenda__create-types .form-error {
+  margin-top: 8px;
+}
+
+.owner-agenda__customers,
+.owner-agenda__new-customer {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.owner-agenda__customer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.owner-agenda__customer {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface, #fff);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.owner-agenda__customer span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.owner-agenda__customer.is-active {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 12%, white);
+}
+
 .sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -1243,6 +1398,50 @@ a.eyebrow--link:focus-visible {
   opacity: 0.45;
   text-decoration: line-through;
   text-decoration-thickness: 1px;
+}
+
+.day-cell.is-beyond-horizon {
+  opacity: 0.28;
+}
+
+.closed-days__weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+
+.closed-days__weekday {
+  min-width: 2.75rem;
+  justify-content: center;
+  padding-inline: 10px;
+}
+
+.closed-days__month {
+  margin-top: 8px;
+}
+
+.closed-days__grid {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.closed-days__grid.is-dragging {
+  cursor: grabbing;
+}
+
+.closed-days__grid .day-cell {
+  touch-action: none;
+}
+
+.closed-days__grid .day-cell.is-closed-mark {
+  background: var(--brand);
+  color: white;
+}
+
+.closed-days .muted {
+  margin-top: 0;
 }
 
 .day-timeline--editor {

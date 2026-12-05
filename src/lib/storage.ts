@@ -169,6 +169,12 @@ export function getPasswordResetWhatsAppUrl(
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`
 }
 
+/** WhatsApp chat deep link with the client phone prefilled. */
+export function getCustomerWhatsAppUrl(phone: string): string {
+  const digits = phone.replace(/\D/g, '')
+  return `https://wa.me/${digits}`
+}
+
 export function getSession() {
   try {
     const raw = localStorage.getItem(KEYS.session)

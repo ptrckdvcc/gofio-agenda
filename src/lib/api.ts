@@ -22,6 +22,9 @@ export type PublicBusiness = {
   availability?: AvailabilityTemplate
   specialists: Specialist[]
   maxUpcomingAppointments: number
+  closedDates: string[]
+  closedWeekdays: number[]
+  openDates: string[]
 }
 
 export type WhatsAppCloudPublic = {
@@ -180,7 +183,31 @@ export function listBusinessAvailability(
     specialists?: Specialist[]
     requiresSpecialist?: boolean
     specialistId?: string | null
+    closedDates?: string[]
+    closedWeekdays?: number[]
+    openDates?: string[]
   }>(`/api/business/${businessId}/availability${query}`)
+}
+
+export type ClosedDaysPayload = {
+  closedDates: string[]
+  closedWeekdays: number[]
+  openDates: string[]
+}
+
+export function getMyClosedDates() {
+  return request<ClosedDaysPayload>('/api/business/me/closed-dates')
+}
+
+export function saveMyClosedDates(payload: {
+  closedDates: string[]
+  closedWeekdays: number[]
+  openDates: string[]
+}) {
+  return request<ClosedDaysPayload>('/api/business/me/closed-dates', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
 }
 
 export function listSpecialists(businessId: string) {
@@ -298,8 +325,53 @@ export function createAppointment(input: {
   })
 }
 
+export type BusinessCustomer = {
+  id: string
+  phone: string
+  name: string
+}
+
+export function listBusinessCustomers() {
+  return request<{ customers: BusinessCustomer[] }>(
+    '/api/business/me/customers',
+  )
+}
+
+export function createOwnerAppointment(input: {
+  date: string
+  time: string
+  customerName: string
+  customerPhone?: string
+  service?: string
+  appointmentTypeId?: string
+  durationMinutes?: number
+  specialistId?: string
+}) {
+  return request<{ appointment: Appointment }>(
+    '/api/business/me/appointments',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  )
+}
+
 export function deleteAppointment(id: string) {
   return request<{ ok: true }>(`/api/appointments/${id}`, { method: 'DELETE' })
+}
+
+export function rescheduleAppointment(
+  id: string,
+  input: {
+    date: string
+    time: string
+    specialistId?: string | null
+  },
+) {
+  return request<{ appointment: Appointment }>(`/api/appointments/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
 }
 
 export function updateBusinessProfile(input: {

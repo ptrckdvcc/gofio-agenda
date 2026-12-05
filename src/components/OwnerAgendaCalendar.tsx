@@ -1,0 +1,1070 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  createOwnerAppointment,
+  getMyAvailability,
+  getMyClosedDates,
+  listBusinessCustomers,
+  listMyAppointmentTypes,
+  listMySpecialists,
+  rescheduleAppointment,
+  type BusinessCustomer,
+  type PublicBusiness,
+} from '../lib/api'
+import {
+  addMonths,
+  bookingHorizonEnd,
+  buildMonthGrid,
+  dayLabel,
+  findAdjacentSelectableDay,
+  formatTimeLabel,
+  isBeyondBookingHorizon,
+  isBookableDay,
+  isClosedDate,
+  isSameDay,
+  monthLabel,
+  normalizeClosedDates,
+  normalizeClosedWeekdays,
+  normalizeOpenDates,
+  parseDateKey,
+  startOfMonth,
+  toDateKey,
+  weekdays,
+} from '../lib/calendar'
+import { DayHeadingNav } from './DayHeadingNav'
+import {
+  normalizeAvailabilityTemplate,
+  windowsForAvailabilityDate,
+  type AvailabilityTemplate,
+} from '../lib/availability'
+import {
+  DEFAULT_OPENING_HOURS,
+  breaksBetweenWindows,
+  type TimeWindow,
+} from '../lib/openingHours'
+import { translateService, useLocale } from '../lib/i18n'
+import {
+  isValidPhoneForPrefix,
+  normalizePhoneForPrefix,
+} from '../lib/phone'
+import {
+  DEFAULT_DURATION_MINUTES,
+  SLOT_STEP_MINUTES,
+  candidateStartTimes,
+  formatDurationLabel,
+  minutesToTime,
+  overlapsBusy,
+  timeToMinutes,
+  type BusyInterval,
+} from '../lib/slots'
+import type { Appointment, AppointmentType, Specialist } from '../lib/types'
+import { Toast } from './Toast'
+
+/** Compact browse mode (~42px/hour). Move/create denser for 15-min chips. */
+const OWNER_VIEW_PX_PER_MIN = 0.7
+const OWNER_MOVE_PX_PER_MIN = 1.25
+
+type PendingCreate = {
+  date: string
+  time: string
+  durationMinutes: number
+  service: string
+  appointmentTypeId?: string
+  specialistId: string | null
+}
+
+type PendingMove = {
+  date: string
+  time: string
+  specialistId: string | null
+}
+
+type Props = {
+  business: PublicBusiness
+  appointments: Appointment[]
+  onChanged: () => Promise<void> | void
+}
+
+export function OwnerAgendaCalendar({
+  business,
+  appointments,
+  onChanged,
+}: Props) {
+  const { locale, t } = useLocale()
+  const callingPrefix = business.callingPrefix || '34'
+  const [month, setMonth] = useState(() => startOfMonth(new Date()))
+  const [selectedDate, setSelectedDate] = useState(() => new Date())
+  const [closedDates, setClosedDates] = useState<string[]>(() =>
+    normalizeClosedDates(business.closedDates),
+  )
+  const [closedWeekdays, setClosedWeekdays] = useState<number[]>(() =>
+    normalizeClosedWeekdays(business.closedWeekdays),
+  )
+  const [openDates, setOpenDates] = useState<string[]>(() =>
+    normalizeOpenDates(business.openDates),
+  )
+  const [specialists, setSpecialists] = useState<Specialist[]>(
+    () => business.specialists || [],
+  )
+  const [businessTemplate, setBusinessTemplate] = useState<AvailabilityTemplate>(
+    () =>
+      normalizeAvailabilityTemplate(
+        business.availability,
+        business.openingHours || DEFAULT_OPENING_HOURS,
+      ),
+  )
+  const [specialistTemplates, setSpecialistTemplates] = useState<
+    Map<string, AvailabilityTemplate>
+  >(() => new Map())
+  const [appointmentTypes, setAppointmentTypes] = useState<AppointmentType[]>(
+    [],
+  )
+  const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null)
+  const [browseSpecialistId, setBrowseSpecialistId] = useState<string | null>(
+    () => business.specialists?.[0]?.id ?? null,
+  )
+  const [moving, setMoving] = useState<Appointment | null>(null)
+  const [targetSpecialistId, setTargetSpecialistId] = useState<string | null>(
+    null,
+  )
+  const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
+  const [pendingCreate, setPendingCreate] = useState<PendingCreate | null>(null)
+  const [customerMode, setCustomerMode] = useState<'existing' | 'new'>(
+    'existing',
+  )
+  const [customers, setCustomers] = useState<BusinessCustomer[]>([])
+  const [customerQuery, setCustomerQuery] = useState('')
+  const [selectedCustomerPhone, setSelectedCustomerPhone] = useState<
+    string | null
+  >(null)
+  const [newName, setNewName] = useState('')
+  const [newPhone, setNewPhone] = useState('')
+  const [toast, setToast] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const grid = useMemo(() => buildMonthGrid(month), [month])
+  const weekdayLabels = weekdays(locale)
+  const selectedKey = toDateKey(selectedDate)
+  const closedPolicy = useMemo(
+    () => ({
+      dates: closedDates,
+      weekdays: closedWeekdays,
+      openDates,
+    }),
+    [closedDates, closedWeekdays, openDates],
+  )
+  const horizonEnd = useMemo(() => bookingHorizonEnd(), [])
+  const canGoPrevMonth =
+    startOfMonth(month).getTime() > startOfMonth(new Date()).getTime()
+  const canGoNextMonth =
+    startOfMonth(month).getTime() < startOfMonth(horizonEnd).getTime()
+  const prevSelectableDay = useMemo(
+    () => findAdjacentSelectableDay(selectedDate, -1, closedPolicy),
+    [selectedDate, closedPolicy],
+  )
+  const nextSelectableDay = useMemo(
+    () => findAdjacentSelectableDay(selectedDate, 1, closedPolicy),
+    [selectedDate, closedPolicy],
+  )
+  const hasSpecialists = specialists.length > 0
+  const selectedIsHoliday = isClosedDate(selectedDate, closedPolicy)
+  const selectedType =
+    appointmentTypes.find((item) => item.id === selectedTypeId) ?? null
+  const createDurationMinutes =
+    selectedType?.durationMinutes || DEFAULT_DURATION_MINUTES
+  const createService = selectedType?.title || 'appointment'
+
+  function goToDay(next: Date) {
+    setSelectedDate(next)
+    setMonth(startOfMonth(next))
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all([
+      getMyClosedDates(),
+      listMySpecialists(),
+      getMyAvailability(),
+      listMyAppointmentTypes(),
+      listBusinessCustomers(),
+    ])
+      .then(([closed, mine, avail, types, cust]) => {
+        if (cancelled) return
+        setClosedDates(normalizeClosedDates(closed.closedDates))
+        setClosedWeekdays(normalizeClosedWeekdays(closed.closedWeekdays))
+        setOpenDates(normalizeOpenDates(closed.openDates))
+        setSpecialists(mine.specialists)
+        const map = new Map<string, AvailabilityTemplate>()
+        for (const row of mine.specialists) {
+          map.set(
+            row.id,
+            normalizeAvailabilityTemplate(
+              row.availability,
+              business.openingHours || DEFAULT_OPENING_HOURS,
+            ),
+          )
+        }
+        setSpecialistTemplates(map)
+        setBrowseSpecialistId((current) => {
+          if (current && mine.specialists.some((s) => s.id === current)) {
+            return current
+          }
+          return mine.specialists[0]?.id ?? null
+        })
+        setBusinessTemplate(
+          normalizeAvailabilityTemplate(
+            avail.availability,
+            avail.openingHours || business.openingHours || DEFAULT_OPENING_HOURS,
+          ),
+        )
+        setAppointmentTypes(types.types)
+        setSelectedTypeId((current) => {
+          if (current && types.types.some((item) => item.id === current)) {
+            return current
+          }
+          return types.types[0]?.id ?? null
+        })
+        setCustomers(cust.customers)
+      })
+      .catch(() => {
+        /* keep seeded state */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [business.openingHours, business.id])
+
+  const dayAppointments = useMemo(
+    () =>
+      appointments
+        .filter((a) => a.date === selectedKey)
+        .sort((a, b) => a.time.localeCompare(b.time)),
+    [appointments, selectedKey],
+  )
+
+  const rescheduleSpecialistId = moving
+    ? targetSpecialistId ?? moving.specialistId ?? specialists[0]?.id ?? null
+    : null
+
+  const activeSpecialistId = moving
+    ? rescheduleSpecialistId
+    : hasSpecialists
+      ? browseSpecialistId
+      : null
+
+  const dayWindows = useMemo(() => {
+    if (selectedIsHoliday || !isBookableDay(selectedDate)) {
+      return [] as TimeWindow[]
+    }
+    const templateOf = (specialistId: string | null | undefined) => {
+      if (specialistId) {
+        const found = specialistTemplates.get(specialistId)
+        if (found) return found
+      }
+      return businessTemplate
+    }
+    if (hasSpecialists && !activeSpecialistId) return [] as TimeWindow[]
+    return windowsForAvailabilityDate(
+      templateOf(activeSpecialistId),
+      selectedDate,
+    )
+  }, [
+    selectedIsHoliday,
+    selectedDate,
+    hasSpecialists,
+    activeSpecialistId,
+    businessTemplate,
+    specialistTemplates,
+  ])
+
+  const dayBreaks = useMemo(
+    () => breaksBetweenWindows(dayWindows),
+    [dayWindows],
+  )
+  const dayClosed = dayWindows.length === 0
+
+  const durationMinutes = moving
+    ? moving.durationMinutes || DEFAULT_DURATION_MINUTES
+    : createDurationMinutes
+
+  const busyForSlots: BusyInterval[] = useMemo(() => {
+    const list = appointments.filter((a) => {
+      if (a.date !== selectedKey) return false
+      if (moving && a.id === moving.id) return false
+      if (hasSpecialists) {
+        return a.specialistId === activeSpecialistId
+      }
+      return true
+    })
+    return list.map((a) => ({
+      date: a.date,
+      time: a.time,
+      durationMinutes: a.durationMinutes || DEFAULT_DURATION_MINUTES,
+    }))
+  }, [
+    appointments,
+    selectedKey,
+    moving,
+    hasSpecialists,
+    activeSpecialistId,
+  ])
+
+  const availableStarts = useMemo(() => {
+    if (dayClosed || selectedIsHoliday) return [] as string[]
+    if (hasSpecialists && !activeSpecialistId) return [] as string[]
+    return candidateStartTimes(durationMinutes, dayWindows).filter(
+      (time) => !overlapsBusy(time, durationMinutes, busyForSlots, selectedKey),
+    )
+  }, [
+    dayClosed,
+    selectedIsHoliday,
+    hasSpecialists,
+    activeSpecialistId,
+    durationMinutes,
+    dayWindows,
+    busyForSlots,
+    selectedKey,
+  ])
+
+  const showFreeSlots = availableStarts.length > 0
+  const timelineBounds = useMemo(() => {
+    const starts: number[] = dayWindows.map((w) => timeToMinutes(w.start))
+    const ends: number[] = dayWindows.map((w) => timeToMinutes(w.end))
+    for (const apt of dayAppointments) {
+      const start = timeToMinutes(apt.time)
+      starts.push(start)
+      ends.push(start + (apt.durationMinutes || DEFAULT_DURATION_MINUTES))
+    }
+    if (starts.length === 0 || ends.length === 0) {
+      return { start: timeToMinutes('09:00'), end: timeToMinutes('18:00') }
+    }
+    return {
+      start: Math.min(...starts),
+      end: Math.max(...ends, Math.min(...starts) + 60),
+    }
+  }, [dayWindows, dayAppointments])
+  const timelineStart = timelineBounds.start
+  const timelineEnd = timelineBounds.end
+  const pxPerMin =
+    moving || showFreeSlots ? OWNER_MOVE_PX_PER_MIN : OWNER_VIEW_PX_PER_MIN
+  const timelineHeight = Math.max(
+    (timelineEnd - timelineStart) * pxPerMin,
+    64,
+  )
+  const hourMarks = useMemo(() => {
+    const marks: number[] = []
+    const startHour = Math.floor(timelineStart / 60) * 60
+    for (let m = startHour; m <= timelineEnd; m += 60) marks.push(m)
+    return marks
+  }, [timelineStart, timelineEnd])
+
+  const filteredCustomers = useMemo(() => {
+    const q = customerQuery.trim().toLowerCase()
+    if (!q) return customers
+    return customers.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.phone.includes(q.replace(/\D/g, '')),
+    )
+  }, [customers, customerQuery])
+
+  function showToast(message: string) {
+    setToast(message)
+    window.setTimeout(() => setToast(''), 2200)
+  }
+
+  function startMove(apt: Appointment) {
+    setPendingCreate(null)
+    setPendingMove(null)
+    setMoving(apt)
+    setTargetSpecialistId(apt.specialistId ?? specialists[0]?.id ?? null)
+    const day = parseDateKey(apt.date)
+    setSelectedDate(day)
+    setMonth(startOfMonth(day))
+  }
+
+  function cancelMove() {
+    setPendingMove(null)
+    setMoving(null)
+    setTargetSpecialistId(null)
+  }
+
+  function dismissMoveConfirm() {
+    setPendingMove(null)
+  }
+
+  useEffect(() => {
+    if (!moving) return
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      // Keep move interactions: selected apt, free slots, specialist chips,
+      // month day picker, day arrows, and confirm sheet. Everything else
+      // (page chrome, empty timeline, lists above) clears the selection.
+      if (
+        target.closest('.owner-agenda__apt-wrap') ||
+        target.closest('.day-timeline__slot') ||
+        target.closest('.type-picker') ||
+        target.closest('.calendar__month') ||
+        target.closest('.day-heading') ||
+        target.closest('.sheet-backdrop') ||
+        target.closest('.sheet')
+      ) {
+        return
+      }
+      cancelMove()
+    }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+    }
+  }, [moving])
+
+  function closeCreateSheet() {
+    setPendingCreate(null)
+    setCustomerMode(customers.length > 0 ? 'existing' : 'new')
+    setCustomerQuery('')
+    setSelectedCustomerPhone(null)
+    setNewName('')
+    setNewPhone('')
+  }
+
+  function durationFitsCreateSlot(
+    time: string,
+    durationMinutes: number,
+    dateKey: string,
+  ) {
+    const starts = candidateStartTimes(durationMinutes, dayWindows)
+    if (!starts.includes(time)) return false
+    return !overlapsBusy(time, durationMinutes, busyForSlots, dateKey)
+  }
+
+  function chooseCreateType(type: AppointmentType) {
+    setSelectedTypeId(type.id)
+    setPendingCreate((prev) =>
+      prev
+        ? {
+            ...prev,
+            appointmentTypeId: type.id,
+            durationMinutes: type.durationMinutes,
+            service: type.title,
+          }
+        : prev,
+    )
+  }
+
+  function openCreate(time: string) {
+    if (moving || busy) return
+    if (selectedIsHoliday || !isBookableDay(selectedDate)) {
+      showToast(t('holidayClosedDay'))
+      return
+    }
+    if (hasSpecialists && !browseSpecialistId) {
+      showToast(t('pickSpecialistFirst'))
+      return
+    }
+    if (!availableStarts.includes(time)) {
+      showToast(t('slotUnavailable'))
+      return
+    }
+    setCustomerMode(customers.length > 0 ? 'existing' : 'new')
+    setCustomerQuery('')
+    setSelectedCustomerPhone(null)
+    setNewName('')
+    setNewPhone('')
+    setPendingCreate({
+      date: selectedKey,
+      time,
+      durationMinutes: createDurationMinutes,
+      service: createService,
+      appointmentTypeId: selectedType?.id,
+      specialistId: hasSpecialists ? browseSpecialistId : null,
+    })
+  }
+
+  const createTypeFits = pendingCreate
+    ? durationFitsCreateSlot(
+        pendingCreate.time,
+        pendingCreate.durationMinutes,
+        pendingCreate.date,
+      )
+    : true
+
+  function proposeMove(time: string) {
+    if (!moving || busy) return
+    if (selectedIsHoliday || !isBookableDay(selectedDate)) {
+      showToast(t('holidayClosedDay'))
+      return
+    }
+    if (!availableStarts.includes(time)) {
+      showToast(t('slotUnavailable'))
+      return
+    }
+    setPendingMove({
+      date: selectedKey,
+      time,
+      specialistId: hasSpecialists ? rescheduleSpecialistId : null,
+    })
+  }
+
+  async function confirmMove() {
+    if (!moving || !pendingMove || busy) return
+    setBusy(true)
+    try {
+      await rescheduleAppointment(moving.id, {
+        date: pendingMove.date,
+        time: pendingMove.time,
+        specialistId: pendingMove.specialistId,
+      })
+      cancelMove()
+      await onChanged()
+      showToast(t('rescheduleSaved'))
+    } catch (err) {
+      showToast(createErrorMessage(err, 'rescheduleFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function formatMoveWhen(dateKey: string, time: string) {
+    return `${dayLabel(parseDateKey(dateKey), locale)} · ${formatTimeLabel(time, locale)}`
+  }
+
+  function createErrorMessage(
+    err: unknown,
+    fallback: 'rescheduleFailed' | 'createAppointmentFailed',
+  ) {
+    const message = err instanceof Error ? err.message : ''
+    if (message === 'Business closed that day') return t('holidayClosedDay')
+    if (message === 'Slot unavailable') return t('slotUnavailable')
+    if (message === 'Date outside booking window') {
+      return t('outsideBookingWindow')
+    }
+    if (message === 'Invalid phone') return t('invalidPhone')
+    if (message === 'Invalid name') return t('enterCustomerName')
+    return message || t(fallback)
+  }
+
+  async function submitCreate() {
+    if (!pendingCreate || busy) return
+
+    if (
+      !durationFitsCreateSlot(
+        pendingCreate.time,
+        pendingCreate.durationMinutes,
+        pendingCreate.date,
+      )
+    ) {
+      showToast(t('createTypeDoesNotFit'))
+      return
+    }
+
+    let customerName = ''
+    let customerPhone: string | undefined
+
+    if (customerMode === 'existing') {
+      const picked = customers.find((c) => c.phone === selectedCustomerPhone)
+      if (!picked) {
+        showToast(t('enterCustomerName'))
+        return
+      }
+      customerName = picked.name
+      customerPhone = picked.phone
+    } else {
+      customerName = newName.trim()
+      if (customerName.length < 2) {
+        showToast(t('enterCustomerName'))
+        return
+      }
+      const rawPhone = newPhone.trim()
+      if (rawPhone) {
+        if (!isValidPhoneForPrefix(rawPhone, callingPrefix)) {
+          showToast(t('invalidPhone'))
+          return
+        }
+        customerPhone = normalizePhoneForPrefix(rawPhone, callingPrefix)
+      }
+    }
+
+    setBusy(true)
+    try {
+      await createOwnerAppointment({
+        date: pendingCreate.date,
+        time: pendingCreate.time,
+        customerName,
+        customerPhone,
+        service: pendingCreate.service,
+        appointmentTypeId: pendingCreate.appointmentTypeId,
+        durationMinutes: pendingCreate.durationMinutes,
+        specialistId: pendingCreate.specialistId || undefined,
+      })
+      closeCreateSheet()
+      const refreshed = await listBusinessCustomers().catch(() => null)
+      if (refreshed) setCustomers(refreshed.customers)
+      await onChanged()
+      showToast(t('appointmentCreated'))
+    } catch (err) {
+      showToast(createErrorMessage(err, 'createAppointmentFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function specialistName(id: string | null | undefined) {
+    if (!id) return ''
+    return specialists.find((s) => s.id === id)?.name ?? ''
+  }
+
+  const specialistPickerId = moving
+    ? rescheduleSpecialistId
+    : browseSpecialistId
+
+  return (
+    <section className="owner-agenda slide-up">
+      <div className="panel">
+        <h2>{t('manageAppointments')}</h2>
+      </div>
+
+      <section className="calendar__month">
+        <div className="month-nav">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t('prevMonth')}
+            disabled={!canGoPrevMonth}
+            onClick={() => {
+              if (!canGoPrevMonth) return
+              setMonth((m) => addMonths(m, -1))
+            }}
+          >
+            ‹
+          </button>
+          <h2>{monthLabel(month, locale)}</h2>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={t('nextMonth')}
+            disabled={!canGoNextMonth}
+            onClick={() => {
+              if (!canGoNextMonth) return
+              setMonth((m) => addMonths(m, 1))
+            }}
+          >
+            ›
+          </button>
+        </div>
+
+        <div className="weekday-row">
+          {weekdayLabels.map((d) => (
+            <span key={d}>{d}</span>
+          ))}
+        </div>
+
+        <div className="day-grid">
+          {grid.map((day, idx) => {
+            if (!day) {
+              return <span key={`empty-${idx}`} className="day-cell is-empty" />
+            }
+            const key = toDateKey(day)
+            const holiday = isClosedDate(day, closedPolicy)
+            const beyond = isBeyondBookingHorizon(day)
+            const disabled = !isBookableDay(day) || holiday
+            const selected = isSameDay(day, selectedDate)
+            const today = isSameDay(day, new Date())
+            const hasBooking = appointments.some((a) => a.date === key)
+            return (
+              <button
+                key={key}
+                type="button"
+                className={[
+                  'day-cell',
+                  selected ? 'is-selected' : '',
+                  today ? 'is-today' : '',
+                  hasBooking ? 'has-dot' : '',
+                  holiday ? 'is-closed-day' : '',
+                  disabled ? 'is-disabled' : '',
+                  beyond ? 'is-beyond-horizon' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                disabled={disabled}
+                onClick={() => {
+                  if (disabled) return
+                  setSelectedDate(day)
+                }}
+              >
+                {day.getDate()}
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      {!moving && appointmentTypes.length > 0 ? (
+        <section className="type-picker" aria-label={t('pickType')}>
+          <div className="service-row" role="list">
+            {appointmentTypes.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="listitem"
+                className={`chip ${selectedTypeId === item.id ? 'is-active' : ''}`}
+                onClick={() => setSelectedTypeId(item.id)}
+              >
+                <span className="chip__title">{item.title}</span>
+                <span className="chip__meta">
+                  {formatDurationLabel(item.durationMinutes, locale)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {hasSpecialists ? (
+        <section className="type-picker" aria-label={t('pickSpecialist')}>
+          <div className="service-row" role="list">
+            {specialists.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="listitem"
+                className={`chip ${specialistPickerId === item.id ? 'is-active' : ''}`}
+                onClick={() => {
+                  if (moving) setTargetSpecialistId(item.id)
+                  else setBrowseSpecialistId(item.id)
+                }}
+              >
+                <span className="chip__title">{item.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section className="calendar__day">
+        <DayHeadingNav
+          date={selectedDate}
+          canGoPrev={Boolean(prevSelectableDay)}
+          canGoNext={Boolean(nextSelectableDay)}
+          onPrev={() => {
+            if (prevSelectableDay) goToDay(prevSelectableDay)
+          }}
+          onNext={() => {
+            if (nextSelectableDay) goToDay(nextSelectableDay)
+          }}
+        >
+          {!moving && showFreeSlots ? (
+            <p className="muted">{t('pickCreateSlot')}</p>
+          ) : !moving && dayAppointments.length === 0 ? (
+            <p className="muted">{t('noAppointmentsThisDay')}</p>
+          ) : null}
+        </DayHeadingNav>
+
+        {selectedIsHoliday && dayAppointments.length === 0 ? (
+          <p className="muted empty-state">{t('holidayClosedDay')}</p>
+        ) : dayClosed && dayAppointments.length === 0 && !moving ? (
+          <p className="muted empty-state">{t('closedDay')}</p>
+        ) : selectedIsHoliday && moving ? (
+          <p className="muted empty-state">{t('holidayClosedDay')}</p>
+        ) : hasSpecialists && !activeSpecialistId ? (
+          <p className="muted empty-state">{t('pickSpecialistFirst')}</p>
+        ) : (
+          <div
+            className={`day-timeline ${moving ? 'day-timeline--moving' : ''}`}
+            style={{ height: timelineHeight }}
+            role={moving || showFreeSlots ? 'radiogroup' : 'list'}
+            aria-label={
+              moving
+                ? t('moveAppointmentHint')
+                : showFreeSlots
+                  ? t('pickCreateSlot')
+                  : t('manageAppointments')
+            }
+          >
+            {hourMarks.map((mark) => (
+              <div
+                key={mark}
+                className="day-timeline__hour"
+                style={{
+                  top: (mark - timelineStart) * pxPerMin,
+                }}
+              >
+                <span>{formatTimeLabel(minutesToTime(mark), locale)}</span>
+              </div>
+            ))}
+
+            {dayBreaks.map((gap: TimeWindow) => (
+              <div
+                key={`${gap.start}-${gap.end}`}
+                className="day-timeline__break"
+                style={{
+                  top: (timeToMinutes(gap.start) - timelineStart) * pxPerMin,
+                  height:
+                    (timeToMinutes(gap.end) - timeToMinutes(gap.start)) *
+                    pxPerMin,
+                }}
+              >
+                <span>{t('lunchBreak')}</span>
+              </div>
+            ))}
+
+            {dayAppointments.map((apt) => {
+              const top =
+                (timeToMinutes(apt.time) - timelineStart) * pxPerMin
+              const height =
+                (apt.durationMinutes || DEFAULT_DURATION_MINUTES) * pxPerMin
+              const active = moving?.id === apt.id
+              const blockHeight = Math.max(height, active ? 52 : 28)
+              return (
+                <div
+                  key={apt.id}
+                  className={`owner-agenda__apt-wrap ${active ? 'is-active' : ''}`}
+                  style={{ top, height: blockHeight }}
+                >
+                  <button
+                    type="button"
+                    className={`day-timeline__busy is-mine owner-agenda__apt ${active ? 'is-active' : ''}`}
+                    aria-pressed={active}
+                    onClick={() => {
+                      if (active) cancelMove()
+                      else startMove(apt)
+                    }}
+                  >
+                    <strong>
+                      {formatTimeLabel(apt.time, locale)} · {apt.customerName}
+                    </strong>
+                    <span>
+                      {translateService(t, apt.service)}
+                      {' · '}
+                      {formatDurationLabel(
+                        apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                        locale,
+                      )}
+                      {specialistName(apt.specialistId)
+                        ? ` · ${specialistName(apt.specialistId)}`
+                        : ''}
+                    </span>
+                  </button>
+                  {active ? (
+                    <p className="owner-agenda__move-hint">
+                      {t('moveAppointmentHint')}
+                    </p>
+                  ) : null}
+                </div>
+              )
+            })}
+
+            {availableStarts.map((time) => {
+              const top = (timeToMinutes(time) - timelineStart) * pxPerMin
+              const height = Math.max(SLOT_STEP_MINUTES * pxPerMin - 2, 16)
+              return (
+                <button
+                  key={time}
+                  type="button"
+                  role="radio"
+                  aria-checked={false}
+                  className="day-timeline__slot"
+                  style={{ top, height }}
+                  disabled={busy}
+                  onClick={() => {
+                    if (moving) proposeMove(time)
+                    else openCreate(time)
+                  }}
+                >
+                  <strong>{formatTimeLabel(time, locale)}</strong>
+                  <span>
+                    {t('freeStart')} ·{' '}
+                    {formatDurationLabel(durationMinutes, locale)}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {pendingMove && moving ? (
+        <div className="sheet-backdrop" onClick={dismissMoveConfirm}>
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('confirmMoveTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('confirmMoveTitle')}</h3>
+            <p>
+              {t('confirmMoveBody', {
+                from: formatMoveWhen(moving.date, moving.time),
+                to: formatMoveWhen(pendingMove.date, pendingMove.time),
+              })}
+            </p>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => void confirmMove()}
+            >
+              {t('confirmMoveAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={busy}
+              onClick={dismissMoveConfirm}
+            >
+              {t('notNow')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {pendingCreate ? (
+        <div className="sheet-backdrop" onClick={closeCreateSheet}>
+          <div
+            className="sheet owner-agenda__create-sheet"
+            role="dialog"
+            aria-label={t('createAppointmentTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('createAppointmentTitle')}</h3>
+            <p className="sheet__when">
+              {t('createAppointmentWhen', {
+                date: dayLabel(parseDateKey(pendingCreate.date), locale),
+                time: formatTimeLabel(pendingCreate.time, locale),
+              })}
+            </p>
+
+            {appointmentTypes.length > 0 ? (
+              <section
+                className="type-picker owner-agenda__create-types"
+                aria-label={t('pickType')}
+              >
+                <div className="service-row" role="list">
+                  {appointmentTypes.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="listitem"
+                      className={`chip ${
+                        pendingCreate.appointmentTypeId === item.id
+                          ? 'is-active'
+                          : ''
+                      }`}
+                      onClick={() => chooseCreateType(item)}
+                    >
+                      <span className="chip__title">{item.title}</span>
+                      <span className="chip__meta">
+                        {formatDurationLabel(item.durationMinutes, locale)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {!createTypeFits ? (
+                  <p className="form-error" role="alert">
+                    {t('createTypeDoesNotFit')}
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+
+            <div className="availability-step" role="group">
+              <button
+                type="button"
+                className={`chip ${customerMode === 'existing' ? 'is-active' : ''}`}
+                aria-pressed={customerMode === 'existing'}
+                onClick={() => setCustomerMode('existing')}
+              >
+                <span className="chip__title">{t('existingCustomer')}</span>
+              </button>
+              <button
+                type="button"
+                className={`chip ${customerMode === 'new' ? 'is-active' : ''}`}
+                aria-pressed={customerMode === 'new'}
+                onClick={() => setCustomerMode('new')}
+              >
+                <span className="chip__title">{t('newCustomer')}</span>
+              </button>
+            </div>
+
+            {customerMode === 'existing' ? (
+              <div className="owner-agenda__customers">
+                <label className="field">
+                  <span>{t('searchCustomers')}</span>
+                  <input
+                    type="search"
+                    value={customerQuery}
+                    onChange={(e) => setCustomerQuery(e.target.value)}
+                    autoComplete="off"
+                  />
+                </label>
+                {filteredCustomers.length === 0 ? (
+                  <p className="muted">{t('noCustomersYet')}</p>
+                ) : (
+                  <ul className="owner-agenda__customer-list" role="listbox">
+                    {filteredCustomers.map((c) => (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={selectedCustomerPhone === c.phone}
+                          className={`owner-agenda__customer ${
+                            selectedCustomerPhone === c.phone ? 'is-active' : ''
+                          }`}
+                          onClick={() => setSelectedCustomerPhone(c.phone)}
+                        >
+                          <strong>{c.name}</strong>
+                          <span>{c.phone}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : (
+              <div className="owner-agenda__new-customer">
+                <label className="field">
+                  <span>{t('fullName')}</span>
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    autoComplete="name"
+                  />
+                </label>
+                <label className="field">
+                  <span>{t('phoneOptional')}</span>
+                  <input
+                    type="tel"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    autoComplete="tel"
+                  />
+                </label>
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={busy || !createTypeFits}
+              onClick={() => void submitCreate()}
+            >
+              {t('createAppointmentAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={closeCreateSheet}
+            >
+              {t('cancel')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {toast ? <Toast message={toast} /> : null}
+    </section>
+  )
+}

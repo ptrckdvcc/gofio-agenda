@@ -19,7 +19,9 @@ import {
 import { useLocale } from '../lib/i18n'
 import { type DayHours } from '../lib/openingHours'
 import {
+  DEFAULT_DURATION_MINUTES,
   SLOT_STEP_MINUTES,
+  intervalsOverlap,
   minutesToTime,
   timeToMinutes,
 } from '../lib/slots'
@@ -30,6 +32,7 @@ import {
   setAvailabilityStepMinutes,
   type AvailabilityStepMinutes,
 } from '../lib/storage'
+import type { Appointment } from '../lib/types'
 
 /**
  * Editable day span for the owner timeline.
@@ -59,12 +62,44 @@ export type EditorSpecialist = {
 type Props = {
   businessAvailability: AvailabilityTemplate
   specialists: EditorSpecialist[]
+  appointments?: Appointment[]
   onSaveBusiness: (next: AvailabilityTemplate) => Promise<void>
   onSaveSpecialist: (
     id: string,
     next: AvailabilityTemplate,
   ) => Promise<void>
   saving?: boolean
+}
+
+function appointmentOverlapsRange(
+  appointments: Appointment[],
+  dateKey: string,
+  startTime: string,
+  durationMinutes: number,
+  specialistId: string | null,
+): boolean {
+  const start = timeToMinutes(startTime)
+  const end = start + durationMinutes
+  return appointments.some((apt) => {
+    if (apt.date !== dateKey) return false
+    if (specialistId && apt.specialistId !== specialistId) return false
+    const aptStart = timeToMinutes(apt.time)
+    const aptEnd =
+      aptStart + (apt.durationMinutes || DEFAULT_DURATION_MINUTES)
+    return intervalsOverlap(start, end, aptStart, aptEnd)
+  })
+}
+
+function dayHasAppointment(
+  appointments: Appointment[],
+  dateKey: string,
+  specialistId: string | null,
+): boolean {
+  return appointments.some((apt) => {
+    if (apt.date !== dateKey) return false
+    if (specialistId) return apt.specialistId === specialistId
+    return true
+  })
 }
 
 function dayFromTemplate(
@@ -136,6 +171,7 @@ function withDayHours(
 export function AvailabilityEditor({
   businessAvailability,
   specialists,
+  appointments = [],
   onSaveBusiness,
   onSaveSpecialist,
   saving = false,
@@ -150,6 +186,11 @@ export function AvailabilityEditor({
   const [stepMinutes, setStepMinutes] = useState<AvailabilityStepMinutes>(
     () => getAvailabilityStepMinutes() || DEFAULT_AVAILABILITY_STEP,
   )
+  const [blockSheetOpen, setBlockSheetOpen] = useState(false)
+
+  function showBookedBlockPopup() {
+    setBlockSheetOpen(true)
+  }
 
   const businessTemplate = useMemo(
     () => normalizeAvailabilityTemplate(businessAvailability),
@@ -223,6 +264,19 @@ export function AvailabilityEditor({
 
   async function toggleBusinessSlot(time: string) {
     const enabled = !rangeIsFree(businessFree, time, stepMinutes)
+    if (
+      !enabled &&
+      appointmentOverlapsRange(
+        appointments,
+        selectedKey,
+        time,
+        stepMinutes,
+        null,
+      )
+    ) {
+      showBookedBlockPopup()
+      return
+    }
     await onSaveBusiness(
       withToggledRange(
         businessTemplate,
@@ -239,6 +293,19 @@ export function AvailabilityEditor({
     if (!item) return
     const free = specialistFreeMaps.get(specialistId) ?? new Set<string>()
     const enabled = !rangeIsFree(free, time, stepMinutes)
+    if (
+      !enabled &&
+      appointmentOverlapsRange(
+        appointments,
+        selectedKey,
+        time,
+        stepMinutes,
+        specialistId,
+      )
+    ) {
+      showBookedBlockPopup()
+      return
+    }
     await onSaveSpecialist(
       specialistId,
       withToggledRange(
@@ -252,6 +319,13 @@ export function AvailabilityEditor({
   }
 
   async function setBusinessFullDay(available: boolean) {
+    if (
+      !available &&
+      dayHasAppointment(appointments, selectedKey, null)
+    ) {
+      showBookedBlockPopup()
+      return
+    }
     await onSaveBusiness(
       withDayHours(
         businessTemplate,
@@ -264,6 +338,13 @@ export function AvailabilityEditor({
   async function setSpecialistFullDay(specialistId: string, available: boolean) {
     const item = specialists.find((s) => s.id === specialistId)
     if (!item) return
+    if (
+      !available &&
+      dayHasAppointment(appointments, selectedKey, specialistId)
+    ) {
+      showBookedBlockPopup()
+      return
+    }
     await onSaveSpecialist(
       specialistId,
       withDayHours(
@@ -508,6 +589,31 @@ export function AvailabilityEditor({
           })}
         </div>
       </section>
+
+      {blockSheetOpen ? (
+        <div
+          className="sheet-backdrop"
+          onClick={() => setBlockSheetOpen(false)}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('cannotRemoveBookedAvailabilityTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('cannotRemoveBookedAvailabilityTitle')}</h3>
+            <p>{t('cannotRemoveBookedAvailabilityBody')}</p>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => setBlockSheetOpen(false)}
+            >
+              {t('gotIt')}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }
