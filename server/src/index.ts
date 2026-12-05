@@ -364,6 +364,23 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
   const customer = await prisma.customer.findUniqueOrThrow({
     where: { id: req.user.customerId },
   })
+  const now = new Date()
+  const today = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-')
+  const existing = await prisma.appointment.findFirst({
+    where: {
+      customerId: customer.id,
+      date: { gte: today },
+    },
+    orderBy: [{ date: 'asc' }, { time: 'asc' }],
+  })
+  if (existing) {
+    res.status(409).json({ error: 'Already have an appointment' })
+    return
+  }
   try {
     const appointment = await prisma.appointment.create({
       data: {

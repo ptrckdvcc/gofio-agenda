@@ -11,6 +11,7 @@ import {
   fetchPublicBusiness,
   type PublicBusiness,
 } from './lib/api'
+import type { PendingBooking } from './lib/booking'
 import { LanguageSwitcher } from './lib/i18n'
 import { clearAuth, persistAuth, readPersistedSession } from './lib/session'
 import {
@@ -24,9 +25,15 @@ type View = 'login' | 'onboarding' | 'customer' | 'business' | 'settings'
 
 export default function App() {
   const [ready, setReady] = useState(false)
-  const [view, setView] = useState<View>('login')
+  const [view, setView] = useState<View>('customer')
   const [session, setLocalSession] = useState<Session | null>(null)
   const [pendingPhone, setPendingPhone] = useState('')
+  const [pendingBooking, setPendingBooking] = useState<PendingBooking | null>(
+    null,
+  )
+  const [loginMode, setLoginMode] = useState<'customer' | 'business'>(
+    'customer',
+  )
   const [business, setBusiness] = useState<PublicBusiness | null>(null)
 
   useEffect(() => {
@@ -80,7 +87,21 @@ export default function App() {
     clearAuth()
     setLocalSession(null)
     setPendingPhone('')
+    setPendingBooking(null)
+    setLoginMode('customer')
+    setView('customer')
+  }
+
+  function openLogin(mode: 'customer' | 'business' = 'customer') {
+    setLoginMode(mode)
     setView('login')
+  }
+
+  function finishCustomerAuth(token: string, next: Session) {
+    persistAuth(token, next)
+    setLocalSession(next)
+    setPendingPhone('')
+    setView('customer')
   }
 
   if (!ready) {
@@ -105,19 +126,25 @@ export default function App() {
       {view === 'login' ? (
         <Login
           ownerPhone={studio.phone}
+          bookingContext={Boolean(pendingBooking)}
+          initialMode={loginMode}
+          onBackToCalendar={() => {
+            setPendingBooking(null)
+            setLoginMode('customer')
+            setView('customer')
+          }}
           onCustomerNeedsName={(phone) => {
             setPendingPhone(phone)
             setView('onboarding')
           }}
           onCustomerReady={(token, next) => {
-            persistAuth(token, next)
-            setLocalSession(next)
-            setView('customer')
+            finishCustomerAuth(token, next)
           }}
           onBusinessReady={(token, next, biz) => {
             persistAuth(token, next)
             setLocalSession(next)
             setBusiness(biz)
+            setPendingBooking(null)
             setView('business')
           }}
         />
@@ -126,21 +153,32 @@ export default function App() {
       {view === 'onboarding' ? (
         <Onboarding
           phone={pendingPhone}
-          onBack={logout}
+          onBack={() => openLogin('customer')}
           onComplete={async (name) => {
             const result = await customerRegister(pendingPhone, name)
-            persistAuth(result.token, result.session)
-            setLocalSession(result.session)
-            setPendingPhone('')
-            setView('customer')
+            finishCustomerAuth(result.token, result.session)
           }}
         />
       ) : null}
 
-      {view === 'customer' && session ? (
+      {view === 'customer' ? (
         <BookingCalendar
-          session={session}
+          session={session?.role === 'customer' ? session : null}
           business={studio}
+          pendingBooking={pendingBooking}
+          onClearPendingBooking={() => setPendingBooking(null)}
+          onNeedAuth={(pending) => {
+            setPendingBooking(pending)
+            openLogin('customer')
+          }}
+          onOpenCustomerLogin={() => {
+            setPendingBooking(null)
+            openLogin('customer')
+          }}
+          onOpenOwnerLogin={() => {
+            setPendingBooking(null)
+            openLogin('business')
+          }}
           onLogout={logout}
           onSessionUpdate={(token, next) => {
             persistAuth(token, next)
