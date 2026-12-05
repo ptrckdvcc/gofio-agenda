@@ -31,6 +31,8 @@ function minutesToTime(total: number): string {
 function isValidTime(value: unknown): value is string {
   if (typeof value !== 'string' || !TIME_RE.test(value)) return false
   const [h, m] = value.split(':').map(Number)
+  // Allow 24:00 as an exclusive end-of-day bound.
+  if (h === 24 && m === 0) return true
   return h >= 0 && h <= 23 && m >= 0 && m <= 59
 }
 

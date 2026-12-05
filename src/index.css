@@ -1369,3 +1369,35 @@ a.eyebrow--link:focus-visible {
   white-space: nowrap;
   max-width: 5.5rem;
 }
+
+.availability-step {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.availability-legend__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.availability-legend__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.availability-legend {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.linkish.is-active-link {
+  color: var(--brand-dark);
+  font-weight: 700;
+}

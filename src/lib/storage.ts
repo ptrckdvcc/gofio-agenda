@@ -11,7 +11,32 @@ import type { Business } from './types'
 const KEYS = {
   callingPrefix: 'agenda.callingPrefix',
   session: 'agenda.session',
+  availabilityStep: 'agenda.availabilityStepMinutes',
 } as const
+
+export const AVAILABILITY_STEP_OPTIONS = [15, 30, 60] as const
+export type AvailabilityStepMinutes = (typeof AVAILABILITY_STEP_OPTIONS)[number]
+export const DEFAULT_AVAILABILITY_STEP: AvailabilityStepMinutes = 15
+
+export function getAvailabilityStepMinutes(): AvailabilityStepMinutes {
+  try {
+    const raw = Number(localStorage.getItem(KEYS.availabilityStep))
+    if ((AVAILABILITY_STEP_OPTIONS as readonly number[]).includes(raw)) {
+      return raw as AvailabilityStepMinutes
+    }
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_AVAILABILITY_STEP
+}
+
+export function setAvailabilityStepMinutes(step: AvailabilityStepMinutes) {
+  try {
+    localStorage.setItem(KEYS.availabilityStep, String(step))
+  } catch {
+    /* ignore */
+  }
+}
 
 /** Fallback demo owner phone (seeded in DB). */
 export const DEMO_OWNER_PHONE = '34624995407'

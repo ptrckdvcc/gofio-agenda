@@ -23,9 +23,16 @@ import {
   minutesToTime,
   timeToMinutes,
 } from '../lib/slots'
+import {
+  AVAILABILITY_STEP_OPTIONS,
+  DEFAULT_AVAILABILITY_STEP,
+  getAvailabilityStepMinutes,
+  setAvailabilityStepMinutes,
+  type AvailabilityStepMinutes,
+} from '../lib/storage'
 
 /**
- * Editable day span for the owner timeline (15-min toggles).
+ * Editable day span for the owner timeline.
  * 06:00–24:00 so hours through 23:00 are fully visible (not clipped).
  */
 const EDITOR_START = timeToMinutes('06:00')
@@ -34,6 +41,13 @@ const BUSINESS_PX_PER_MIN = 1.8
 const SPECIALIST_ROW_PX = 44
 /** Extra space so the last hour label / bottom row isn’t cut by overflow. */
 const TIMELINE_BOTTOM_PAD_PX = 14
+
+const FULL_DAY_HOURS: DayHours = {
+  closed: false,
+  windows: [{ start: '06:00', end: '24:00' }],
+}
+
+const EMPTY_DAY_HOURS: DayHours = { closed: true, windows: [] }
 
 export type EditorSpecialist = {
   id: string
@@ -64,24 +78,45 @@ function freeSetFor(template: AvailabilityTemplate, date: Date): Set<string> {
   return new Set(freeSlotsFromDayHours(dayFromTemplate(template, date)))
 }
 
-function withToggledSlot(
+/** 15-min starts covered by a coarser grid step starting at `time`. */
+function subSlotsForStep(time: string, stepMinutes: number): string[] {
+  const start = timeToMinutes(time)
+  const times: string[] = []
+  for (let m = start; m < start + stepMinutes && m < EDITOR_END; m += 15) {
+    times.push(minutesToTime(m))
+  }
+  return times
+}
+
+function rangeIsFree(free: Set<string>, time: string, stepMinutes: number) {
+  const parts = subSlotsForStep(time, stepMinutes)
+  return parts.length > 0 && parts.every((slot) => free.has(slot))
+}
+
+function withToggledRange(
   template: AvailabilityTemplate,
   date: Date,
   time: string,
+  stepMinutes: number,
   enabled: boolean,
 ): AvailabilityTemplate {
   const normalized = normalizeAvailabilityTemplate(template)
-  const phase = weekPhaseForDate(date)
-  const weekday = date.getDay()
   const free = freeSetFor(normalized, date)
-  if (enabled) free.add(time)
-  else free.delete(time)
+  for (const slot of subSlotsForStep(time, stepMinutes)) {
+    if (enabled) free.add(slot)
+    else free.delete(slot)
+  }
   const windows = windowsFromFreeSlots([...free])
   const day: DayHours =
     windows.length === 0
-      ? { closed: true, windows: [] }
+      ? EMPTY_DAY_HOURS
       : { closed: false, windows }
-  return setDayInTemplate(normalized, phase, weekday, day)
+  return setDayInTemplate(
+    normalized,
+    weekPhaseForDate(date),
+    date.getDay(),
+    day,
+  )
 }
 
 function withDayHours(
@@ -112,6 +147,9 @@ export function AvailabilityEditor({
   const weekdayLabels = weekdays(locale)
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
   const selectedKey = toDateKey(selectedDate)
+  const [stepMinutes, setStepMinutes] = useState<AvailabilityStepMinutes>(
+    () => getAvailabilityStepMinutes() || DEFAULT_AVAILABILITY_STEP,
+  )
 
   const businessTemplate = useMemo(
     () => normalizeAvailabilityTemplate(businessAvailability),
@@ -141,6 +179,7 @@ export function AvailabilityEditor({
         30 + Math.ceil(specialists.length / 2) * 26,
       )
     : SPECIALIST_ROW_PX
+  // Keep minute density from the 15-min base so coarser steps are taller rows.
   const pxPerMin = multi
     ? specialistRowPx / SLOT_STEP_MINUTES
     : BUSINESS_PX_PER_MIN
@@ -149,18 +188,22 @@ export function AvailabilityEditor({
 
   const hourMarks = useMemo(() => {
     const marks: number[] = []
-    // 06:00 … 23:00 (end bound is exclusive midnight).
     for (let m = EDITOR_START; m < EDITOR_END; m += 60) marks.push(m)
     return marks
   }, [])
 
   const slotTimes = useMemo(() => {
     const times: string[] = []
-    for (let m = EDITOR_START; m < EDITOR_END; m += SLOT_STEP_MINUTES) {
+    for (let m = EDITOR_START; m < EDITOR_END; m += stepMinutes) {
       times.push(minutesToTime(m))
     }
     return times
-  }, [])
+  }, [stepMinutes])
+
+  function chooseStep(next: AvailabilityStepMinutes) {
+    setStepMinutes(next)
+    setAvailabilityStepMinutes(next)
+  }
 
   function dayCellClosed(day: Date): boolean {
     if (!multi) {
@@ -174,57 +217,54 @@ export function AvailabilityEditor({
   }
 
   async function toggleBusinessSlot(time: string) {
-    const next = withToggledSlot(
-      businessTemplate,
-      selectedDate,
-      time,
-      !businessFree.has(time),
+    const enabled = !rangeIsFree(businessFree, time, stepMinutes)
+    await onSaveBusiness(
+      withToggledRange(
+        businessTemplate,
+        selectedDate,
+        time,
+        stepMinutes,
+        enabled,
+      ),
     )
-    await onSaveBusiness(next)
   }
 
   async function toggleSpecialistSlot(specialistId: string, time: string) {
     const item = specialists.find((s) => s.id === specialistId)
     if (!item) return
     const free = specialistFreeMaps.get(specialistId) ?? new Set<string>()
-    const next = withToggledSlot(
-      item.availability,
-      selectedDate,
-      time,
-      !free.has(time),
+    const enabled = !rangeIsFree(free, time, stepMinutes)
+    await onSaveSpecialist(
+      specialistId,
+      withToggledRange(
+        item.availability,
+        selectedDate,
+        time,
+        stepMinutes,
+        enabled,
+      ),
     )
-    await onSaveSpecialist(specialistId, next)
   }
 
-  async function setBusinessClosed(closed: boolean) {
-    const day: DayHours = closed
-      ? { closed: true, windows: [] }
-      : {
-          closed: false,
-          windows: [
-            { start: '09:00', end: '12:00' },
-            { start: '13:00', end: '18:00' },
-          ],
-        }
-    await onSaveBusiness(withDayHours(businessTemplate, selectedDate, day))
+  async function setBusinessFullDay(available: boolean) {
+    await onSaveBusiness(
+      withDayHours(
+        businessTemplate,
+        selectedDate,
+        available ? FULL_DAY_HOURS : EMPTY_DAY_HOURS,
+      ),
+    )
   }
 
-  async function setAllSpecialistsDay(closed: boolean) {
-    const day: DayHours = closed
-      ? { closed: true, windows: [] }
-      : {
-          closed: false,
-          windows: [
-            { start: '09:00', end: '12:00' },
-            { start: '13:00', end: '18:00' },
-          ],
-        }
-    await Promise.all(
-      specialists.map((item) =>
-        onSaveSpecialist(
-          item.id,
-          withDayHours(item.availability, selectedDate, day),
-        ),
+  async function setSpecialistFullDay(specialistId: string, available: boolean) {
+    const item = specialists.find((s) => s.id === specialistId)
+    if (!item) return
+    await onSaveSpecialist(
+      specialistId,
+      withDayHours(
+        item.availability,
+        selectedDate,
+        available ? FULL_DAY_HOURS : EMPTY_DAY_HOURS,
       ),
     )
   }
@@ -235,12 +275,11 @@ export function AvailabilityEditor({
     if (!inWindow) setSelectedDate(today)
   }, [grid, selectedDate, today])
 
-  const allClosedToday = multi
-    ? specialists.every((item) => {
-        const hours = dayFromTemplate(item.availability, selectedDate)
-        return hours.closed || hours.windows.length === 0
-      })
-    : businessDay.closed || businessDay.windows.length === 0
+  const stepLabel = (step: AvailabilityStepMinutes) => {
+    if (step === 15) return t('availabilityStep15')
+    if (step === 30) return t('availabilityStep30')
+    return t('availabilityStep60')
+  }
 
   return (
     <div className="availability-editor">
@@ -288,45 +327,81 @@ export function AvailabilityEditor({
           ) : null}
         </div>
 
+        <div
+          className="availability-step"
+          role="group"
+          aria-label={t('availabilityStep')}
+        >
+          {AVAILABILITY_STEP_OPTIONS.map((step) => (
+            <button
+              key={step}
+              type="button"
+              className={`chip ${stepMinutes === step ? 'is-active' : ''}`}
+              aria-pressed={stepMinutes === step}
+              onClick={() => chooseStep(step)}
+            >
+              <span className="chip__title">{stepLabel(step)}</span>
+            </button>
+          ))}
+        </div>
+
         {multi ? (
           <div className="availability-legend" aria-label={t('specialists')}>
-            {specialists.map((item) => (
-              <span key={item.id} className="availability-legend__item">
-                <span
-                  className="availability-legend__swatch"
-                  style={{ background: item.color }}
-                  aria-hidden
-                />
-                {item.name}
-              </span>
-            ))}
+            {specialists.map((item) => {
+              const free = specialistFreeMaps.get(item.id) ?? new Set<string>()
+              const full =
+                !dayFromTemplate(item.availability, selectedDate).closed &&
+                slotTimes.every((time) =>
+                  rangeIsFree(free, time, stepMinutes),
+                )
+              return (
+                <div key={item.id} className="availability-legend__row">
+                  <span className="availability-legend__item">
+                    <span
+                      className="availability-legend__swatch"
+                      style={{ background: item.color }}
+                      aria-hidden
+                    />
+                    {item.name}
+                  </span>
+                  <div className="availability-legend__actions">
+                    <button
+                      type="button"
+                      className={`linkish ${full ? 'is-active-link' : ''}`}
+                      onClick={() => void setSpecialistFullDay(item.id, true)}
+                    >
+                      {t('specialistDayOn')}
+                    </button>
+                    <button
+                      type="button"
+                      className="linkish linkish--danger"
+                      onClick={() => void setSpecialistFullDay(item.id, false)}
+                    >
+                      {t('specialistDayOff')}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
           </div>
-        ) : null}
-
-        <div className="availability-editor__actions">
-          <button
-            type="button"
-            className={`chip ${allClosedToday ? 'is-active' : ''}`}
-            onClick={() =>
-              void (multi
-                ? setAllSpecialistsDay(true)
-                : setBusinessClosed(true))
-            }
-          >
-            <span className="chip__title">{t('dayClosed')}</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${!allClosedToday ? 'is-active' : ''}`}
-            onClick={() =>
-              void (multi
-                ? setAllSpecialistsDay(false)
-                : setBusinessClosed(false))
-            }
-          >
-            <span className="chip__title">{t('dayOpen')}</span>
-          </button>
-        </div>
+        ) : (
+          <div className="availability-editor__actions">
+            <button
+              type="button"
+              className="chip"
+              onClick={() => void setBusinessFullDay(true)}
+            >
+              <span className="chip__title">{t('businessDayOn')}</span>
+            </button>
+            <button
+              type="button"
+              className="chip"
+              onClick={() => void setBusinessFullDay(false)}
+            >
+              <span className="chip__title">{t('businessDayOff')}</span>
+            </button>
+          </div>
+        )}
 
         <div
           className={`day-timeline day-timeline--editor ${multi ? 'day-timeline--specialists' : ''}`}
@@ -345,13 +420,15 @@ export function AvailabilityEditor({
 
           {slotTimes.map((time) => {
             const top = (timeToMinutes(time) - EDITOR_START) * pxPerMin
-            const height = Math.max(pxPerMin * SLOT_STEP_MINUTES - 2, 16)
+            const height = Math.max(pxPerMin * stepMinutes - 2, 16)
 
             if (!multi) {
-              const free = !businessDay.closed && businessFree.has(time)
+              const free =
+                !businessDay.closed &&
+                rangeIsFree(businessFree, time, stepMinutes)
               return (
                 <button
-                  key={`${selectedKey}-${time}`}
+                  key={`${selectedKey}-${time}-${stepMinutes}`}
                   type="button"
                   className={`day-timeline__slot ${free ? 'is-free' : 'is-blocked'}`}
                   style={{ top, height }}
@@ -366,7 +443,7 @@ export function AvailabilityEditor({
 
             return (
               <div
-                key={`${selectedKey}-${time}`}
+                key={`${selectedKey}-${time}-${stepMinutes}`}
                 className="day-timeline__multi-slot"
                 style={{ top, height }}
               >
@@ -375,8 +452,11 @@ export function AvailabilityEditor({
                 </strong>
                 <div className="day-timeline__multi-toggles" role="group">
                   {specialists.map((item) => {
-                    const free =
-                      specialistFreeMaps.get(item.id)?.has(time) ?? false
+                    const free = rangeIsFree(
+                      specialistFreeMaps.get(item.id) ?? new Set(),
+                      time,
+                      stepMinutes,
+                    )
                     return (
                       <button
                         key={item.id}
