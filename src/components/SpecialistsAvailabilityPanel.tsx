@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   createSpecialist,
@@ -15,8 +15,12 @@ import {
   type AvailabilityTemplate,
 } from '../lib/availability'
 import { useLocale } from '../lib/i18n'
+import { specialistColorAt } from '../lib/specialistColors'
 import type { Specialist } from '../lib/types'
-import { AvailabilityEditor } from './AvailabilityEditor'
+import {
+  AvailabilityEditor,
+  type EditorSpecialist,
+} from './AvailabilityEditor'
 
 type SpecialistRow = Specialist & { availability: AvailabilityTemplate }
 
@@ -38,17 +42,34 @@ export function SpecialistsAvailabilityPanel({
         business.openingHours,
       ),
     )
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [nameDraft, setNameDraft] = useState('')
   const [nameError, setNameError] = useState('')
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
   const [saving, setSaving] = useState(false)
+  const savingDepth = useRef(0)
   const [loadError, setLoadError] = useState('')
 
-  const hasSpecialists = specialists.length > 0
-  const selected =
-    specialists.find((item) => item.id === selectedId) ?? specialists[0] ?? null
+  function beginSaving() {
+    savingDepth.current += 1
+    setSaving(true)
+  }
+
+  function endSaving() {
+    savingDepth.current = Math.max(0, savingDepth.current - 1)
+    if (savingDepth.current === 0) setSaving(false)
+  }
+
+  const editorSpecialists: EditorSpecialist[] = useMemo(
+    () =>
+      specialists.map((item, index) => ({
+        id: item.id,
+        name: item.name,
+        color: specialistColorAt(index),
+        availability: item.availability,
+      })),
+    [specialists],
+  )
 
   async function refresh() {
     const [mine, biz] = await Promise.all([
@@ -62,12 +83,6 @@ export function SpecialistsAvailabilityPanel({
         biz.openingHours ?? business.openingHours,
       ),
     )
-    setSelectedId((current) => {
-      if (current && mine.specialists.some((item) => item.id === current)) {
-        return current
-      }
-      return mine.specialists[0]?.id ?? null
-    })
   }
 
   useEffect(() => {
@@ -91,7 +106,6 @@ export function SpecialistsAvailabilityPanel({
       const { specialist } = await createSpecialist({ name })
       setNameDraft('')
       setSpecialists((prev) => [...prev, specialist])
-      setSelectedId(specialist.id)
       onBusinessTouch?.()
     } catch {
       setNameError(t('specialistNameRequired'))
@@ -127,38 +141,41 @@ export function SpecialistsAvailabilityPanel({
   async function handleDelete(id: string) {
     await deleteSpecialist(id)
     setSpecialists((prev) => prev.filter((item) => item.id !== id))
-    setSelectedId((current) => (current === id ? null : current))
     onBusinessTouch?.()
   }
 
-  async function handleSaveAvailability(next: AvailabilityTemplate) {
-    setSaving(true)
+  async function handleSaveBusiness(next: AvailabilityTemplate) {
+    beginSaving()
     try {
-      if (hasSpecialists && selected) {
-        const { specialist } = await updateSpecialist(selected.id, {
-          availability: next,
-        })
-        setSpecialists((prev) =>
-          prev.map((item) =>
-            item.id === specialist.id
-              ? { ...item, availability: specialist.availability }
-              : item,
-          ),
-        )
-      } else {
-        const saved = await saveMyAvailability(next)
-        setBusinessAvailability(saved.availability)
-      }
+      const saved = await saveMyAvailability(next)
+      setBusinessAvailability(saved.availability)
       onBusinessTouch?.()
     } finally {
-      setSaving(false)
+      endSaving()
     }
   }
 
-  const editorValue =
-    hasSpecialists && selected
-      ? selected.availability
-      : businessAvailability
+  async function handleSaveSpecialist(
+    id: string,
+    next: AvailabilityTemplate,
+  ) {
+    beginSaving()
+    try {
+      const { specialist } = await updateSpecialist(id, {
+        availability: next,
+      })
+      setSpecialists((prev) =>
+        prev.map((item) =>
+          item.id === specialist.id
+            ? { ...item, availability: specialist.availability }
+            : item,
+        ),
+      )
+      onBusinessTouch?.()
+    } finally {
+      endSaving()
+    }
+  }
 
   return (
     <div className="specialists-panel">
@@ -168,90 +185,87 @@ export function SpecialistsAvailabilityPanel({
 
         {specialists.length > 0 ? (
           <ul className="type-admin-list">
-            {specialists.map((item) => (
-              <li
-                key={item.id}
-                className={
-                  renamingId === item.id
-                    ? 'is-renaming'
-                    : selected?.id === item.id
-                      ? 'is-selected-specialist'
-                      : undefined
-                }
-              >
-                {renamingId === item.id ? (
-                  <form
-                    className="type-rename-form"
-                    onSubmit={(e) => void handleRename(e)}
-                  >
-                    <label className="field">
-                      <span>{t('specialistName')}</span>
-                      <input
-                        type="text"
-                        maxLength={80}
-                        autoFocus
-                        value={renameDraft}
-                        onChange={(e) => {
-                          setRenameDraft(e.target.value)
-                          setNameError('')
-                        }}
-                      />
-                    </label>
-                    {nameError ? (
-                      <p className="form-error">{nameError}</p>
-                    ) : null}
-                    <div className="type-rename-actions">
-                      <button type="submit" className="btn btn--primary">
-                        {t('saveRename')}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--ghost"
-                        onClick={() => {
-                          setRenamingId(null)
-                          setNameError('')
-                        }}
-                      >
-                        {t('cancel')}
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="specialist-select"
-                      onClick={() => setSelectedId(item.id)}
+            {specialists.map((item, index) => {
+              const color = specialistColorAt(index)
+              return (
+                <li
+                  key={item.id}
+                  className={
+                    renamingId === item.id ? 'is-renaming' : undefined
+                  }
+                >
+                  {renamingId === item.id ? (
+                    <form
+                      className="type-rename-form"
+                      onSubmit={(e) => void handleRename(e)}
                     >
-                      <strong>{item.name}</strong>
-                      {selected?.id === item.id ? (
-                        <span className="muted">{t('editingAvailability')}</span>
+                      <label className="field">
+                        <span>{t('specialistName')}</span>
+                        <input
+                          type="text"
+                          maxLength={80}
+                          autoFocus
+                          value={renameDraft}
+                          onChange={(e) => {
+                            setRenameDraft(e.target.value)
+                            setNameError('')
+                          }}
+                        />
+                      </label>
+                      {nameError ? (
+                        <p className="form-error">{nameError}</p>
                       ) : null}
-                    </button>
-                    <div className="type-admin-actions">
-                      <button
-                        type="button"
-                        className="linkish"
-                        onClick={() => {
-                          setRenamingId(item.id)
-                          setRenameDraft(item.name)
-                          setNameError('')
-                        }}
-                      >
-                        {t('renameType')}
-                      </button>
-                      <button
-                        type="button"
-                        className="linkish linkish--danger"
-                        onClick={() => void handleDelete(item.id)}
-                      >
-                        {t('deleteType')}
-                      </button>
-                    </div>
-                  </>
-                )}
-              </li>
-            ))}
+                      <div className="type-rename-actions">
+                        <button type="submit" className="btn btn--primary">
+                          {t('saveRename')}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          onClick={() => {
+                            setRenamingId(null)
+                            setNameError('')
+                          }}
+                        >
+                          {t('cancel')}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div className="specialist-row">
+                        <span
+                          className="specialist-row__swatch"
+                          style={{ background: color }}
+                          aria-hidden
+                        />
+                        <strong>{item.name}</strong>
+                      </div>
+                      <div className="type-admin-actions">
+                        <button
+                          type="button"
+                          className="linkish"
+                          onClick={() => {
+                            setRenamingId(item.id)
+                            setRenameDraft(item.name)
+                            setNameError('')
+                          }}
+                        >
+                          {t('renameType')}
+                        </button>
+                        <button
+                          type="button"
+                          className="linkish linkish--danger"
+                          onClick={() => void handleDelete(item.id)}
+                        >
+                          {t('deleteType')}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         ) : null}
 
@@ -278,16 +292,13 @@ export function SpecialistsAvailabilityPanel({
       </section>
 
       <section className="panel slide-up delay-1">
-        <h2>
-          {hasSpecialists && selected
-            ? `${t('availability')} · ${selected.name}`
-            : t('availability')}
-        </h2>
+        <h2>{t('availability')}</h2>
         <AvailabilityEditor
-          key={hasSpecialists ? selected?.id ?? 'biz' : 'business'}
-          value={editorValue}
+          businessAvailability={businessAvailability}
+          specialists={editorSpecialists}
           saving={saving}
-          onChange={handleSaveAvailability}
+          onSaveBusiness={handleSaveBusiness}
+          onSaveSpecialist={handleSaveSpecialist}
         />
       </section>
     </div>
