@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   getMyAvailability,
+  listAppointments,
   listMySpecialists,
   saveMyAvailability,
   updateSpecialist,
@@ -24,17 +25,15 @@ type SpecialistRow = Specialist & { availability: AvailabilityTemplate }
 
 type Props = {
   business: PublicBusiness
-  appointments?: Appointment[]
   onBusinessTouch?: () => void
 }
 
 const AVAILABILITY_FLUSH_MS = 350
 const BUSINESS_KEY = 'business'
 
-/** Owner-home Disponibilidad grid (specialists CRUD lives in Settings). */
+/** Settings Disponibilidad grid (under Especialistas CRUD). */
 export function SpecialistsAvailabilityPanel({
   business,
-  appointments = [],
   onBusinessTouch,
 }: Props) {
   const { t } = useLocale()
@@ -46,6 +45,7 @@ export function SpecialistsAvailabilityPanel({
         business.openingHours,
       ),
     )
+  const [appointments, setAppointments] = useState<Appointment[]>([])
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [toast, setToast] = useState('')
@@ -92,9 +92,10 @@ export function SpecialistsAvailabilityPanel({
   }
 
   async function refresh() {
-    const [mine, biz] = await Promise.all([
+    const [mine, biz, apts] = await Promise.all([
       listMySpecialists(),
       getMyAvailability(),
+      listAppointments(),
     ])
     const availability = normalizeAvailabilityTemplate(
       biz.availability,
@@ -102,6 +103,7 @@ export function SpecialistsAvailabilityPanel({
     )
     setSpecialists(mine.specialists)
     setBusinessAvailability(availability)
+    setAppointments(apts.appointments)
     rememberConfirmed(mine.specialists, availability)
   }
 

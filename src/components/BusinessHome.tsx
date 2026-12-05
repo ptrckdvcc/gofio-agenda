@@ -20,7 +20,6 @@ import {
 import { getCustomerWhatsAppUrl } from '../lib/storage'
 import type { Appointment, Session } from '../lib/types'
 import { OwnerAgendaCalendar } from './OwnerAgendaCalendar'
-import { SpecialistsAvailabilityPanel } from './SpecialistsAvailabilityPanel'
 
 function rangeLabel(
   time: string,
@@ -206,11 +205,6 @@ export function BusinessHome({
         business={business}
         appointments={appointments}
         onChanged={refresh}
-      />
-
-      <SpecialistsAvailabilityPanel
-        business={business}
-        appointments={appointments}
       />
 
       {pendingCancel ? (
