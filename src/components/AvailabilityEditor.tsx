@@ -117,9 +117,6 @@ export function AvailabilityEditor({ value, onChange, saving = false }: Props) {
   return (
     <div className="availability-editor">
       <section className="calendar__month availability-editor__month">
-        <p className="muted availability-editor__hint">
-          {t('availabilityRollingHelp')}
-        </p>
         <div className="weekday-row">
           {weekdayLabels.map((d) => (
             <span key={d}>{d}</span>
@@ -159,10 +156,9 @@ export function AvailabilityEditor({ value, onChange, saving = false }: Props) {
       <section className="calendar__day availability-editor__day">
         <div className="day-heading">
           <h3>{dayLabel(selectedDate, locale)}</h3>
-          <p className="muted">
-            {t('availabilityToggleHelp')}
-            {saving ? ` · ${t('savingAvailability')}` : ''}
-          </p>
+          {saving ? (
+            <p className="muted">{t('savingAvailability')}</p>
+          ) : null}
         </div>
 
         <div className="availability-editor__actions">

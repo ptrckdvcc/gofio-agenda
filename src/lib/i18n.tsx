@@ -108,23 +108,11 @@ const messages = {
     hoursInvalid: 'Revisa las horas: la apertura y cada pausa deben ser válidas.',
     saveOpeningHours: 'Guardar horario',
     specialists: 'Especialistas',
-    specialistsHelp:
-      'Añade especialistas por nombre. Si no hay ninguno, editas la disponibilidad del negocio.',
     specialistName: 'Nombre',
-    specialistNamePlaceholder: 'Ana',
     specialistNameRequired: 'Introduce un nombre.',
     addSpecialist: 'Añadir especialista',
-    noSpecialistsYet: 'Sin especialistas: la disponibilidad es del negocio.',
     editingAvailability: 'Editando',
     availability: 'Disponibilidad',
-    availabilityBusinessHelp:
-      'Plantilla de 14 días (2 semanas) que se repite. Toca un día y activa o bloquea franjas de 15 minutos.',
-    availabilitySpecialistHelp:
-      'Disponibilidad de {name}. Misma cuadrícula de 14 días; el patrón de 2 semanas se repite.',
-    availabilityRollingHelp:
-      'Próximos 14 días desde hoy. Sin navegación de mes: la ventana avanza cada día.',
-    availabilityToggleHelp:
-      'Toca una franja de 15 min para marcarla libre o bloqueada.',
     savingAvailability: 'Guardando…',
     dayOpen: 'Abrir día',
     blockedSlot: 'Bloqueado',
@@ -165,15 +153,14 @@ const messages = {
     saveProfile: 'Guardar perfil',
     openInMaps: 'Abrir en Google Maps',
     ownerPhone: 'Teléfono del negocio',
-    ownerPhoneHelp:
-      'Este es el mismo número del acceso negocio y del enlace de WhatsApp.',
+    ownerPhoneHelp: 'Número para el acceso negocio.',
     whatsappCloud: 'WhatsApp Business Cloud',
     waPhoneNumberId: 'Phone Number ID',
     waAccessToken: 'Access Token',
     saveWhatsApp: 'Guardar WhatsApp',
-    callingPrefix: 'Prefijo del país',
+    callingPrefix: 'Prefijo por defecto',
     callingPrefixHelp:
-      'Los clientes pueden introducir el número con o sin este prefijo.',
+      'Si el cliente no escribe el prefijo, se usa este.',
     settingsSaved: 'Ajustes guardados',
     countryES: 'España',
     countryPT: 'Portugal',
@@ -283,23 +270,11 @@ const messages = {
     hoursInvalid: 'Check the times: opening hours and each pause must be valid.',
     saveOpeningHours: 'Save hours',
     specialists: 'Specialists',
-    specialistsHelp:
-      'Add specialists by name. With none, you edit business availability.',
     specialistName: 'Name',
-    specialistNamePlaceholder: 'Ana',
     specialistNameRequired: 'Enter a name.',
     addSpecialist: 'Add specialist',
-    noSpecialistsYet: 'No specialists yet — availability is for the business.',
     editingAvailability: 'Editing',
     availability: 'Availability',
-    availabilityBusinessHelp:
-      'A repeating 14-day (2-week) template. Tap a day, then toggle 15-minute free or blocked slots.',
-    availabilitySpecialistHelp:
-      'Availability for {name}. Same 14-day grid; the 2-week pattern repeats.',
-    availabilityRollingHelp:
-      'Next 14 days from today. No month navigation — the window rolls forward each day.',
-    availabilityToggleHelp:
-      'Tap a 15-minute slot to mark it free or blocked.',
     savingAvailability: 'Saving…',
     dayOpen: 'Open day',
     blockedSlot: 'Blocked',
@@ -340,15 +315,14 @@ const messages = {
     saveProfile: 'Save profile',
     openInMaps: 'Open in Google Maps',
     ownerPhone: 'Business phone',
-    ownerPhoneHelp:
-      'This is the same number used for business login and the WhatsApp link.',
+    ownerPhoneHelp: 'Phone used to sign in as the business.',
     whatsappCloud: 'WhatsApp Business Cloud',
     waPhoneNumberId: 'Phone Number ID',
     waAccessToken: 'Access Token',
     saveWhatsApp: 'Save WhatsApp',
-    callingPrefix: 'Country calling prefix',
+    callingPrefix: 'Default calling prefix',
     callingPrefixHelp:
-      'Customers can enter their number with or without this prefix.',
+      'Used when the customer doesn’t enter a country prefix.',
     settingsSaved: 'Settings saved',
     countryES: 'Spain',
     countryPT: 'Portugal',

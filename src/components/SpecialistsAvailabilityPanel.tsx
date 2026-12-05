@@ -164,12 +164,9 @@ export function SpecialistsAvailabilityPanel({
     <div className="specialists-panel">
       <section className="panel slide-up">
         <h2>{t('specialists')}</h2>
-        <p className="muted">{t('specialistsHelp')}</p>
         {loadError ? <p className="form-error">{loadError}</p> : null}
 
-        {specialists.length === 0 ? (
-          <p className="muted empty-state">{t('noSpecialistsYet')}</p>
-        ) : (
+        {specialists.length > 0 ? (
           <ul className="type-admin-list">
             {specialists.map((item) => (
               <li
@@ -256,7 +253,7 @@ export function SpecialistsAvailabilityPanel({
               </li>
             ))}
           </ul>
-        )}
+        ) : null}
 
         <form className="type-admin-form" onSubmit={(e) => void handleAdd(e)}>
           <label className="field">
@@ -265,7 +262,6 @@ export function SpecialistsAvailabilityPanel({
               type="text"
               maxLength={80}
               value={nameDraft}
-              placeholder={t('specialistNamePlaceholder')}
               onChange={(e) => {
                 setNameDraft(e.target.value)
                 setNameError('')
@@ -282,14 +278,11 @@ export function SpecialistsAvailabilityPanel({
       </section>
 
       <section className="panel slide-up delay-1">
-        <h2>{t('availability')}</h2>
-        <p className="muted">
-          {hasSpecialists
-            ? t('availabilitySpecialistHelp', {
-                name: selected?.name ?? '',
-              })
-            : t('availabilityBusinessHelp')}
-        </p>
+        <h2>
+          {hasSpecialists && selected
+            ? `${t('availability')} · ${selected.name}`
+            : t('availability')}
+        </h2>
         <AvailabilityEditor
           key={hasSpecialists ? selected?.id ?? 'biz' : 'business'}
           value={editorValue}
