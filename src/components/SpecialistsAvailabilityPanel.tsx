@@ -203,13 +203,13 @@ export function SpecialistsAvailabilityPanel({
     }
   }
 
-  function queueBusinessAvailability(next: AvailabilityTemplate) {
+  async function queueBusinessAvailability(next: AvailabilityTemplate) {
     setBusinessAvailability(next)
     pendingAvailability.current.set(BUSINESS_KEY, next)
     scheduleAvailabilityFlush()
   }
 
-  function queueSpecialistAvailability(
+  async function queueSpecialistAvailability(
     id: string,
     next: AvailabilityTemplate,
   ) {
