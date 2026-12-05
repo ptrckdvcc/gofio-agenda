@@ -48,6 +48,7 @@ export default function App() {
             ...pub,
             address: pub.address || DEMO_BUSINESS.address,
             openingHours: pub.openingHours || DEFAULT_OPENING_HOURS,
+            maxUpcomingAppointments: pub.maxUpcomingAppointments || 1,
           })
           setCallingPrefix(pub.callingPrefix || '34')
         }
@@ -58,6 +59,7 @@ export default function App() {
             callingPrefix: '34',
             phone: '34624995407',
             openingHours: DEFAULT_OPENING_HOURS,
+            maxUpcomingAppointments: 1,
           })
         }
       }
@@ -126,6 +128,7 @@ export default function App() {
     callingPrefix: '34',
     phone: '34624995407',
     openingHours: DEFAULT_OPENING_HOURS,
+    maxUpcomingAppointments: 1,
   }
 
   return (

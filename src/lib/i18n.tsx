@@ -57,10 +57,13 @@ const messages = {
     pickType: 'Tipo de cita',
     alreadyHaveAppointment:
       'Ya tienes una cita. Cancélala si quieres elegir otra.',
+    alreadyAtAppointmentLimit:
+      'Has alcanzado el máximo de {n} citas futuras. Cancela alguna para elegir otra.',
     prevMonth: 'Mes anterior',
     nextMonth: 'Mes siguiente',
     yourBookings: 'Tus citas de este día',
     yourAppointment: 'Tu cita',
+    yourAppointments: 'Tus citas',
     cancel: 'Cancelar',
     confirmCancelTitle: '¿Cancelar cita?',
     confirmCancelBody: 'Se eliminará esta cita. ¿Quieres continuar?',
@@ -83,6 +86,11 @@ const messages = {
     deleteType: 'Eliminar',
     noTypesYet: 'Aún no hay tipos. Sin tipos, las citas duran 1 hora.',
     typeTitleRequired: 'Introduce un nombre para el tipo.',
+    maxUpcomingAppointments: 'Citas futuras por cliente',
+    maxUpcomingAppointmentsHelp:
+      'Cuántas citas próximas puede tener un cliente a la vez (de 1 a 20).',
+    maxUpcomingInvalid: 'Introduce un número entre 1 y 20.',
+    saveMaxUpcoming: 'Guardar límite',
     openingHours: 'Horario de apertura',
     openingHoursHelp:
       'Define de qué hora a qué hora está abierto el calendario. Puedes añadir hasta 3 pausas al día.',
@@ -201,10 +209,13 @@ const messages = {
     pickType: 'Appointment type',
     alreadyHaveAppointment:
       'You already have an appointment. Cancel it to pick another.',
+    alreadyAtAppointmentLimit:
+      'You’ve reached the limit of {n} upcoming appointments. Cancel one to pick another.',
     prevMonth: 'Previous month',
     nextMonth: 'Next month',
     yourBookings: 'Your bookings this day',
     yourAppointment: 'Your appointment',
+    yourAppointments: 'Your appointments',
     cancel: 'Cancel',
     confirmCancelTitle: 'Cancel appointment?',
     confirmCancelBody: 'This appointment will be removed. Continue?',
@@ -227,6 +238,11 @@ const messages = {
     deleteType: 'Delete',
     noTypesYet: 'No types yet. Without types, appointments last 1 hour.',
     typeTitleRequired: 'Enter a title for the type.',
+    maxUpcomingAppointments: 'Upcoming appointments per customer',
+    maxUpcomingAppointmentsHelp:
+      'How many upcoming appointments a customer can hold at once (1 to 20).',
+    maxUpcomingInvalid: 'Enter a number between 1 and 20.',
+    saveMaxUpcoming: 'Save limit',
     openingHours: 'Opening hours',
     openingHoursHelp:
       'Set from which hour to which hour the calendar is open. You can add up to 3 pauses per day.',

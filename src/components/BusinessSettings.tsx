@@ -81,6 +81,10 @@ export function BusinessSettings({
   const [openingHours, setOpeningHours] = useState<OpeningHours>(() =>
     normalizeOpeningHours(business.openingHours || DEFAULT_OPENING_HOURS),
   )
+  const [maxUpcoming, setMaxUpcoming] = useState(
+    () => business.maxUpcomingAppointments || 1,
+  )
+  const [maxUpcomingError, setMaxUpcomingError] = useState('')
 
   function showSavedTokenMask() {
     setAccessToken(ACCESS_TOKEN_MASK)
@@ -194,6 +198,26 @@ export function BusinessSettings({
     setOpeningHours(saved)
     onBusinessUpdated(result.token, result.session, result.business)
     flashSaved()
+  }
+
+  async function handleSaveMaxUpcoming(e: FormEvent) {
+    e.preventDefault()
+    const value = Math.trunc(Number(maxUpcoming))
+    if (!Number.isFinite(value) || value < 1 || value > 20) {
+      setMaxUpcomingError(t('maxUpcomingInvalid'))
+      return
+    }
+    try {
+      const result = await updateBusinessProfile({
+        maxUpcomingAppointments: value,
+      })
+      setMaxUpcoming(result.business.maxUpcomingAppointments || value)
+      setMaxUpcomingError('')
+      onBusinessUpdated(result.token, result.session, result.business)
+      flashSaved()
+    } catch {
+      setMaxUpcomingError(t('maxUpcomingInvalid'))
+    }
   }
 
   async function handleAddType(e: FormEvent) {
@@ -338,6 +362,37 @@ export function BusinessSettings({
           value={openingHours}
           onSave={handleSaveOpeningHours}
         />
+      </section>
+
+      <section className="panel slide-up delay-1">
+        <h2>{t('maxUpcomingAppointments')}</h2>
+        <p className="muted">{t('maxUpcomingAppointmentsHelp')}</p>
+        <form
+          className="type-admin-form"
+          onSubmit={(e) => void handleSaveMaxUpcoming(e)}
+        >
+          <label className="field">
+            <span>{t('maxUpcomingAppointments')}</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={20}
+              step={1}
+              value={maxUpcoming}
+              onChange={(e) => {
+                setMaxUpcoming(Number(e.target.value))
+                setMaxUpcomingError('')
+              }}
+            />
+          </label>
+          {maxUpcomingError ? (
+            <p className="form-error">{maxUpcomingError}</p>
+          ) : null}
+          <button type="submit" className="btn btn--primary">
+            {t('saveMaxUpcoming')}
+          </button>
+        </form>
       </section>
 
       <section className="panel slide-up delay-1">

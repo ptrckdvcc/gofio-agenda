@@ -37,6 +37,17 @@ function digits(phone: string, prefix = DEFAULT_CALLING_PREFIX) {
   return normalizePhone(phone, prefix)
 }
 
+const MIN_UPCOMING_APPOINTMENTS = 1
+const MAX_UPCOMING_APPOINTMENTS = 20
+
+function clampMaxUpcoming(value: number) {
+  if (!Number.isFinite(value)) return MIN_UPCOMING_APPOINTMENTS
+  return Math.min(
+    MAX_UPCOMING_APPOINTMENTS,
+    Math.max(MIN_UPCOMING_APPOINTMENTS, Math.trunc(value)),
+  )
+}
+
 function publicBusiness(business: {
   id: string
   name: string
@@ -46,6 +57,7 @@ function publicBusiness(business: {
   callingPrefix: string
   phone: string
   openingHours?: unknown
+  maxUpcomingAppointments?: number | null
 }) {
   return {
     id: business.id,
@@ -57,6 +69,9 @@ function publicBusiness(business: {
     phone: business.phone,
     openingHours: normalizeOpeningHours(
       business.openingHours ?? DEFAULT_OPENING_HOURS,
+    ),
+    maxUpcomingAppointments: clampMaxUpcoming(
+      business.maxUpcomingAppointments ?? MIN_UPCOMING_APPOINTMENTS,
     ),
   }
 }
@@ -82,6 +97,7 @@ app.get('/api/business/public', async (_req, res) => {
       callingPrefix: '34',
       phone: '34624995407',
       openingHours: DEFAULT_OPENING_HOURS,
+      maxUpcomingAppointments: MIN_UPCOMING_APPOINTMENTS,
     })
   }
 })
@@ -114,6 +130,12 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
       name: z.string().min(1).max(120).optional(),
       address: z.string().max(200).optional(),
       openingHours: z.unknown().optional(),
+      maxUpcomingAppointments: z
+        .number()
+        .int()
+        .min(MIN_UPCOMING_APPOINTMENTS)
+        .max(MAX_UPCOMING_APPOINTMENTS)
+        .optional(),
     })
     .safeParse(req.body)
   if (!body.success) {
@@ -135,6 +157,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
     name?: string
     address?: string
     openingHours?: OpeningHours
+    maxUpcomingAppointments?: number
   } = {}
   if (body.data.phone) data.phone = digits(body.data.phone, prefix)
   if (body.data.callingPrefix) data.callingPrefix = body.data.callingPrefix
@@ -142,6 +165,11 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
   if (body.data.address !== undefined) data.address = body.data.address.trim()
   if (body.data.openingHours !== undefined) {
     data.openingHours = normalizeOpeningHours(body.data.openingHours)
+  }
+  if (body.data.maxUpcomingAppointments !== undefined) {
+    data.maxUpcomingAppointments = clampMaxUpcoming(
+      body.data.maxUpcomingAppointments,
+    )
   }
   try {
     const business = await prisma.business.update({
@@ -574,17 +602,6 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
     String(now.getMonth() + 1).padStart(2, '0'),
     String(now.getDate()).padStart(2, '0'),
   ].join('-')
-  const existing = await prisma.appointment.findFirst({
-    where: {
-      customerId: customer.id,
-      date: { gte: today },
-    },
-    orderBy: [{ date: 'asc' }, { time: 'asc' }],
-  })
-  if (existing) {
-    res.status(409).json({ error: 'Already have an appointment' })
-    return
-  }
 
   let service = body.data.service?.trim() || 'appointment'
   let durationMinutes: number = DEFAULT_DURATION_MINUTES
@@ -614,10 +631,25 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
 
   const studio = await prisma.business.findUnique({
     where: { id: body.data.businessId },
-    select: { openingHours: true },
+    select: { openingHours: true, maxUpcomingAppointments: true },
   })
   if (!studio) {
     res.status(404).json({ error: 'Business not found' })
+    return
+  }
+  const maxUpcoming = clampMaxUpcoming(studio.maxUpcomingAppointments)
+  const upcomingCount = await prisma.appointment.count({
+    where: {
+      customerId: customer.id,
+      businessId: body.data.businessId,
+      date: { gte: today },
+    },
+  })
+  if (upcomingCount >= maxUpcoming) {
+    res.status(409).json({
+      error: 'Appointment limit reached',
+      maxUpcomingAppointments: maxUpcoming,
+    })
     return
   }
   const dayWindows = windowsForDate(
