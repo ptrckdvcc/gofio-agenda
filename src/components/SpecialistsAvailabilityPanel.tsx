@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
 import {
-  createSpecialist,
-  deleteSpecialist,
   getMyAvailability,
   listMySpecialists,
   saveMyAvailability,
@@ -31,9 +28,9 @@ type Props = {
 }
 
 const AVAILABILITY_FLUSH_MS = 350
-const NAME_DEBOUNCE_MS = 400
 const BUSINESS_KEY = 'business'
 
+/** Owner-home Disponibilidad grid (specialists CRUD lives in Settings). */
 export function SpecialistsAvailabilityPanel({
   business,
   onBusinessTouch,
@@ -47,10 +44,6 @@ export function SpecialistsAvailabilityPanel({
         business.openingHours,
       ),
     )
-  const [nameDraft, setNameDraft] = useState('')
-  const [nameError, setNameError] = useState('')
-  const [renamingId, setRenamingId] = useState<string | null>(null)
-  const [renameDraft, setRenameDraft] = useState('')
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [toast, setToast] = useState('')
@@ -62,7 +55,6 @@ export function SpecialistsAvailabilityPanel({
   const pendingAvailability = useRef(new Map<string, AvailabilityTemplate>())
   const availabilityFlushTimer = useRef<number | null>(null)
   const availabilityFlushing = useRef(false)
-  const renameTimer = useRef<number | null>(null)
   const toastTimer = useRef<number | null>(null)
 
   const editorSpecialists: EditorSpecialist[] = useMemo(
@@ -122,7 +114,6 @@ export function SpecialistsAvailabilityPanel({
       if (availabilityFlushTimer.current) {
         window.clearTimeout(availabilityFlushTimer.current)
       }
-      if (renameTimer.current) window.clearTimeout(renameTimer.current)
       if (toastTimer.current) window.clearTimeout(toastTimer.current)
     }
   }, [business.id])
@@ -223,252 +214,11 @@ export function SpecialistsAvailabilityPanel({
     scheduleAvailabilityFlush()
   }
 
-  async function handleAdd(e: FormEvent) {
-    e.preventDefault()
-    const name = nameDraft.trim()
-    if (!name) {
-      setNameError(t('specialistNameRequired'))
-      return
-    }
-    setNameError('')
-    try {
-      const { specialist } = await createSpecialist({ name })
-      setNameDraft('')
-      setSpecialists((prev) => {
-        const next = [...prev, specialist]
-        confirmedSpecialists.current.set(specialist.id, {
-          name: specialist.name,
-          availability: specialist.availability,
-        })
-        return next
-      })
-      onBusinessTouch?.()
-    } catch {
-      setNameError(t('specialistNameRequired'))
-    }
-  }
-
-  function clearRenameTimer() {
-    if (renameTimer.current) {
-      window.clearTimeout(renameTimer.current)
-      renameTimer.current = null
-    }
-  }
-
-  async function persistRename(id: string, rawName: string) {
-    const name = rawName.trim()
-    if (!name) {
-      setNameError(t('specialistNameRequired'))
-      const confirmed = confirmedSpecialists.current.get(id)
-      if (confirmed) {
-        setRenameDraft(confirmed.name)
-        setSpecialists((rows) =>
-          rows.map((row) =>
-            row.id === id ? { ...row, name: confirmed.name } : row,
-          ),
-        )
-      }
-      return
-    }
-    setNameError('')
-    try {
-      const { specialist } = await updateSpecialist(id, { name })
-      const prev = confirmedSpecialists.current.get(id)
-      confirmedSpecialists.current.set(id, {
-        name: specialist.name,
-        availability: prev?.availability ?? specialist.availability,
-      })
-      setSpecialists((rows) =>
-        rows.map((row) =>
-          row.id === specialist.id ? { ...row, name: specialist.name } : row,
-        ),
-      )
-      onBusinessTouch?.()
-    } catch {
-      const confirmed = confirmedSpecialists.current.get(id)
-      if (confirmed) {
-        setRenameDraft(confirmed.name)
-        setSpecialists((rows) =>
-          rows.map((row) =>
-            row.id === id ? { ...row, name: confirmed.name } : row,
-          ),
-        )
-      }
-      showToast(t('nameSaveFailed'))
-    }
-  }
-
-  function scheduleRename(id: string, name: string) {
-    setRenameDraft(name)
-    setSpecialists((rows) =>
-      rows.map((row) => (row.id === id ? { ...row, name } : row)),
-    )
-    setNameError('')
-    clearRenameTimer()
-    renameTimer.current = window.setTimeout(() => {
-      void persistRename(id, name)
-    }, NAME_DEBOUNCE_MS)
-  }
-
-  async function finishRename(id: string) {
-    clearRenameTimer()
-    await persistRename(id, renameDraft)
-    setRenamingId(null)
-    setRenameDraft('')
-    setNameError('')
-  }
-
-  function cancelRename() {
-    clearRenameTimer()
-    if (renamingId) {
-      const confirmed = confirmedSpecialists.current.get(renamingId)
-      if (confirmed) {
-        setSpecialists((rows) =>
-          rows.map((row) =>
-            row.id === renamingId ? { ...row, name: confirmed.name } : row,
-          ),
-        )
-      }
-    }
-    setRenamingId(null)
-    setRenameDraft('')
-    setNameError('')
-  }
-
-  async function handleDelete(id: string) {
-    if (renamingId === id) cancelRename()
-    pendingAvailability.current.delete(id)
-    try {
-      await deleteSpecialist(id)
-      confirmedSpecialists.current.delete(id)
-      setSpecialists((prev) => prev.filter((item) => item.id !== id))
-      onBusinessTouch?.()
-    } catch {
-      showToast(t('apiUnavailable'))
-      void refresh().catch(() => undefined)
-    }
-  }
-
   return (
     <div className="specialists-panel">
-      <section className="panel slide-up">
-        <h2>{t('specialists')}</h2>
-        {loadError ? <p className="form-error">{loadError}</p> : null}
-
-        {specialists.length > 0 ? (
-          <ul className="type-admin-list">
-            {specialists.map((item, index) => {
-              const color = specialistColorAt(index)
-              return (
-                <li
-                  key={item.id}
-                  className={
-                    renamingId === item.id ? 'is-renaming' : undefined
-                  }
-                >
-                  {renamingId === item.id ? (
-                    <form
-                      className="type-rename-form"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        void finishRename(item.id)
-                      }}
-                    >
-                      <label className="field">
-                        <span>{t('specialistName')}</span>
-                        <input
-                          type="text"
-                          maxLength={80}
-                          autoFocus
-                          value={renameDraft}
-                          onChange={(e) =>
-                            scheduleRename(item.id, e.target.value)
-                          }
-                          onBlur={() => {
-                            clearRenameTimer()
-                            void persistRename(item.id, renameDraft)
-                          }}
-                        />
-                      </label>
-                      {nameError ? (
-                        <p className="form-error">{nameError}</p>
-                      ) : null}
-                      <div className="type-rename-actions">
-                        <button type="submit" className="btn btn--primary">
-                          {t('saveRename')}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--ghost"
-                          onClick={cancelRename}
-                        >
-                          {t('cancel')}
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <>
-                      <div className="specialist-row">
-                        <span
-                          className="specialist-row__swatch"
-                          style={{ background: color }}
-                          aria-hidden
-                        />
-                        <strong>{item.name}</strong>
-                      </div>
-                      <div className="type-admin-actions">
-                        <button
-                          type="button"
-                          className="linkish"
-                          onClick={() => {
-                            clearRenameTimer()
-                            setRenamingId(item.id)
-                            setRenameDraft(item.name)
-                            setNameError('')
-                          }}
-                        >
-                          {t('renameType')}
-                        </button>
-                        <button
-                          type="button"
-                          className="linkish linkish--danger"
-                          onClick={() => void handleDelete(item.id)}
-                        >
-                          {t('deleteType')}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        ) : null}
-
-        <form className="type-admin-form" onSubmit={(e) => void handleAdd(e)}>
-          <label className="field">
-            <span>{t('specialistName')}</span>
-            <input
-              type="text"
-              maxLength={80}
-              value={nameDraft}
-              onChange={(e) => {
-                setNameDraft(e.target.value)
-                setNameError('')
-              }}
-            />
-          </label>
-          {nameError && !renamingId ? (
-            <p className="form-error">{nameError}</p>
-          ) : null}
-          <button type="submit" className="btn btn--primary">
-            {t('addSpecialist')}
-          </button>
-        </form>
-      </section>
-
       <section className="panel slide-up delay-1">
         <h2>{t('availability')}</h2>
+        {loadError ? <p className="form-error">{loadError}</p> : null}
         <AvailabilityEditor
           businessAvailability={businessAvailability}
           specialists={editorSpecialists}
