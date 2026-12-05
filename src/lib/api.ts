@@ -315,6 +315,20 @@ export function deleteAppointment(id: string) {
   return request<{ ok: true }>(`/api/appointments/${id}`, { method: 'DELETE' })
 }
 
+export function rescheduleAppointment(
+  id: string,
+  input: {
+    date: string
+    time: string
+    specialistId?: string | null
+  },
+) {
+  return request<{ appointment: Appointment }>(`/api/appointments/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
+}
+
 export function updateBusinessProfile(input: {
   phone?: string
   callingPrefix?: string

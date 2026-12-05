@@ -1000,6 +1000,39 @@ a.eyebrow--link:focus-visible {
   padding: 0;
 }
 
+.apt-list__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.owner-agenda {
+  display: grid;
+  gap: 12px;
+}
+
+.owner-agenda .panel {
+  margin: 0;
+}
+
+.owner-agenda__moving {
+  margin-bottom: 12px;
+}
+
+.owner-agenda__apt {
+  pointer-events: auto;
+  cursor: pointer;
+  font: inherit;
+}
+
+.owner-agenda__apt.is-active {
+  outline: 2px solid var(--brand-dark);
+  outline-offset: 1px;
+  z-index: 4;
+}
+
 .sheet-backdrop {
   position: fixed;
   inset: 0;

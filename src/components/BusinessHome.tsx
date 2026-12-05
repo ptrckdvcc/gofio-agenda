@@ -4,7 +4,12 @@ import {
   listAppointments,
   type PublicBusiness,
 } from '../lib/api'
-import { dayLabel, formatTimeLabel, parseDateKey, toDateKey } from '../lib/calendar'
+import {
+  dayLabel,
+  formatTimeLabel,
+  parseDateKey,
+  toDateKey,
+} from '../lib/calendar'
 import { translateService, useLocale } from '../lib/i18n'
 import {
   DEFAULT_DURATION_MINUTES,
@@ -12,8 +17,10 @@ import {
   minutesToTime,
   timeToMinutes,
 } from '../lib/slots'
+import { getCustomerWhatsAppUrl } from '../lib/storage'
 import type { Appointment, Session } from '../lib/types'
 import { ClosedDaysEditor } from './ClosedDaysEditor'
+import { OwnerAgendaCalendar } from './OwnerAgendaCalendar'
 import { SpecialistsAvailabilityPanel } from './SpecialistsAvailabilityPanel'
 import { Toast } from './Toast'
 
@@ -24,6 +31,12 @@ function rangeLabel(
 ) {
   const end = minutesToTime(timeToMinutes(time) + durationMinutes)
   return `${formatTimeLabel(time, locale)} – ${formatTimeLabel(end, locale)}`
+}
+
+function addDaysKey(fromKey: string, days: number): string {
+  const date = parseDateKey(fromKey)
+  date.setDate(date.getDate() + days)
+  return toDateKey(date)
 }
 
 type Props = {
@@ -63,11 +76,19 @@ export function BusinessHome({
   }, [])
 
   const todayKey = toDateKey(new Date())
-  const upcoming = useMemo(
-    () => appointments.filter((a) => a.date >= todayKey),
+  const tomorrowKey = addDaysKey(todayKey, 1)
+  const today = useMemo(
+    () => appointments.filter((a) => a.date === todayKey),
     [appointments, todayKey],
   )
-  const today = upcoming.filter((a) => a.date === todayKey)
+  const tomorrow = useMemo(
+    () => appointments.filter((a) => a.date === tomorrowKey),
+    [appointments, tomorrowKey],
+  )
+  const upcoming = useMemo(
+    () => appointments.filter((a) => a.date > tomorrowKey),
+    [appointments, tomorrowKey],
+  )
 
   async function confirmCancelAppointment() {
     if (!pendingCancel) return
@@ -77,15 +98,62 @@ export function BusinessHome({
     await refresh()
   }
 
-  function renderCancelButton(apt: Appointment) {
+  function renderListActions(apt: Appointment) {
     return (
-      <button
-        type="button"
-        className="linkish"
-        onClick={() => setPendingCancel(apt)}
-      >
-        {t('cancel')}
-      </button>
+      <div className="apt-list__actions">
+        <a
+          className="linkish"
+          href={getCustomerWhatsAppUrl(apt.customerPhone)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t('messageWhatsApp')}
+        </a>
+        <button
+          type="button"
+          className="linkish"
+          onClick={() => setPendingCancel(apt)}
+        >
+          {t('cancel')}
+        </button>
+      </div>
+    )
+  }
+
+  function renderAppointmentList(
+    items: Appointment[],
+    opts: { showDate: boolean; emptyKey: 'noToday' | 'noTomorrow' | 'noUpcoming' },
+  ) {
+    if (items.length === 0) {
+      return <p className="muted empty-state">{t(opts.emptyKey)}</p>
+    }
+    return (
+      <ul className="apt-list">
+        {items.map((apt) => (
+          <li key={apt.id}>
+            <div>
+              <strong>
+                {opts.showDate
+                  ? `${dayLabel(parseDateKey(apt.date), locale)} · `
+                  : ''}
+                {rangeLabel(
+                  apt.time,
+                  apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                  locale,
+                )}
+              </strong>
+              <span>
+                {apt.customerName} · {translateService(t, apt.service)} ·{' '}
+                {formatDurationLabel(
+                  apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                  locale,
+                )}
+              </span>
+            </div>
+            {renderListActions(apt)}
+          </li>
+        ))}
+      </ul>
     )
   }
 
@@ -120,66 +188,30 @@ export function BusinessHome({
 
       <section className="panel slide-up">
         <h2>{t('today')}</h2>
-        {today.length === 0 ? (
-          <p className="muted empty-state">{t('noToday')}</p>
-        ) : (
-          <ul className="apt-list">
-            {today.map((apt) => (
-              <li key={apt.id}>
-                <div>
-                  <strong>
-                    {rangeLabel(
-                      apt.time,
-                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
-                      locale,
-                    )}
-                  </strong>
-                  <span>
-                    {apt.customerName} · {translateService(t, apt.service)} ·{' '}
-                    {formatDurationLabel(
-                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
-                      locale,
-                    )}
-                  </span>
-                </div>
-                {renderCancelButton(apt)}
-              </li>
-            ))}
-          </ul>
-        )}
+        {renderAppointmentList(today, { showDate: false, emptyKey: 'noToday' })}
+      </section>
+
+      <section className="panel slide-up delay-1">
+        <h2>{t('tomorrow')}</h2>
+        {renderAppointmentList(tomorrow, {
+          showDate: false,
+          emptyKey: 'noTomorrow',
+        })}
       </section>
 
       <section className="panel slide-up delay-1">
         <h2>{t('upcoming')}</h2>
-        {upcoming.length === 0 ? (
-          <p className="muted empty-state">{t('noUpcoming')}</p>
-        ) : (
-          <ul className="apt-list">
-            {upcoming.map((apt) => (
-              <li key={apt.id}>
-                <div>
-                  <strong>
-                    {dayLabel(parseDateKey(apt.date), locale)} ·{' '}
-                    {rangeLabel(
-                      apt.time,
-                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
-                      locale,
-                    )}
-                  </strong>
-                  <span>
-                    {apt.customerName} · {translateService(t, apt.service)} ·{' '}
-                    {formatDurationLabel(
-                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
-                      locale,
-                    )}
-                  </span>
-                </div>
-                {renderCancelButton(apt)}
-              </li>
-            ))}
-          </ul>
-        )}
+        {renderAppointmentList(upcoming, {
+          showDate: true,
+          emptyKey: 'noUpcoming',
+        })}
       </section>
+
+      <OwnerAgendaCalendar
+        business={business}
+        appointments={appointments}
+        onChanged={refresh}
+      />
 
       <SpecialistsAvailabilityPanel business={business} />
 
