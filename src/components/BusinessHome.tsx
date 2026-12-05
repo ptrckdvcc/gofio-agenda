@@ -6,7 +6,22 @@ import {
 } from '../lib/api'
 import { dayLabel, formatTimeLabel, parseDateKey, toDateKey } from '../lib/calendar'
 import { translateService, useLocale } from '../lib/i18n'
+import {
+  DEFAULT_DURATION_MINUTES,
+  formatDurationLabel,
+  minutesToTime,
+  timeToMinutes,
+} from '../lib/slots'
 import type { Appointment, Session } from '../lib/types'
+
+function rangeLabel(
+  time: string,
+  durationMinutes: number,
+  locale: 'es' | 'en',
+) {
+  const end = minutesToTime(timeToMinutes(time) + durationMinutes)
+  return `${formatTimeLabel(time, locale)} – ${formatTimeLabel(end, locale)}`
+}
 
 type Props = {
   session: Session
@@ -23,6 +38,7 @@ export function BusinessHome({
 }: Props) {
   const { locale, t } = useLocale()
   const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [pendingCancel, setPendingCancel] = useState<Appointment | null>(null)
 
   async function refresh() {
     const result = await listAppointments()
@@ -44,13 +60,44 @@ export function BusinessHome({
   )
   const today = upcoming.filter((a) => a.date === todayKey)
 
+  async function confirmCancelAppointment() {
+    if (!pendingCancel) return
+    const id = pendingCancel.id
+    setPendingCancel(null)
+    await deleteAppointment(id)
+    await refresh()
+  }
+
+  function renderCancelButton(apt: Appointment) {
+    return (
+      <button
+        type="button"
+        className="linkish"
+        onClick={() => setPendingCancel(apt)}
+      >
+        {t('cancel')}
+      </button>
+    )
+  }
+
   return (
     <main className="screen business">
       <header className="calendar__top fade-in">
         <div>
-          <p className="eyebrow">{t('business')}</p>
-          <h1>{session.name}</h1>
-          <p className="muted">{t('categoryPhysio')}</p>
+          <h1>{business.name || session.name}</h1>
+          {(business.address || '').trim() ? (
+            <a
+              className="muted address-link"
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.address.trim())}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t('openInMaps')}
+            >
+              {business.address.trim()}
+            </a>
+          ) : (
+            <p className="muted">{t('categoryPhysio')}</p>
+          )}
         </div>
         <div className="header-actions">
           <button type="button" className="ghost-btn" onClick={onOpenSettings}>
@@ -71,20 +118,22 @@ export function BusinessHome({
             {today.map((apt) => (
               <li key={apt.id}>
                 <div>
-                  <strong>{formatTimeLabel(apt.time, locale)}</strong>
+                  <strong>
+                    {rangeLabel(
+                      apt.time,
+                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                      locale,
+                    )}
+                  </strong>
                   <span>
-                    {apt.customerName} · {translateService(t, apt.service)}
+                    {apt.customerName} · {translateService(t, apt.service)} ·{' '}
+                    {formatDurationLabel(
+                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                      locale,
+                    )}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="linkish"
-                  onClick={() => {
-                    void deleteAppointment(apt.id).then(() => refresh())
-                  }}
-                >
-                  {t('cancel')}
-                </button>
+                {renderCancelButton(apt)}
               </li>
             ))}
           </ul>
@@ -102,29 +151,58 @@ export function BusinessHome({
                 <div>
                   <strong>
                     {dayLabel(parseDateKey(apt.date), locale)} ·{' '}
-                    {formatTimeLabel(apt.time, locale)}
+                    {rangeLabel(
+                      apt.time,
+                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                      locale,
+                    )}
                   </strong>
                   <span>
-                    {apt.customerName} · {translateService(t, apt.service)}
+                    {apt.customerName} · {translateService(t, apt.service)} ·{' '}
+                    {formatDurationLabel(
+                      apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                      locale,
+                    )}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="linkish"
-                  onClick={() => {
-                    void deleteAppointment(apt.id).then(() => refresh())
-                  }}
-                >
-                  {t('cancel')}
-                </button>
+                {renderCancelButton(apt)}
               </li>
             ))}
           </ul>
         )}
       </section>
-      <p className="muted" style={{ marginTop: 8 }}>
-        {business.name}
-      </p>
+
+      {pendingCancel ? (
+        <div
+          className="sheet-backdrop"
+          onClick={() => setPendingCancel(null)}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('confirmCancelTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('confirmCancelTitle')}</h3>
+            <p>{t('confirmCancelBody')}</p>
+            <button
+              type="button"
+              className="btn btn--danger"
+              onClick={() => void confirmCancelAppointment()}
+            >
+              {t('confirmCancelAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setPendingCancel(null)}
+            >
+              {t('notNow')}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </main>
   )
 }

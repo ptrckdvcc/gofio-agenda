@@ -1,0 +1,91 @@
+/** Allowed cita durations (minutes). */
+export const DURATION_OPTIONS = [30, 45, 60, 90, 120] as const
+export type DurationMinutes = (typeof DURATION_OPTIONS)[number]
+
+export const DEFAULT_DURATION_MINUTES: DurationMinutes = 60
+export const SLOT_STEP_MINUTES = 15
+
+/** Working windows — booking must fit entirely inside one window. */
+export const DAY_WINDOWS = [
+  { start: '09:00', end: '12:00' },
+  { start: '13:00', end: '18:00' },
+] as const
+
+export function isAllowedDuration(value: number): value is DurationMinutes {
+  return (DURATION_OPTIONS as readonly number[]).includes(value)
+}
+
+export function timeToMinutes(time: string): number {
+  const [h, m] = time.split(':').map(Number)
+  return h * 60 + m
+}
+
+export function minutesToTime(total: number): string {
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+export type BusyInterval = {
+  date: string
+  time: string
+  durationMinutes: number
+}
+
+export function intervalsOverlap(
+  startA: number,
+  endA: number,
+  startB: number,
+  endB: number,
+) {
+  return startA < endB && startB < endA
+}
+
+/** True if [start, start+duration) overlaps any busy interval on the same day. */
+export function overlapsBusy(
+  time: string,
+  durationMinutes: number,
+  busy: BusyInterval[],
+  date: string,
+) {
+  const start = timeToMinutes(time)
+  const end = start + durationMinutes
+  return busy.some((slot) => {
+    if (slot.date !== date) return false
+    const otherStart = timeToMinutes(slot.time)
+    const otherEnd = otherStart + slot.durationMinutes
+    return intervalsOverlap(start, end, otherStart, otherEnd)
+  })
+}
+
+/** Candidate start times for a duration that fit in a working window. */
+export function candidateStartTimes(durationMinutes: number): string[] {
+  const starts: string[] = []
+  for (const window of DAY_WINDOWS) {
+    const windowStart = timeToMinutes(window.start)
+    const windowEnd = timeToMinutes(window.end)
+    for (
+      let t = windowStart;
+      t + durationMinutes <= windowEnd;
+      t += SLOT_STEP_MINUTES
+    ) {
+      starts.push(minutesToTime(t))
+    }
+  }
+  return starts
+}
+
+export function formatDurationLabel(
+  minutes: number,
+  locale: 'es' | 'en' = 'es',
+): string {
+  if (minutes === 30) return locale === 'es' ? '30 min' : '30 min'
+  if (minutes === 45) return locale === 'es' ? '45 min' : '45 min'
+  if (minutes === 60) return locale === 'es' ? '1 hora' : '1 hour'
+  if (minutes === 90) return locale === 'es' ? '1,5 horas' : '1.5 hours'
+  if (minutes === 120) return locale === 'es' ? '2 horas' : '2 hours'
+  return `${minutes} min`
+}
+
+/** Pixels per minute for the day timeline graphic. */
+export const TIMELINE_PX_PER_MINUTE = 1.8
