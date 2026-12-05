@@ -1,0 +1,302 @@
+/**
+ * Rolling biweekly availability template (week phase 1|2 × weekday 0–6).
+ * Client mirror of server/src/availability.ts
+ */
+
+import {
+  DEFAULT_DAY_HOURS,
+  DEFAULT_OPENING_HOURS,
+  normalizeOpeningHours,
+  type DayHours,
+  type OpeningHours,
+  type TimeWindow,
+  timeToMinutes,
+} from './openingHours'
+
+export type WeekPhase = 1 | 2
+
+export type AvailabilityTemplate = {
+  1: Record<string, DayHours>
+  2: Record<string, DayHours>
+}
+
+const TIME_RE = /^\d{2}:\d{2}$/
+
+function minutesToTime(total: number): string {
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+function isValidTime(value: unknown): value is string {
+  if (typeof value !== 'string' || !TIME_RE.test(value)) return false
+  const [h, m] = value.split(':').map(Number)
+  // Allow 24:00 as an exclusive end-of-day bound.
+  if (h === 24 && m === 0) return true
+  return h >= 0 && h <= 23 && m >= 0 && m <= 59
+}
+
+function normalizeWindow(raw: unknown): TimeWindow | null {
+  if (!raw || typeof raw !== 'object') return null
+  const start = (raw as { start?: unknown }).start
+  const end = (raw as { end?: unknown }).end
+  if (!isValidTime(start) || !isValidTime(end)) return null
+  if (timeToMinutes(start) >= timeToMinutes(end)) return null
+  return { start, end }
+}
+
+export function normalizeDayHours(raw: unknown): DayHours {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      closed: false,
+      windows: DEFAULT_DAY_HOURS.windows.map((w) => ({ ...w })),
+    }
+  }
+  const closed = Boolean((raw as { closed?: unknown }).closed)
+  if (closed) return { closed: true, windows: [] }
+  const windowsRaw = (raw as { windows?: unknown }).windows
+  if (!Array.isArray(windowsRaw)) {
+    return {
+      closed: false,
+      windows: DEFAULT_DAY_HOURS.windows.map((w) => ({ ...w })),
+    }
+  }
+  const windows = windowsRaw
+    .map(normalizeWindow)
+    .filter((w): w is TimeWindow => Boolean(w))
+    .sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start))
+
+  const cleaned: TimeWindow[] = []
+  for (const window of windows) {
+    const prev = cleaned[cleaned.length - 1]
+    if (prev && timeToMinutes(window.start) < timeToMinutes(prev.end)) continue
+    cleaned.push(window)
+  }
+  if (cleaned.length === 0) return { closed: true, windows: [] }
+  return { closed: false, windows: cleaned }
+}
+
+function emptyWeek(): Record<string, DayHours> {
+  const days: Record<string, DayHours> = {}
+  for (let d = 0; d <= 6; d += 1) {
+    days[String(d)] = {
+      closed: false,
+      windows: DEFAULT_DAY_HOURS.windows.map((w) => ({ ...w })),
+    }
+  }
+  return days
+}
+
+export function emptyAvailabilityTemplate(): AvailabilityTemplate {
+  return { 1: emptyWeek(), 2: emptyWeek() }
+}
+
+function dayHoursForWeekday(hours: OpeningHours, weekday: number): DayHours {
+  const normalized = normalizeOpeningHours(hours)
+  if (normalized.mode === 'week') {
+    return normalized.week.closed
+      ? { closed: true, windows: [] }
+      : {
+          closed: false,
+          windows: normalized.week.windows.map((w) => ({ ...w })),
+        }
+  }
+  const day = normalized.days[String(weekday)] ?? normalized.week
+  return day.closed
+    ? { closed: true, windows: [] }
+    : {
+        closed: false,
+        windows: day.windows.map((w) => ({ ...w })),
+      }
+}
+
+export function templateFromOpeningHours(raw: unknown): AvailabilityTemplate {
+  const hours = normalizeOpeningHours(raw ?? DEFAULT_OPENING_HOURS)
+  const template = emptyAvailabilityTemplate()
+  for (const phase of [1, 2] as WeekPhase[]) {
+    for (let weekday = 0; weekday <= 6; weekday += 1) {
+      template[phase][String(weekday)] = dayHoursForWeekday(hours, weekday)
+    }
+  }
+  return template
+}
+
+export function normalizeAvailabilityTemplate(
+  raw: unknown,
+  fallbackOpeningHours?: unknown,
+): AvailabilityTemplate {
+  if (!raw || typeof raw !== 'object') {
+    return templateFromOpeningHours(fallbackOpeningHours)
+  }
+  const asRecord = raw as Record<string, unknown>
+  const phase1Raw = asRecord['1'] ?? asRecord[1 as unknown as string]
+  const phase2Raw = asRecord['2'] ?? asRecord[2 as unknown as string]
+  if (!phase1Raw && !phase2Raw) {
+    return templateFromOpeningHours(fallbackOpeningHours)
+  }
+  const template = emptyAvailabilityTemplate()
+  for (const phase of [1, 2] as WeekPhase[]) {
+    const source = phase === 1 ? phase1Raw : phase2Raw
+    if (!source || typeof source !== 'object') continue
+    for (let weekday = 0; weekday <= 6; weekday += 1) {
+      const key = String(weekday)
+      const dayRaw = (source as Record<string, unknown>)[key]
+      if (dayRaw !== undefined) {
+        template[phase][key] = normalizeDayHours(dayRaw)
+      }
+    }
+  }
+  return template
+}
+
+export function weekPhaseForDate(date: Date | string): WeekPhase {
+  const day =
+    typeof date === 'string' ? new Date(`${date}T12:00:00`) : new Date(date)
+  if (Number.isNaN(day.getTime())) return 1
+  const d = new Date(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()))
+  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7))
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
+  const weekNo = Math.ceil(
+    ((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
+  )
+  return weekNo % 2 === 1 ? 1 : 2
+}
+
+export function dayHoursForDate(
+  template: AvailabilityTemplate,
+  date: Date | string,
+): DayHours {
+  const day =
+    typeof date === 'string' ? new Date(`${date}T12:00:00`) : new Date(date)
+  if (Number.isNaN(day.getTime())) return { closed: true, windows: [] }
+  const phase = weekPhaseForDate(day)
+  const weekday = String(day.getDay())
+  return template[phase][weekday] ?? { closed: true, windows: [] }
+}
+
+export function windowsForAvailabilityDate(
+  template: AvailabilityTemplate,
+  date: Date | string,
+): TimeWindow[] {
+  const hours = dayHoursForDate(template, date)
+  return hours.closed ? [] : hours.windows
+}
+
+export function windowsFromFreeSlots(freeStarts: string[]): TimeWindow[] {
+  const minutes = freeStarts
+    .filter(isValidTime)
+    .map(timeToMinutes)
+    .filter((m) => m % 15 === 0)
+    .sort((a, b) => a - b)
+  if (minutes.length === 0) return []
+
+  const unique = [...new Set(minutes)]
+  const windows: TimeWindow[] = []
+  let start = unique[0]
+  let prev = unique[0]
+  for (let i = 1; i < unique.length; i += 1) {
+    const m = unique[i]
+    if (m === prev + 15) {
+      prev = m
+      continue
+    }
+    windows.push({
+      start: minutesToTime(start),
+      end: minutesToTime(prev + 15),
+    })
+    start = m
+    prev = m
+  }
+  windows.push({
+    start: minutesToTime(start),
+    end: minutesToTime(prev + 15),
+  })
+  return windows
+}
+
+export function freeSlotsFromDayHours(day: DayHours): string[] {
+  if (day.closed) return []
+  const slots: string[] = []
+  for (const window of day.windows) {
+    const start = timeToMinutes(window.start)
+    const end = timeToMinutes(window.end)
+    for (let m = start; m < end; m += 15) {
+      slots.push(minutesToTime(m))
+    }
+  }
+  return slots
+}
+
+export function setDayInTemplate(
+  template: AvailabilityTemplate,
+  weekPhase: WeekPhase,
+  weekday: number,
+  day: DayHours,
+): AvailabilityTemplate {
+  const next = structuredClone(template)
+  next[weekPhase][String(weekday)] = normalizeDayHours(day)
+  return next
+}
+
+export function openingHoursFromTemplate(
+  template: AvailabilityTemplate,
+): OpeningHours {
+  const days: Record<string, DayHours> = {}
+  let allSame = true
+  const first = template[1]['0']
+  for (let d = 0; d <= 6; d += 1) {
+    const key = String(d)
+    days[key] = structuredClone(template[1][key])
+    if (
+      days[key].closed !== first.closed ||
+      JSON.stringify(days[key].windows) !== JSON.stringify(first.windows)
+    ) {
+      allSame = false
+    }
+  }
+  if (allSame) {
+    return {
+      mode: 'week',
+      week: structuredClone(first),
+      days: {},
+    }
+  }
+  return {
+    mode: 'daily',
+    week: structuredClone(first),
+    days,
+  }
+}
+
+/** Next 14 calendar days starting today (local). */
+export function rollingFourteenDays(from: Date = new Date()): Date[] {
+  const start = new Date(from.getFullYear(), from.getMonth(), from.getDate())
+  const days: Date[] = []
+  for (let i = 0; i < 14; i += 1) {
+    days.push(
+      new Date(start.getFullYear(), start.getMonth(), start.getDate() + i),
+    )
+  }
+  return days
+}
+
+/**
+ * Month-style grid covering the rolling 14-day window.
+ * Days outside the window are null placeholders.
+ */
+export function buildRollingFourteenGrid(from: Date = new Date()): (Date | null)[] {
+  const window = rollingFourteenDays(from)
+  const first = window[0]
+  const last = window[13]
+  const startPad = first.getDay()
+  const cells: (Date | null)[] = []
+  for (let i = 0; i < startPad; i += 1) cells.push(null)
+
+  const cursor = new Date(first)
+  while (cursor <= last) {
+    cells.push(new Date(cursor))
+    cursor.setDate(cursor.getDate() + 1)
+  }
+  while (cells.length % 7 !== 0) cells.push(null)
+  return cells
+}

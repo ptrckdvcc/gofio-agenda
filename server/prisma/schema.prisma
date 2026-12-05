@@ -15,8 +15,10 @@ model Business {
   category      String
   services      String[]
   callingPrefix String   @default("34")
-  /// Calendar open ranges: week-wide or per weekday (JSON OpeningHours).
+  /// Legacy calendar open ranges (kept as migration source / compat mirror).
   openingHours  Json     @default("{\"mode\":\"week\",\"week\":{\"closed\":false,\"windows\":[{\"start\":\"09:00\",\"end\":\"12:00\"},{\"start\":\"13:00\",\"end\":\"18:00\"}]},\"days\":{}}")
+  /// Biweekly availability template when no specialists: { "1": { "0": DayHours, … }, "2": {…} }.
+  availability  Json?
   /// Max non-cancelled upcoming appointments a customer may hold at once.
   maxUpcomingAppointments Int @default(1)
   phone         String   @unique
@@ -26,7 +28,24 @@ model Business {
 
   appointments     Appointment[]
   appointmentTypes AppointmentType[]
+  specialists      Specialist[]
   whatsapp         WhatsAppCredential?
+}
+
+model Specialist {
+  id           String   @id @default(cuid())
+  businessId   String
+  name         String
+  sortOrder    Int      @default(0)
+  /// Biweekly availability template for this specialist.
+  availability Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@index([businessId, sortOrder])
 }
 
 model Customer {
@@ -65,15 +84,17 @@ model Appointment {
   service           String
   durationMinutes   Int      @default(60)
   appointmentTypeId String?
+  specialistId      String?
   createdAt         DateTime @default(now())
 
   business        Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
   customer        Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
   appointmentType AppointmentType? @relation(fields: [appointmentTypeId], references: [id], onDelete: SetNull)
+  specialist      Specialist?      @relation(fields: [specialistId], references: [id], onDelete: SetNull)
 
-  @@unique([businessId, date, time])
   @@index([customerPhone])
   @@index([businessId, date])
+  @@index([specialistId, date])
 }
 
 model WhatsAppCredential {

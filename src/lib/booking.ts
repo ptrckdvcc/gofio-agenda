@@ -4,4 +4,5 @@ export type PendingBooking = {
   service: string
   durationMinutes: number
   appointmentTypeId?: string
+  specialistId?: string
 }

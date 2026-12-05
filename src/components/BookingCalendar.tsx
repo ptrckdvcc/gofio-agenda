@@ -24,11 +24,13 @@ import {
 } from '../lib/calendar'
 import { translateService, useLocale } from '../lib/i18n'
 import {
+  normalizeAvailabilityTemplate,
+  windowsForAvailabilityDate,
+  type AvailabilityTemplate,
+} from '../lib/availability'
+import {
   DEFAULT_OPENING_HOURS,
   breaksBetweenWindows,
-  normalizeOpeningHours,
-  windowsForDate,
-  type OpeningHours,
   type TimeWindow,
 } from '../lib/openingHours'
 import {
@@ -42,7 +44,13 @@ import {
   timeToMinutes,
   type BusyInterval,
 } from '../lib/slots'
-import type { Appointment, AppointmentType, Session } from '../lib/types'
+import type {
+  Appointment,
+  AppointmentType,
+  Session,
+  Specialist,
+} from '../lib/types'
+import { Toast } from './Toast'
 
 type Props = {
   session: Session | null
@@ -89,11 +97,21 @@ export function BookingCalendar({
     [],
   )
   const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null)
+  const [specialists, setSpecialists] = useState<Specialist[]>(
+    () => business.specialists || [],
+  )
+  const [selectedSpecialistId, setSelectedSpecialistId] = useState<
+    string | null
+  >(() => business.specialists?.[0]?.id ?? null)
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [busySlots, setBusySlots] = useState<BusyInterval[]>([])
-  const [openingHours, setOpeningHours] = useState<OpeningHours>(() =>
-    normalizeOpeningHours(business.openingHours || DEFAULT_OPENING_HOURS),
-  )
+  const [availabilityTemplate, setAvailabilityTemplate] =
+    useState<AvailabilityTemplate>(() =>
+      normalizeAvailabilityTemplate(
+        business.availability,
+        business.openingHours || DEFAULT_OPENING_HOURS,
+      ),
+    )
   const [toast, setToast] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [editingName, setEditingName] = useState(false)
@@ -109,10 +127,14 @@ export function BookingCalendar({
   const isGuest = !session
   const todayKey = toDateKey(new Date())
   const hasTypes = appointmentTypes.length > 0
+  const hasSpecialists = specialists.length > 0
   const selectedType =
     appointmentTypes.find((item) => item.id === selectedTypeId) ?? null
+  const selectedSpecialist =
+    specialists.find((item) => item.id === selectedSpecialistId) ?? null
   const durationMinutes = selectedType?.durationMinutes ?? DEFAULT_DURATION_MINUTES
   const serviceLabel = selectedType?.title ?? business.services[0] ?? 'appointment'
+  const needsSpecialist = hasSpecialists && !selectedSpecialist
 
   const dayBusy = useMemo(
     () => busySlots.filter((slot) => slot.date === selectedKey),
@@ -140,8 +162,11 @@ export function BookingCalendar({
   }
 
   const dayWindows = useMemo(
-    () => windowsForDate(openingHours, selectedDate),
-    [openingHours, selectedDate],
+    () =>
+      needsSpecialist
+        ? []
+        : windowsForAvailabilityDate(availabilityTemplate, selectedDate),
+    [availabilityTemplate, selectedDate, needsSpecialist],
   )
   const dayBreaks = useMemo(
     () => breaksBetweenWindows(dayWindows),
@@ -173,11 +198,20 @@ export function BookingCalendar({
     return marks
   }, [timelineStart, timelineEnd])
 
-  async function refresh() {
+  async function refresh(specialistId = selectedSpecialistId) {
     const [availability, types] = await Promise.all([
-      listBusinessAvailability(business.id),
+      listBusinessAvailability(business.id, specialistId),
       listAppointmentTypes(business.id),
     ])
+    const nextSpecialists =
+      availability.specialists || business.specialists || []
+    setSpecialists(nextSpecialists)
+    setSelectedSpecialistId((current) => {
+      if (current && nextSpecialists.some((item) => item.id === current)) {
+        return current
+      }
+      return nextSpecialists[0]?.id ?? null
+    })
     setBusySlots(
       availability.slots.map((slot) => ({
         date: slot.date,
@@ -185,8 +219,9 @@ export function BookingCalendar({
         durationMinutes: slot.durationMinutes || DEFAULT_DURATION_MINUTES,
       })),
     )
-    setOpeningHours(
-      normalizeOpeningHours(
+    setAvailabilityTemplate(
+      normalizeAvailabilityTemplate(
+        availability.availability,
         availability.openingHours ||
           business.openingHours ||
           DEFAULT_OPENING_HOURS,
@@ -209,21 +244,29 @@ export function BookingCalendar({
   }
 
   useEffect(() => {
-    setOpeningHours(
-      normalizeOpeningHours(business.openingHours || DEFAULT_OPENING_HOURS),
+    setSpecialists(business.specialists || [])
+    setAvailabilityTemplate(
+      normalizeAvailabilityTemplate(
+        business.availability,
+        business.openingHours || DEFAULT_OPENING_HOURS,
+      ),
     )
-  }, [business.openingHours])
+  }, [business.availability, business.openingHours, business.specialists])
 
   useEffect(() => {
-    void refresh().catch(() => {
+    void refresh(selectedSpecialistId).catch(() => {
       setAppointments([])
       setBusySlots([])
       setAppointmentTypes([])
-      setOpeningHours(
-        normalizeOpeningHours(business.openingHours || DEFAULT_OPENING_HOURS),
+      setSpecialists(business.specialists || [])
+      setAvailabilityTemplate(
+        normalizeAvailabilityTemplate(
+          business.availability,
+          business.openingHours || DEFAULT_OPENING_HOURS,
+        ),
       )
     })
-  }, [business.id, session?.phone])
+  }, [business.id, session?.phone, selectedSpecialistId])
 
   useEffect(() => {
     if (dayClosed || !selectedTime) return
@@ -244,6 +287,7 @@ export function BookingCalendar({
       pendingBooking.time,
       pendingBooking.service,
       pendingBooking.appointmentTypeId ?? '',
+      pendingBooking.specialistId ?? '',
       String(pendingBooking.durationMinutes),
     ].join('|')
     if (pendingHandled.current === key) return
@@ -256,11 +300,14 @@ export function BookingCalendar({
     if (pendingBooking.appointmentTypeId) {
       setSelectedTypeId(pendingBooking.appointmentTypeId)
     }
+    if (pendingBooking.specialistId) {
+      setSelectedSpecialistId(pendingBooking.specialistId)
+    }
     setConfirming(false)
 
     void (async () => {
       try {
-        const mine = await refresh()
+        const mine = await refresh(pendingBooking.specialistId ?? selectedSpecialistId)
         const upcoming = mine.filter(
           (a) => a.date >= toDateKey(new Date()) && a.businessId === business.id,
         )
@@ -276,6 +323,7 @@ export function BookingCalendar({
           service: pendingBooking.service,
           appointmentTypeId: pendingBooking.appointmentTypeId,
           durationMinutes: pendingBooking.durationMinutes,
+          specialistId: pendingBooking.specialistId,
         })
         setSelectedTime(null)
         await refresh()
@@ -313,11 +361,16 @@ export function BookingCalendar({
       service: serviceLabel,
       durationMinutes,
       appointmentTypeId: selectedType?.id,
+      specialistId: selectedSpecialist?.id,
     }
   }
 
   async function handleBook() {
     if (!selectedTime) return
+    if (needsSpecialist) {
+      showToast(t('pickSpecialistFirst'))
+      return
+    }
     if (atAppointmentLimit) {
       setConfirming(false)
       setSelectedTime(null)
@@ -338,6 +391,7 @@ export function BookingCalendar({
         service: pending.service,
         appointmentTypeId: pending.appointmentTypeId,
         durationMinutes: pending.durationMinutes,
+        specialistId: pending.specialistId,
       })
       setSelectedTime(null)
       setConfirming(false)
@@ -351,6 +405,10 @@ export function BookingCalendar({
   }
 
   function selectSlot(time: string) {
+    if (needsSpecialist) {
+      showToast(t('pickSpecialistFirst'))
+      return
+    }
     if (atAppointmentLimit) {
       showToast(limitMessage())
       return
@@ -525,6 +583,32 @@ export function BookingCalendar({
         </div>
       </section>
 
+      {hasSpecialists ? (
+        <section
+          className="type-picker slide-up"
+          aria-label={t('pickSpecialist')}
+        >
+          <div className="service-row" role="list">
+            {specialists.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="listitem"
+                className={`chip ${selectedSpecialistId === item.id ? 'is-active' : ''}`}
+                disabled={atAppointmentLimit}
+                onClick={() => {
+                  setSelectedSpecialistId(item.id)
+                  setSelectedTime(null)
+                  setConfirming(false)
+                }}
+              >
+                <span className="chip__title">{item.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {hasTypes ? (
         <section className="type-picker slide-up" aria-label={t('pickType')}>
           <div className="service-row" role="list">
@@ -595,7 +679,9 @@ export function BookingCalendar({
           </div>
         ) : null}
 
-        {dayClosed ? (
+        {needsSpecialist ? (
+          <p className="muted empty-state">{t('pickSpecialistFirst')}</p>
+        ) : dayClosed ? (
           <p className="muted empty-state">{t('closedDay')}</p>
         ) : (
         <div
@@ -729,7 +815,7 @@ export function BookingCalendar({
             <p>
               {t('withStudio', {
                 service: translateService(t, serviceLabel),
-                name: business.name,
+                name: selectedSpecialist?.name || business.name,
               })}
             </p>
             <p className="sheet__when">
@@ -858,7 +944,7 @@ export function BookingCalendar({
         </div>
       ) : null}
 
-      {toast ? <div className="toast">{toast}</div> : null}
+      {toast ? <Toast message={toast} /> : null}
     </main>
   )
 }

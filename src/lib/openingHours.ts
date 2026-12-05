@@ -38,6 +38,7 @@ export function timeToMinutes(time: string): number {
 function isValidTime(value: unknown): value is string {
   if (typeof value !== 'string' || !TIME_RE.test(value)) return false
   const [h, m] = value.split(':').map(Number)
+  if (h === 24 && m === 0) return true
   return h >= 0 && h <= 23 && m >= 0 && m <= 59
 }
 

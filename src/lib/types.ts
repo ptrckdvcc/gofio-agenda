@@ -16,6 +16,7 @@ export type Appointment = {
   service: string
   durationMinutes: number
   appointmentTypeId?: string | null
+  specialistId?: string | null
   createdAt: string
 }
 
@@ -23,6 +24,12 @@ export type AppointmentType = {
   id: string
   title: string
   durationMinutes: number
+  sortOrder: number
+}
+
+export type Specialist = {
+  id: string
+  name: string
   sortOrder: number
 }
 

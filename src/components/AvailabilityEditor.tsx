@@ -1,0 +1,513 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  buildRollingFourteenGrid,
+  dayHoursForDate,
+  freeSlotsFromDayHours,
+  normalizeAvailabilityTemplate,
+  setDayInTemplate,
+  weekPhaseForDate,
+  windowsFromFreeSlots,
+  type AvailabilityTemplate,
+} from '../lib/availability'
+import {
+  dayLabel,
+  formatTimeLabel,
+  isSameDay,
+  toDateKey,
+  weekdays,
+} from '../lib/calendar'
+import { useLocale } from '../lib/i18n'
+import { type DayHours } from '../lib/openingHours'
+import {
+  SLOT_STEP_MINUTES,
+  minutesToTime,
+  timeToMinutes,
+} from '../lib/slots'
+import {
+  AVAILABILITY_STEP_OPTIONS,
+  DEFAULT_AVAILABILITY_STEP,
+  getAvailabilityStepMinutes,
+  setAvailabilityStepMinutes,
+  type AvailabilityStepMinutes,
+} from '../lib/storage'
+
+/**
+ * Editable day span for the owner timeline.
+ * 06:00–24:00 so hours through 23:00 are fully visible (not clipped).
+ */
+const EDITOR_START = timeToMinutes('06:00')
+const EDITOR_END = 24 * 60
+const BUSINESS_PX_PER_MIN = 1.8
+const SPECIALIST_ROW_PX = 44
+/** Extra space so the last hour label / bottom row isn’t cut by overflow. */
+const TIMELINE_BOTTOM_PAD_PX = 14
+
+const FULL_DAY_HOURS: DayHours = {
+  closed: false,
+  windows: [{ start: '06:00', end: '24:00' }],
+}
+
+const EMPTY_DAY_HOURS: DayHours = { closed: true, windows: [] }
+
+export type EditorSpecialist = {
+  id: string
+  name: string
+  color: string
+  availability: AvailabilityTemplate
+}
+
+type Props = {
+  businessAvailability: AvailabilityTemplate
+  specialists: EditorSpecialist[]
+  onSaveBusiness: (next: AvailabilityTemplate) => Promise<void>
+  onSaveSpecialist: (
+    id: string,
+    next: AvailabilityTemplate,
+  ) => Promise<void>
+  saving?: boolean
+}
+
+function dayFromTemplate(
+  template: AvailabilityTemplate,
+  date: Date,
+): DayHours {
+  return dayHoursForDate(normalizeAvailabilityTemplate(template), date)
+}
+
+function freeSetFor(template: AvailabilityTemplate, date: Date): Set<string> {
+  return new Set(freeSlotsFromDayHours(dayFromTemplate(template, date)))
+}
+
+/** 15-min starts covered by a coarser grid step starting at `time`. */
+function subSlotsForStep(time: string, stepMinutes: number): string[] {
+  const start = timeToMinutes(time)
+  const times: string[] = []
+  for (let m = start; m < start + stepMinutes && m < EDITOR_END; m += 15) {
+    times.push(minutesToTime(m))
+  }
+  return times
+}
+
+function rangeIsFree(free: Set<string>, time: string, stepMinutes: number) {
+  const parts = subSlotsForStep(time, stepMinutes)
+  return parts.length > 0 && parts.every((slot) => free.has(slot))
+}
+
+function withToggledRange(
+  template: AvailabilityTemplate,
+  date: Date,
+  time: string,
+  stepMinutes: number,
+  enabled: boolean,
+): AvailabilityTemplate {
+  const normalized = normalizeAvailabilityTemplate(template)
+  const free = freeSetFor(normalized, date)
+  for (const slot of subSlotsForStep(time, stepMinutes)) {
+    if (enabled) free.add(slot)
+    else free.delete(slot)
+  }
+  const windows = windowsFromFreeSlots([...free])
+  const day: DayHours =
+    windows.length === 0
+      ? EMPTY_DAY_HOURS
+      : { closed: false, windows }
+  return setDayInTemplate(
+    normalized,
+    weekPhaseForDate(date),
+    date.getDay(),
+    day,
+  )
+}
+
+function withDayHours(
+  template: AvailabilityTemplate,
+  date: Date,
+  day: DayHours,
+): AvailabilityTemplate {
+  const normalized = normalizeAvailabilityTemplate(template)
+  return setDayInTemplate(
+    normalized,
+    weekPhaseForDate(date),
+    date.getDay(),
+    day,
+  )
+}
+
+export function AvailabilityEditor({
+  businessAvailability,
+  specialists,
+  onSaveBusiness,
+  onSaveSpecialist,
+  saving = false,
+}: Props) {
+  const { locale, t } = useLocale()
+  const multi = specialists.length > 0
+  const [today] = useState(() => new Date())
+  const grid = useMemo(() => buildRollingFourteenGrid(today), [today])
+  const weekdayLabels = weekdays(locale)
+  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
+  const selectedKey = toDateKey(selectedDate)
+  const [stepMinutes, setStepMinutes] = useState<AvailabilityStepMinutes>(
+    () => getAvailabilityStepMinutes() || DEFAULT_AVAILABILITY_STEP,
+  )
+
+  const businessTemplate = useMemo(
+    () => normalizeAvailabilityTemplate(businessAvailability),
+    [businessAvailability],
+  )
+
+  const businessDay = useMemo(
+    () => dayFromTemplate(businessTemplate, selectedDate),
+    [businessTemplate, selectedDate],
+  )
+  const businessFree = useMemo(
+    () => freeSetFor(businessTemplate, selectedDate),
+    [businessTemplate, selectedDate],
+  )
+
+  const specialistFreeMaps = useMemo(() => {
+    const map = new Map<string, Set<string>>()
+    for (const item of specialists) {
+      map.set(item.id, freeSetFor(item.availability, selectedDate))
+    }
+    return map
+  }, [specialists, selectedDate])
+
+  const specialistRowPx = multi
+    ? Math.max(
+        SPECIALIST_ROW_PX,
+        30 + Math.ceil(specialists.length / 2) * 26,
+      )
+    : SPECIALIST_ROW_PX
+  // 15-min keeps full density; 30/60 compress so the day stays compact
+  // (coarser rows ≈ one 15-min row tall, not 2×/4×).
+  const basePxPerMin = multi
+    ? specialistRowPx / SLOT_STEP_MINUTES
+    : BUSINESS_PX_PER_MIN
+  const stepDensity =
+    stepMinutes === 15 ? 1 : stepMinutes === 30 ? 0.5 : 15 / 60
+  const pxPerMin = basePxPerMin * stepDensity
+  const timelineHeight =
+    (EDITOR_END - EDITOR_START) * pxPerMin + TIMELINE_BOTTOM_PAD_PX
+  const slotRowMinPx = multi ? Math.round(specialistRowPx * 0.9) : 16
+
+  const hourMarks = useMemo(() => {
+    const marks: number[] = []
+    for (let m = EDITOR_START; m < EDITOR_END; m += 60) marks.push(m)
+    return marks
+  }, [])
+
+  const slotTimes = useMemo(() => {
+    const times: string[] = []
+    for (let m = EDITOR_START; m < EDITOR_END; m += stepMinutes) {
+      times.push(minutesToTime(m))
+    }
+    return times
+  }, [stepMinutes])
+
+  function chooseStep(next: AvailabilityStepMinutes) {
+    setStepMinutes(next)
+    setAvailabilityStepMinutes(next)
+  }
+
+  function dayCellClosed(day: Date): boolean {
+    if (!multi) {
+      const hours = dayFromTemplate(businessTemplate, day)
+      return hours.closed || hours.windows.length === 0
+    }
+    return specialists.every((item) => {
+      const hours = dayFromTemplate(item.availability, day)
+      return hours.closed || hours.windows.length === 0
+    })
+  }
+
+  async function toggleBusinessSlot(time: string) {
+    const enabled = !rangeIsFree(businessFree, time, stepMinutes)
+    await onSaveBusiness(
+      withToggledRange(
+        businessTemplate,
+        selectedDate,
+        time,
+        stepMinutes,
+        enabled,
+      ),
+    )
+  }
+
+  async function toggleSpecialistSlot(specialistId: string, time: string) {
+    const item = specialists.find((s) => s.id === specialistId)
+    if (!item) return
+    const free = specialistFreeMaps.get(specialistId) ?? new Set<string>()
+    const enabled = !rangeIsFree(free, time, stepMinutes)
+    await onSaveSpecialist(
+      specialistId,
+      withToggledRange(
+        item.availability,
+        selectedDate,
+        time,
+        stepMinutes,
+        enabled,
+      ),
+    )
+  }
+
+  async function setBusinessFullDay(available: boolean) {
+    await onSaveBusiness(
+      withDayHours(
+        businessTemplate,
+        selectedDate,
+        available ? FULL_DAY_HOURS : EMPTY_DAY_HOURS,
+      ),
+    )
+  }
+
+  async function setSpecialistFullDay(specialistId: string, available: boolean) {
+    const item = specialists.find((s) => s.id === specialistId)
+    if (!item) return
+    await onSaveSpecialist(
+      specialistId,
+      withDayHours(
+        item.availability,
+        selectedDate,
+        available ? FULL_DAY_HOURS : EMPTY_DAY_HOURS,
+      ),
+    )
+  }
+
+  useEffect(() => {
+    const key = toDateKey(selectedDate)
+    const inWindow = grid.some((day) => day && toDateKey(day) === key)
+    if (!inWindow) setSelectedDate(today)
+  }, [grid, selectedDate, today])
+
+  const stepLabel = (step: AvailabilityStepMinutes) => {
+    if (step === 15) return t('availabilityStep15')
+    if (step === 30) return t('availabilityStep30')
+    return t('availabilityStep60')
+  }
+
+  const businessFull =
+    !businessDay.closed &&
+    slotTimes.every((time) => rangeIsFree(businessFree, time, stepMinutes))
+
+  return (
+    <div className="availability-editor">
+      <section className="calendar__month availability-editor__month">
+        <div className="weekday-row">
+          {weekdayLabels.map((d) => (
+            <span key={d}>{d}</span>
+          ))}
+        </div>
+        <div className="day-grid">
+          {grid.map((day, idx) => {
+            if (!day) {
+              return <span key={`empty-${idx}`} className="day-cell is-empty" />
+            }
+            const key = toDateKey(day)
+            const selected = isSameDay(day, selectedDate)
+            const isToday = isSameDay(day, today)
+            const closed = dayCellClosed(day)
+            return (
+              <button
+                key={key}
+                type="button"
+                className={[
+                  'day-cell',
+                  selected ? 'is-selected' : '',
+                  isToday ? 'is-today' : '',
+                  closed ? 'is-closed-day' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onClick={() => setSelectedDate(day)}
+              >
+                {day.getDate()}
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      <section className="calendar__day availability-editor__day">
+        <div className="day-heading">
+          <h3>{dayLabel(selectedDate, locale)}</h3>
+          {saving ? (
+            <p className="muted">{t('savingAvailability')}</p>
+          ) : null}
+        </div>
+
+        <div
+          className="availability-step"
+          role="group"
+          aria-label={t('availabilityStep')}
+        >
+          {AVAILABILITY_STEP_OPTIONS.map((step) => (
+            <button
+              key={step}
+              type="button"
+              className={`chip ${stepMinutes === step ? 'is-active' : ''}`}
+              aria-pressed={stepMinutes === step}
+              onClick={() => chooseStep(step)}
+            >
+              <span className="chip__title">{stepLabel(step)}</span>
+            </button>
+          ))}
+        </div>
+
+        {multi ? (
+          <div className="availability-legend" aria-label={t('specialists')}>
+            {specialists.map((item) => {
+              const free = specialistFreeMaps.get(item.id) ?? new Set<string>()
+              const full =
+                !dayFromTemplate(item.availability, selectedDate).closed &&
+                slotTimes.every((time) =>
+                  rangeIsFree(free, time, stepMinutes),
+                )
+              return (
+                <div key={item.id} className="availability-legend__row">
+                  <span className="availability-legend__item">
+                    <span
+                      className="availability-legend__swatch"
+                      style={{ background: item.color }}
+                      aria-hidden
+                    />
+                    {item.name}
+                  </span>
+                  <button
+                    type="button"
+                    className={`day-full-toggle ${full ? 'is-on' : 'is-off'}`}
+                    style={
+                      full
+                        ? {
+                            background: item.color,
+                            borderColor: item.color,
+                          }
+                        : {
+                            color: item.color,
+                            borderColor: item.color,
+                          }
+                    }
+                    aria-pressed={full}
+                    onClick={() =>
+                      void setSpecialistFullDay(item.id, !full)
+                    }
+                  >
+                    {t('fullDay')}
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="availability-editor__actions">
+            <button
+              type="button"
+              className={`day-full-toggle day-full-toggle--business ${
+                businessFull ? 'is-on' : 'is-off'
+              }`}
+              aria-pressed={businessFull}
+              onClick={() => void setBusinessFullDay(!businessFull)}
+            >
+              {t('fullDay')}
+            </button>
+          </div>
+        )}
+
+        <div
+          className={`day-timeline day-timeline--editor ${multi ? 'day-timeline--specialists' : ''}`}
+          style={{ height: timelineHeight }}
+          aria-label={t('availability')}
+        >
+          {hourMarks.map((mark) => (
+            <div
+              key={mark}
+              className="day-timeline__hour"
+              style={{ top: (mark - EDITOR_START) * pxPerMin }}
+            >
+              <span>{formatTimeLabel(minutesToTime(mark), locale)}</span>
+            </div>
+          ))}
+
+          {slotTimes.map((time) => {
+            const top = (timeToMinutes(time) - EDITOR_START) * pxPerMin
+            const height = Math.max(pxPerMin * stepMinutes - 2, slotRowMinPx)
+
+            if (!multi) {
+              const free =
+                !businessDay.closed &&
+                rangeIsFree(businessFree, time, stepMinutes)
+              return (
+                <button
+                  key={`${selectedKey}-${time}-${stepMinutes}`}
+                  type="button"
+                  className={`day-timeline__slot ${free ? 'is-free' : 'is-blocked'}`}
+                  style={{ top, height }}
+                  aria-pressed={free}
+                  onClick={() => void toggleBusinessSlot(time)}
+                >
+                  <strong>{formatTimeLabel(time, locale)}</strong>
+                  <span>{free ? t('freeStart') : t('blockedSlot')}</span>
+                </button>
+              )
+            }
+
+            return (
+              <div
+                key={`${selectedKey}-${time}-${stepMinutes}`}
+                className="day-timeline__multi-slot"
+                style={{ top, height }}
+              >
+                <strong className="day-timeline__multi-time">
+                  {formatTimeLabel(time, locale)}
+                </strong>
+                <div className="day-timeline__multi-toggles" role="group">
+                  {specialists.map((item) => {
+                    const free = rangeIsFree(
+                      specialistFreeMaps.get(item.id) ?? new Set(),
+                      time,
+                      stepMinutes,
+                    )
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`specialist-slot-toggle ${free ? 'is-on' : 'is-off'}`}
+                        style={
+                          free
+                            ? {
+                                background: item.color,
+                                borderColor: item.color,
+                              }
+                            : {
+                                color: item.color,
+                                borderColor: item.color,
+                              }
+                        }
+                        aria-pressed={free}
+                        title={item.name}
+                        onClick={() =>
+                          void toggleSpecialistSlot(item.id, time)
+                        }
+                      >
+                        <span
+                          className="specialist-slot-toggle__dot"
+                          style={{
+                            background: free ? 'white' : item.color,
+                          }}
+                          aria-hidden
+                        />
+                        <span className="specialist-slot-toggle__name">
+                          {item.name}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </section>
+    </div>
+  )
+}
