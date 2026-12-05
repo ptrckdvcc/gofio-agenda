@@ -91,16 +91,19 @@ export function BusinessHome({
   }
 
   function renderListActions(apt: Appointment) {
+    const hasPhone = Boolean(apt.customerPhone?.replace(/\D/g, ''))
     return (
       <div className="apt-list__actions">
-        <a
-          className="linkish"
-          href={getCustomerWhatsAppUrl(apt.customerPhone)}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {t('messageWhatsApp')}
-        </a>
+        {hasPhone ? (
+          <a
+            className="linkish"
+            href={getCustomerWhatsAppUrl(apt.customerPhone)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t('messageWhatsApp')}
+          </a>
+        ) : null}
         <button
           type="button"
           className="linkish"

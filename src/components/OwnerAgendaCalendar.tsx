@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  createOwnerAppointment,
   getMyAvailability,
   getMyClosedDates,
+  listBusinessCustomers,
+  listMyAppointmentTypes,
   listMySpecialists,
   rescheduleAppointment,
+  type BusinessCustomer,
   type PublicBusiness,
 } from '../lib/api'
 import {
   addMonths,
   bookingHorizonEnd,
   buildMonthGrid,
+  dayLabel,
   findAdjacentSelectableDay,
   formatTimeLabel,
   isBeyondBookingHorizon,
@@ -36,6 +41,11 @@ import {
 } from '../lib/openingHours'
 import { translateService, useLocale } from '../lib/i18n'
 import {
+  isValidPhoneForPrefix,
+  normalizePhoneForPrefix,
+  phonePlaceholder,
+} from '../lib/phone'
+import {
   DEFAULT_DURATION_MINUTES,
   SLOT_STEP_MINUTES,
   candidateStartTimes,
@@ -45,12 +55,21 @@ import {
   timeToMinutes,
   type BusyInterval,
 } from '../lib/slots'
-import type { Appointment, Specialist } from '../lib/types'
+import type { Appointment, AppointmentType, Specialist } from '../lib/types'
 import { Toast } from './Toast'
 
-/** Compact browse mode (~42px/hour). Move mode denser for 15-min chips. */
+/** Compact browse mode (~42px/hour). Move/create denser for 15-min chips. */
 const OWNER_VIEW_PX_PER_MIN = 0.7
 const OWNER_MOVE_PX_PER_MIN = 1.25
+
+type PendingCreate = {
+  date: string
+  time: string
+  durationMinutes: number
+  service: string
+  appointmentTypeId?: string
+  specialistId: string | null
+}
 
 type Props = {
   business: PublicBusiness
@@ -64,6 +83,7 @@ export function OwnerAgendaCalendar({
   onChanged,
 }: Props) {
   const { locale, t } = useLocale()
+  const callingPrefix = business.callingPrefix || '34'
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [selectedDate, setSelectedDate] = useState(() => new Date())
   const [closedDates, setClosedDates] = useState<string[]>(() =>
@@ -82,10 +102,28 @@ export function OwnerAgendaCalendar({
   const [specialistTemplates, setSpecialistTemplates] = useState<
     Map<string, AvailabilityTemplate>
   >(() => new Map())
+  const [appointmentTypes, setAppointmentTypes] = useState<AppointmentType[]>(
+    [],
+  )
+  const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null)
+  const [browseSpecialistId, setBrowseSpecialistId] = useState<string | null>(
+    () => business.specialists?.[0]?.id ?? null,
+  )
   const [moving, setMoving] = useState<Appointment | null>(null)
   const [targetSpecialistId, setTargetSpecialistId] = useState<string | null>(
     null,
   )
+  const [pendingCreate, setPendingCreate] = useState<PendingCreate | null>(null)
+  const [customerMode, setCustomerMode] = useState<'existing' | 'new'>(
+    'existing',
+  )
+  const [customers, setCustomers] = useState<BusinessCustomer[]>([])
+  const [customerQuery, setCustomerQuery] = useState('')
+  const [selectedCustomerPhone, setSelectedCustomerPhone] = useState<
+    string | null
+  >(null)
+  const [newName, setNewName] = useState('')
+  const [newPhone, setNewPhone] = useState('')
   const [toast, setToast] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -108,6 +146,11 @@ export function OwnerAgendaCalendar({
   )
   const hasSpecialists = specialists.length > 0
   const selectedIsHoliday = isClosedDate(selectedDate, closedDateSet)
+  const selectedType =
+    appointmentTypes.find((item) => item.id === selectedTypeId) ?? null
+  const createDurationMinutes =
+    selectedType?.durationMinutes || DEFAULT_DURATION_MINUTES
+  const createService = selectedType?.title || 'appointment'
 
   function goToDay(next: Date) {
     setSelectedDate(next)
@@ -116,8 +159,14 @@ export function OwnerAgendaCalendar({
 
   useEffect(() => {
     let cancelled = false
-    void Promise.all([getMyClosedDates(), listMySpecialists(), getMyAvailability()])
-      .then(([closed, mine, avail]) => {
+    void Promise.all([
+      getMyClosedDates(),
+      listMySpecialists(),
+      getMyAvailability(),
+      listMyAppointmentTypes(),
+      listBusinessCustomers(),
+    ])
+      .then(([closed, mine, avail, types, cust]) => {
         if (cancelled) return
         setClosedDates(normalizeClosedDates(closed.closedDates))
         setSpecialists(mine.specialists)
@@ -132,12 +181,26 @@ export function OwnerAgendaCalendar({
           )
         }
         setSpecialistTemplates(map)
+        setBrowseSpecialistId((current) => {
+          if (current && mine.specialists.some((s) => s.id === current)) {
+            return current
+          }
+          return mine.specialists[0]?.id ?? null
+        })
         setBusinessTemplate(
           normalizeAvailabilityTemplate(
             avail.availability,
             avail.openingHours || business.openingHours || DEFAULT_OPENING_HOURS,
           ),
         )
+        setAppointmentTypes(types.types)
+        setSelectedTypeId((current) => {
+          if (current && types.types.some((item) => item.id === current)) {
+            return current
+          }
+          return types.types[0]?.id ?? null
+        })
+        setCustomers(cust.customers)
       })
       .catch(() => {
         /* keep seeded state */
@@ -159,6 +222,12 @@ export function OwnerAgendaCalendar({
     ? targetSpecialistId ?? moving.specialistId ?? specialists[0]?.id ?? null
     : null
 
+  const activeSpecialistId = moving
+    ? rescheduleSpecialistId
+    : hasSpecialists
+      ? browseSpecialistId
+      : null
+
   const dayWindows = useMemo(() => {
     if (selectedIsHoliday || !isBookableDay(selectedDate)) {
       return [] as TimeWindow[]
@@ -170,44 +239,18 @@ export function OwnerAgendaCalendar({
       }
       return businessTemplate
     }
-    if (moving) {
-      if (hasSpecialists && !rescheduleSpecialistId) return [] as TimeWindow[]
-      return windowsForAvailabilityDate(
-        templateOf(rescheduleSpecialistId),
-        selectedDate,
-      )
-    }
-    if (!hasSpecialists) {
-      return windowsForAvailabilityDate(businessTemplate, selectedDate)
-    }
-    const ids = new Set(
-      dayAppointments
-        .map((a) => a.specialistId)
-        .filter((id): id is string => Boolean(id)),
+    if (hasSpecialists && !activeSpecialistId) return [] as TimeWindow[]
+    return windowsForAvailabilityDate(
+      templateOf(activeSpecialistId),
+      selectedDate,
     )
-    if (ids.size === 0) {
-      return windowsForAvailabilityDate(
-        templateOf(specialists[0]?.id ?? null),
-        selectedDate,
-      )
-    }
-    const windows: TimeWindow[] = []
-    for (const id of ids) {
-      windows.push(...windowsForAvailabilityDate(templateOf(id), selectedDate))
-    }
-    return windows.length > 0
-      ? windows
-      : windowsForAvailabilityDate(businessTemplate, selectedDate)
   }, [
     selectedIsHoliday,
     selectedDate,
-    moving,
     hasSpecialists,
+    activeSpecialistId,
     businessTemplate,
-    dayAppointments,
-    specialists,
     specialistTemplates,
-    rescheduleSpecialistId,
   ])
 
   const dayBreaks = useMemo(
@@ -216,15 +259,16 @@ export function OwnerAgendaCalendar({
   )
   const dayClosed = dayWindows.length === 0
 
-  const durationMinutes =
-    moving?.durationMinutes || DEFAULT_DURATION_MINUTES
+  const durationMinutes = moving
+    ? moving.durationMinutes || DEFAULT_DURATION_MINUTES
+    : createDurationMinutes
 
   const busyForSlots: BusyInterval[] = useMemo(() => {
     const list = appointments.filter((a) => {
       if (a.date !== selectedKey) return false
       if (moving && a.id === moving.id) return false
-      if (moving && hasSpecialists) {
-        return a.specialistId === rescheduleSpecialistId
+      if (hasSpecialists) {
+        return a.specialistId === activeSpecialistId
       }
       return true
     })
@@ -238,16 +282,27 @@ export function OwnerAgendaCalendar({
     selectedKey,
     moving,
     hasSpecialists,
-    rescheduleSpecialistId,
+    activeSpecialistId,
   ])
 
   const availableStarts = useMemo(() => {
-    if (!moving || dayClosed) return [] as string[]
+    if (dayClosed || selectedIsHoliday) return [] as string[]
+    if (hasSpecialists && !activeSpecialistId) return [] as string[]
     return candidateStartTimes(durationMinutes, dayWindows).filter(
       (time) => !overlapsBusy(time, durationMinutes, busyForSlots, selectedKey),
     )
-  }, [moving, dayClosed, durationMinutes, dayWindows, busyForSlots, selectedKey])
+  }, [
+    dayClosed,
+    selectedIsHoliday,
+    hasSpecialists,
+    activeSpecialistId,
+    durationMinutes,
+    dayWindows,
+    busyForSlots,
+    selectedKey,
+  ])
 
+  const showFreeSlots = availableStarts.length > 0
   const timelineBounds = useMemo(() => {
     const starts: number[] = dayWindows.map((w) => timeToMinutes(w.start))
     const ends: number[] = dayWindows.map((w) => timeToMinutes(w.end))
@@ -266,7 +321,8 @@ export function OwnerAgendaCalendar({
   }, [dayWindows, dayAppointments])
   const timelineStart = timelineBounds.start
   const timelineEnd = timelineBounds.end
-  const pxPerMin = moving ? OWNER_MOVE_PX_PER_MIN : OWNER_VIEW_PX_PER_MIN
+  const pxPerMin =
+    moving || showFreeSlots ? OWNER_MOVE_PX_PER_MIN : OWNER_VIEW_PX_PER_MIN
   const timelineHeight = Math.max(
     (timelineEnd - timelineStart) * pxPerMin,
     64,
@@ -278,12 +334,23 @@ export function OwnerAgendaCalendar({
     return marks
   }, [timelineStart, timelineEnd])
 
+  const filteredCustomers = useMemo(() => {
+    const q = customerQuery.trim().toLowerCase()
+    if (!q) return customers
+    return customers.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.phone.includes(q.replace(/\D/g, '')),
+    )
+  }, [customers, customerQuery])
+
   function showToast(message: string) {
     setToast(message)
     window.setTimeout(() => setToast(''), 2200)
   }
 
   function startMove(apt: Appointment) {
+    setPendingCreate(null)
     setMoving(apt)
     setTargetSpecialistId(apt.specialistId ?? specialists[0]?.id ?? null)
     const day = parseDateKey(apt.date)
@@ -294,6 +361,44 @@ export function OwnerAgendaCalendar({
   function cancelMove() {
     setMoving(null)
     setTargetSpecialistId(null)
+  }
+
+  function closeCreateSheet() {
+    setPendingCreate(null)
+    setCustomerMode(customers.length > 0 ? 'existing' : 'new')
+    setCustomerQuery('')
+    setSelectedCustomerPhone(null)
+    setNewName('')
+    setNewPhone('')
+  }
+
+  function openCreate(time: string) {
+    if (moving || busy) return
+    if (selectedIsHoliday || !isBookableDay(selectedDate)) {
+      showToast(t('holidayClosedDay'))
+      return
+    }
+    if (hasSpecialists && !browseSpecialistId) {
+      showToast(t('pickSpecialistFirst'))
+      return
+    }
+    if (!availableStarts.includes(time)) {
+      showToast(t('slotUnavailable'))
+      return
+    }
+    setCustomerMode(customers.length > 0 ? 'existing' : 'new')
+    setCustomerQuery('')
+    setSelectedCustomerPhone(null)
+    setNewName('')
+    setNewPhone('')
+    setPendingCreate({
+      date: selectedKey,
+      time,
+      durationMinutes: createDurationMinutes,
+      service: createService,
+      appointmentTypeId: selectedType?.id,
+      specialistId: hasSpecialists ? browseSpecialistId : null,
+    })
   }
 
   async function confirmMove(time: string) {
@@ -317,16 +422,76 @@ export function OwnerAgendaCalendar({
       await onChanged()
       showToast(t('rescheduleSaved'))
     } catch (err) {
-      const message = err instanceof Error ? err.message : ''
-      if (message === 'Business closed that day') {
-        showToast(t('holidayClosedDay'))
-      } else if (message === 'Slot unavailable') {
-        showToast(t('slotUnavailable'))
-      } else if (message === 'Date outside booking window') {
-        showToast(t('outsideBookingWindow'))
-      } else {
-        showToast(t('rescheduleFailed'))
+      showToast(createErrorMessage(err, 'rescheduleFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function createErrorMessage(
+    err: unknown,
+    fallback: 'rescheduleFailed' | 'createAppointmentFailed',
+  ) {
+    const message = err instanceof Error ? err.message : ''
+    if (message === 'Business closed that day') return t('holidayClosedDay')
+    if (message === 'Slot unavailable') return t('slotUnavailable')
+    if (message === 'Date outside booking window') {
+      return t('outsideBookingWindow')
+    }
+    if (message === 'Invalid phone') return t('invalidPhone')
+    if (message === 'Invalid name') return t('enterCustomerName')
+    return message || t(fallback)
+  }
+
+  async function submitCreate() {
+    if (!pendingCreate || busy) return
+
+    let customerName = ''
+    let customerPhone: string | undefined
+
+    if (customerMode === 'existing') {
+      const picked = customers.find((c) => c.phone === selectedCustomerPhone)
+      if (!picked) {
+        showToast(t('enterCustomerName'))
+        return
       }
+      customerName = picked.name
+      customerPhone = picked.phone
+    } else {
+      customerName = newName.trim()
+      if (customerName.length < 2) {
+        showToast(t('enterCustomerName'))
+        return
+      }
+      const rawPhone = newPhone.trim()
+      if (rawPhone) {
+        if (!isValidPhoneForPrefix(rawPhone, callingPrefix)) {
+          showToast(t('invalidPhone'))
+          return
+        }
+        customerPhone = normalizePhoneForPrefix(rawPhone, callingPrefix)
+      }
+    }
+
+    setBusy(true)
+    try {
+      await createOwnerAppointment({
+        date: pendingCreate.date,
+        time: pendingCreate.time,
+        customerName,
+        customerPhone,
+        service: pendingCreate.service,
+        appointmentTypeId: pendingCreate.appointmentTypeId,
+        durationMinutes: pendingCreate.durationMinutes,
+        specialistId: pendingCreate.specialistId || undefined,
+      })
+      closeCreateSheet()
+      const refreshed = await listBusinessCustomers().catch(() => null)
+      if (refreshed) setCustomers(refreshed.customers)
+      await onChanged()
+      showToast(t('appointmentCreated'))
+    } catch (err) {
+      showToast(createErrorMessage(err, 'createAppointmentFailed'))
     } finally {
       setBusy(false)
     }
@@ -336,6 +501,10 @@ export function OwnerAgendaCalendar({
     if (!id) return ''
     return specialists.find((s) => s.id === id)?.name ?? ''
   }
+
+  const specialistPickerId = moving
+    ? rescheduleSpecialistId
+    : browseSpecialistId
 
   return (
     <section className="owner-agenda slide-up">
@@ -418,7 +587,28 @@ export function OwnerAgendaCalendar({
         </div>
       </section>
 
-      {moving && hasSpecialists ? (
+      {!moving && appointmentTypes.length > 0 ? (
+        <section className="type-picker" aria-label={t('pickType')}>
+          <div className="service-row" role="list">
+            {appointmentTypes.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="listitem"
+                className={`chip ${selectedTypeId === item.id ? 'is-active' : ''}`}
+                onClick={() => setSelectedTypeId(item.id)}
+              >
+                <span className="chip__title">{item.title}</span>
+                <span className="chip__meta">
+                  {formatDurationLabel(item.durationMinutes, locale)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {hasSpecialists ? (
         <section className="type-picker" aria-label={t('pickSpecialist')}>
           <div className="service-row" role="list">
             {specialists.map((item) => (
@@ -426,8 +616,11 @@ export function OwnerAgendaCalendar({
                 key={item.id}
                 type="button"
                 role="listitem"
-                className={`chip ${rescheduleSpecialistId === item.id ? 'is-active' : ''}`}
-                onClick={() => setTargetSpecialistId(item.id)}
+                className={`chip ${specialistPickerId === item.id ? 'is-active' : ''}`}
+                onClick={() => {
+                  if (moving) setTargetSpecialistId(item.id)
+                  else setBrowseSpecialistId(item.id)
+                }}
               >
                 <span className="chip__title">{item.name}</span>
               </button>
@@ -450,6 +643,8 @@ export function OwnerAgendaCalendar({
         >
           {moving ? (
             <p className="muted">{t('pickNewSlot')}</p>
+          ) : showFreeSlots ? (
+            <p className="muted">{t('pickCreateSlot')}</p>
           ) : dayAppointments.length === 0 ? (
             <p className="muted">{t('noAppointmentsThisDay')}</p>
           ) : null}
@@ -480,12 +675,20 @@ export function OwnerAgendaCalendar({
           <p className="muted empty-state">{t('closedDay')}</p>
         ) : selectedIsHoliday && moving ? (
           <p className="muted empty-state">{t('holidayClosedDay')}</p>
+        ) : hasSpecialists && !activeSpecialistId ? (
+          <p className="muted empty-state">{t('pickSpecialistFirst')}</p>
         ) : (
           <div
             className="day-timeline"
             style={{ height: timelineHeight }}
-            role={moving ? 'radiogroup' : 'list'}
-            aria-label={moving ? t('pickNewSlot') : t('manageAppointments')}
+            role={moving || showFreeSlots ? 'radiogroup' : 'list'}
+            aria-label={
+              moving
+                ? t('pickNewSlot')
+                : showFreeSlots
+                  ? t('pickCreateSlot')
+                  : t('manageAppointments')
+            }
           >
             {hourMarks.map((mark) => (
               <div
@@ -546,37 +749,149 @@ export function OwnerAgendaCalendar({
               )
             })}
 
-            {moving
-              ? availableStarts.map((time) => {
-                  const top =
-                    (timeToMinutes(time) - timelineStart) * pxPerMin
-                  const height = Math.max(
-                    SLOT_STEP_MINUTES * pxPerMin - 2,
-                    16,
-                  )
-                  return (
-                    <button
-                      key={time}
-                      type="button"
-                      role="radio"
-                      aria-checked={false}
-                      className="day-timeline__slot"
-                      style={{ top, height }}
-                      disabled={busy}
-                      onClick={() => void confirmMove(time)}
-                    >
-                      <strong>{formatTimeLabel(time, locale)}</strong>
-                      <span>
-                        {t('freeStart')} ·{' '}
-                        {formatDurationLabel(durationMinutes, locale)}
-                      </span>
-                    </button>
-                  )
-                })
-              : null}
+            {availableStarts.map((time) => {
+              const top = (timeToMinutes(time) - timelineStart) * pxPerMin
+              const height = Math.max(SLOT_STEP_MINUTES * pxPerMin - 2, 16)
+              return (
+                <button
+                  key={time}
+                  type="button"
+                  role="radio"
+                  aria-checked={false}
+                  className="day-timeline__slot"
+                  style={{ top, height }}
+                  disabled={busy}
+                  onClick={() => {
+                    if (moving) void confirmMove(time)
+                    else openCreate(time)
+                  }}
+                >
+                  <strong>{formatTimeLabel(time, locale)}</strong>
+                  <span>
+                    {t('freeStart')} ·{' '}
+                    {formatDurationLabel(durationMinutes, locale)}
+                  </span>
+                </button>
+              )
+            })}
           </div>
         )}
       </section>
+
+      {pendingCreate ? (
+        <div className="sheet-backdrop" onClick={closeCreateSheet}>
+          <div
+            className="sheet owner-agenda__create-sheet"
+            role="dialog"
+            aria-label={t('createAppointmentTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('createAppointmentTitle')}</h3>
+            <p className="sheet__when">
+              {t('createAppointmentWhen', {
+                date: dayLabel(parseDateKey(pendingCreate.date), locale),
+                time: formatTimeLabel(pendingCreate.time, locale),
+              })}
+            </p>
+
+            <div className="availability-step" role="group">
+              <button
+                type="button"
+                className={`chip ${customerMode === 'existing' ? 'is-active' : ''}`}
+                aria-pressed={customerMode === 'existing'}
+                onClick={() => setCustomerMode('existing')}
+              >
+                <span className="chip__title">{t('existingCustomer')}</span>
+              </button>
+              <button
+                type="button"
+                className={`chip ${customerMode === 'new' ? 'is-active' : ''}`}
+                aria-pressed={customerMode === 'new'}
+                onClick={() => setCustomerMode('new')}
+              >
+                <span className="chip__title">{t('newCustomer')}</span>
+              </button>
+            </div>
+
+            {customerMode === 'existing' ? (
+              <div className="owner-agenda__customers">
+                <label className="field">
+                  <span>{t('searchCustomers')}</span>
+                  <input
+                    type="search"
+                    value={customerQuery}
+                    onChange={(e) => setCustomerQuery(e.target.value)}
+                    autoComplete="off"
+                  />
+                </label>
+                {filteredCustomers.length === 0 ? (
+                  <p className="muted">{t('noCustomersYet')}</p>
+                ) : (
+                  <ul className="owner-agenda__customer-list" role="listbox">
+                    {filteredCustomers.map((c) => (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={selectedCustomerPhone === c.phone}
+                          className={`owner-agenda__customer ${
+                            selectedCustomerPhone === c.phone ? 'is-active' : ''
+                          }`}
+                          onClick={() => setSelectedCustomerPhone(c.phone)}
+                        >
+                          <strong>{c.name}</strong>
+                          <span>{c.phone}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : (
+              <div className="owner-agenda__new-customer">
+                <label className="field">
+                  <span>{t('fullName')}</span>
+                  <input
+                    type="text"
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder={t('namePlaceholder')}
+                    autoComplete="name"
+                  />
+                </label>
+                <label className="field">
+                  <span>{t('phoneOptional')}</span>
+                  <input
+                    type="tel"
+                    value={newPhone}
+                    onChange={(e) => setNewPhone(e.target.value)}
+                    placeholder={phonePlaceholder(callingPrefix)}
+                    autoComplete="tel"
+                  />
+                </label>
+                <p className="muted field-help">{t('walkInPhoneOptional')}</p>
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={busy}
+              onClick={() => void submitCreate()}
+            >
+              {t('createAppointmentAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={closeCreateSheet}
+            >
+              {t('cancel')}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {toast ? <Toast message={toast} /> : null}
     </section>

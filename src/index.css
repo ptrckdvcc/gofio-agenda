@@ -1055,6 +1055,51 @@ a.eyebrow--link:focus-visible {
   z-index: 4;
 }
 
+.owner-agenda__create-sheet .availability-step {
+  margin: 0 0 12px;
+}
+
+.owner-agenda__customers,
+.owner-agenda__new-customer {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.owner-agenda__customer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.owner-agenda__customer {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface, #fff);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.owner-agenda__customer span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.owner-agenda__customer.is-active {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 12%, white);
+}
+
 .sheet-backdrop {
   position: fixed;
   inset: 0;

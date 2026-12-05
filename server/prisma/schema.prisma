@@ -78,8 +78,10 @@ model AppointmentType {
 model Appointment {
   id                String   @id @default(cuid())
   businessId        String
-  customerId        String
-  customerPhone     String
+  /// Null for owner walk-ins with no phone (no customer account).
+  customerId        String?
+  /// Empty when walk-in / owner-only (no phone).
+  customerPhone     String   @default("")
   customerName      String
   date              String
   time              String
@@ -90,7 +92,7 @@ model Appointment {
   createdAt         DateTime @default(now())
 
   business        Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  customer        Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer        Customer?        @relation(fields: [customerId], references: [id], onDelete: Cascade)
   appointmentType AppointmentType? @relation(fields: [appointmentTypeId], references: [id], onDelete: SetNull)
   specialist      Specialist?      @relation(fields: [specialistId], references: [id], onDelete: SetNull)
 

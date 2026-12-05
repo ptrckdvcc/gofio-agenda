@@ -311,6 +311,37 @@ export function createAppointment(input: {
   })
 }
 
+export type BusinessCustomer = {
+  id: string
+  phone: string
+  name: string
+}
+
+export function listBusinessCustomers() {
+  return request<{ customers: BusinessCustomer[] }>(
+    '/api/business/me/customers',
+  )
+}
+
+export function createOwnerAppointment(input: {
+  date: string
+  time: string
+  customerName: string
+  customerPhone?: string
+  service?: string
+  appointmentTypeId?: string
+  durationMinutes?: number
+  specialistId?: string
+}) {
+  return request<{ appointment: Appointment }>(
+    '/api/business/me/appointments',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  )
+}
+
 export function deleteAppointment(id: string) {
   return request<{ ok: true }>(`/api/appointments/${id}`, { method: 'DELETE' })
 }
