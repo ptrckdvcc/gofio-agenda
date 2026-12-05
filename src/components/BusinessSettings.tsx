@@ -23,8 +23,6 @@ import {
   setCallingPrefix,
 } from '../lib/storage'
 import type { AppointmentType, Session } from '../lib/types'
-import { ClosedDaysEditor } from './ClosedDaysEditor'
-import { SpecialistsAvailabilityPanel } from './SpecialistsAvailabilityPanel'
 import { Toast } from './Toast'
 
 /** Placeholder only — never a real token; keeps the password field non-empty when saved. */
@@ -338,13 +336,6 @@ export function BusinessSettings({
           </button>
         </form>
       </section>
-
-      <SpecialistsAvailabilityPanel
-        business={business}
-        onBusinessTouch={flashSaved}
-      />
-
-      <ClosedDaysEditor onSaved={flashSaved} />
 
       <section className="panel slide-up delay-1">
         <h2>{t('maxUpcomingAppointments')}</h2>
