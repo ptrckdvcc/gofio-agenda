@@ -1041,18 +1041,34 @@ a.eyebrow--link:focus-visible {
   font-size: 1.05rem;
 }
 
+/* Portaled to document.body — must not affect Settings scroll/layout. */
 .toast {
   position: fixed;
   left: 50%;
   bottom: calc(24px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
+  margin: 0;
   background: var(--ink);
   color: white;
   padding: 12px 18px;
   border-radius: 999px;
   font-weight: 600;
-  z-index: 30;
-  animation: fade-in 180ms ease;
+  z-index: 80;
+  pointer-events: none;
+  max-width: min(22rem, calc(100vw - 32px));
+  text-align: center;
+  animation: toast-in 180ms ease;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
 }
 
 .portrait-gate {
@@ -1385,19 +1401,47 @@ a.eyebrow--link:focus-visible {
   width: 100%;
 }
 
-.availability-legend__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-
 .availability-legend {
   flex-direction: column;
   align-items: stretch;
 }
 
-.linkish.is-active-link {
-  color: var(--brand-dark);
+.day-full-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
   font-weight: 700;
+  line-height: 1.1;
+  background: transparent;
+  color: var(--ink);
+  transition: background 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+.day-full-toggle.is-on {
+  color: white;
+}
+
+.day-full-toggle.is-off {
+  background: rgba(255, 255, 255, 0.92);
+  opacity: 0.85;
+}
+
+.day-full-toggle--business {
+  border-color: var(--brand);
+  color: var(--brand-dark);
+}
+
+.day-full-toggle--business.is-on {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: white;
+}
+
+.day-full-toggle--business.is-off {
+  background: white;
 }

@@ -286,6 +286,10 @@ export function AvailabilityEditor({
     return t('availabilityStep60')
   }
 
+  const businessFull =
+    !businessDay.closed &&
+    slotTimes.every((time) => rangeIsFree(businessFree, time, stepMinutes))
+
   return (
     <div className="availability-editor">
       <section className="calendar__month availability-editor__month">
@@ -369,22 +373,27 @@ export function AvailabilityEditor({
                     />
                     {item.name}
                   </span>
-                  <div className="availability-legend__actions">
-                    <button
-                      type="button"
-                      className={`linkish ${full ? 'is-active-link' : ''}`}
-                      onClick={() => void setSpecialistFullDay(item.id, true)}
-                    >
-                      {t('specialistDayOn')}
-                    </button>
-                    <button
-                      type="button"
-                      className="linkish linkish--danger"
-                      onClick={() => void setSpecialistFullDay(item.id, false)}
-                    >
-                      {t('specialistDayOff')}
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className={`day-full-toggle ${full ? 'is-on' : 'is-off'}`}
+                    style={
+                      full
+                        ? {
+                            background: item.color,
+                            borderColor: item.color,
+                          }
+                        : {
+                            color: item.color,
+                            borderColor: item.color,
+                          }
+                    }
+                    aria-pressed={full}
+                    onClick={() =>
+                      void setSpecialistFullDay(item.id, !full)
+                    }
+                  >
+                    {t('fullDay')}
+                  </button>
                 </div>
               )
             })}
@@ -393,17 +402,13 @@ export function AvailabilityEditor({
           <div className="availability-editor__actions">
             <button
               type="button"
-              className="chip"
-              onClick={() => void setBusinessFullDay(true)}
+              className={`day-full-toggle day-full-toggle--business ${
+                businessFull ? 'is-on' : 'is-off'
+              }`}
+              aria-pressed={businessFull}
+              onClick={() => void setBusinessFullDay(!businessFull)}
             >
-              <span className="chip__title">{t('businessDayOn')}</span>
-            </button>
-            <button
-              type="button"
-              className="chip"
-              onClick={() => void setBusinessFullDay(false)}
-            >
-              <span className="chip__title">{t('businessDayOff')}</span>
+              {t('fullDay')}
             </button>
           </div>
         )}

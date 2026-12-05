@@ -50,6 +50,7 @@ import type {
   Session,
   Specialist,
 } from '../lib/types'
+import { Toast } from './Toast'
 
 type Props = {
   session: Session | null
@@ -943,7 +944,7 @@ export function BookingCalendar({
         </div>
       ) : null}
 
-      {toast ? <div className="toast">{toast}</div> : null}
+      {toast ? <Toast message={toast} /> : null}
     </main>
   )
 }

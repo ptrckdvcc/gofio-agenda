@@ -21,6 +21,7 @@ import {
   AvailabilityEditor,
   type EditorSpecialist,
 } from './AvailabilityEditor'
+import { Toast } from './Toast'
 
 type SpecialistRow = Specialist & { availability: AvailabilityTemplate }
 
@@ -477,7 +478,7 @@ export function SpecialistsAvailabilityPanel({
         />
       </section>
 
-      {toast ? <div className="toast">{toast}</div> : null}
+      {toast ? <Toast message={toast} /> : null}
     </div>
   )
 }

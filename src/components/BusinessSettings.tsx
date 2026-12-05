@@ -24,6 +24,7 @@ import {
 } from '../lib/storage'
 import type { AppointmentType, Session } from '../lib/types'
 import { SpecialistsAvailabilityPanel } from './SpecialistsAvailabilityPanel'
+import { Toast } from './Toast'
 
 /** Placeholder only — never a real token; keeps the password field non-empty when saved. */
 const ACCESS_TOKEN_MASK = '************'
@@ -611,7 +612,7 @@ export function BusinessSettings({
         </div>
       </section>
 
-      {saved ? <div className="toast">{t('settingsSaved')}</div> : null}
+      {saved ? <Toast message={t('settingsSaved')} /> : null}
     </main>
   )
 }
