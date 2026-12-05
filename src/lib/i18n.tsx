@@ -107,6 +107,29 @@ const messages = {
     hoursMaxPauses: 'Máximo 3 pausas al día.',
     hoursInvalid: 'Revisa las horas: la apertura y cada pausa deben ser válidas.',
     saveOpeningHours: 'Guardar horario',
+    specialists: 'Especialistas',
+    specialistsHelp:
+      'Añade especialistas por nombre. Si no hay ninguno, editas la disponibilidad del negocio.',
+    specialistName: 'Nombre',
+    specialistNamePlaceholder: 'Ana',
+    specialistNameRequired: 'Introduce un nombre.',
+    addSpecialist: 'Añadir especialista',
+    noSpecialistsYet: 'Sin especialistas: la disponibilidad es del negocio.',
+    editingAvailability: 'Editando',
+    availability: 'Disponibilidad',
+    availabilityBusinessHelp:
+      'Plantilla de 14 días (2 semanas) que se repite. Toca un día y activa o bloquea franjas de 15 minutos.',
+    availabilitySpecialistHelp:
+      'Disponibilidad de {name}. Misma cuadrícula de 14 días; el patrón de 2 semanas se repite.',
+    availabilityRollingHelp:
+      'Próximos 14 días desde hoy. Sin navegación de mes: la ventana avanza cada día.',
+    availabilityToggleHelp:
+      'Toca una franja de 15 min para marcarla libre o bloqueada.',
+    savingAvailability: 'Guardando…',
+    dayOpen: 'Abrir día',
+    blockedSlot: 'Bloqueado',
+    pickSpecialist: 'Especialista',
+    pickSpecialistFirst: 'Elige un especialista para ver horarios.',
     dayClosed: 'Cerrado este día',
     weekdaySun: 'Domingo',
     weekdayMon: 'Lunes',
@@ -259,6 +282,29 @@ const messages = {
     hoursMaxPauses: 'Maximum 3 pauses per day.',
     hoursInvalid: 'Check the times: opening hours and each pause must be valid.',
     saveOpeningHours: 'Save hours',
+    specialists: 'Specialists',
+    specialistsHelp:
+      'Add specialists by name. With none, you edit business availability.',
+    specialistName: 'Name',
+    specialistNamePlaceholder: 'Ana',
+    specialistNameRequired: 'Enter a name.',
+    addSpecialist: 'Add specialist',
+    noSpecialistsYet: 'No specialists yet — availability is for the business.',
+    editingAvailability: 'Editing',
+    availability: 'Availability',
+    availabilityBusinessHelp:
+      'A repeating 14-day (2-week) template. Tap a day, then toggle 15-minute free or blocked slots.',
+    availabilitySpecialistHelp:
+      'Availability for {name}. Same 14-day grid; the 2-week pattern repeats.',
+    availabilityRollingHelp:
+      'Next 14 days from today. No month navigation — the window rolls forward each day.',
+    availabilityToggleHelp:
+      'Tap a 15-minute slot to mark it free or blocked.',
+    savingAvailability: 'Saving…',
+    dayOpen: 'Open day',
+    blockedSlot: 'Blocked',
+    pickSpecialist: 'Specialist',
+    pickSpecialistFirst: 'Pick a specialist to see times.',
     dayClosed: 'Closed this day',
     weekdaySun: 'Sunday',
     weekdayMon: 'Monday',

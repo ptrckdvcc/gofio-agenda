@@ -16,9 +16,14 @@ import { encryptSecret } from './crypto.js'
 import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
 import {
+  normalizeAvailabilityTemplate,
+  openingHoursFromTemplate,
+  windowsForAvailabilityDate,
+  type AvailabilityTemplate,
+} from './availability.js'
+import {
   DEFAULT_OPENING_HOURS,
   normalizeOpeningHours,
-  windowsForDate,
   type OpeningHours,
 } from './openingHours.js'
 import {
@@ -28,6 +33,70 @@ import {
   overlapsBusy,
 } from './slots.js'
 import { ensureDemoBusiness } from './seed.js'
+
+function publicSpecialist(specialist: {
+  id: string
+  name: string
+  sortOrder: number
+}) {
+  return {
+    id: specialist.id,
+    name: specialist.name,
+    sortOrder: specialist.sortOrder,
+  }
+}
+
+async function resolveAvailabilityTemplate(
+  businessId: string,
+  specialistId?: string | null,
+): Promise<{
+  template: AvailabilityTemplate
+  openingHours: OpeningHours
+  specialistId: string | null
+}> {
+  const business = await prisma.business.findUnique({
+    where: { id: businessId },
+    select: { openingHours: true, availability: true },
+  })
+  if (!business) {
+    const template = normalizeAvailabilityTemplate(
+      null,
+      DEFAULT_OPENING_HOURS,
+    )
+    return {
+      template,
+      openingHours: openingHoursFromTemplate(template),
+      specialistId: null,
+    }
+  }
+  if (specialistId) {
+    const specialist = await prisma.specialist.findFirst({
+      where: { id: specialistId, businessId },
+      select: { id: true, availability: true },
+    })
+    if (!specialist) {
+      throw new Error('SPECIALIST_NOT_FOUND')
+    }
+    const template = normalizeAvailabilityTemplate(
+      specialist.availability,
+      business.openingHours ?? DEFAULT_OPENING_HOURS,
+    )
+    return {
+      template,
+      openingHours: openingHoursFromTemplate(template),
+      specialistId: specialist.id,
+    }
+  }
+  const template = normalizeAvailabilityTemplate(
+    business.availability,
+    business.openingHours ?? DEFAULT_OPENING_HOURS,
+  )
+  return {
+    template,
+    openingHours: openingHoursFromTemplate(template),
+    specialistId: null,
+  }
+}
 
 const app = express()
 app.use(cors({ origin: true }))
@@ -48,17 +117,25 @@ function clampMaxUpcoming(value: number) {
   )
 }
 
-function publicBusiness(business: {
-  id: string
-  name: string
-  address: string
-  category: string
-  services: string[]
-  callingPrefix: string
-  phone: string
-  openingHours?: unknown
-  maxUpcomingAppointments?: number | null
-}) {
+function publicBusiness(
+  business: {
+    id: string
+    name: string
+    address: string
+    category: string
+    services: string[]
+    callingPrefix: string
+    phone: string
+    openingHours?: unknown
+    availability?: unknown
+    maxUpcomingAppointments?: number | null
+  },
+  specialists: { id: string; name: string; sortOrder: number }[] = [],
+) {
+  const template = normalizeAvailabilityTemplate(
+    business.availability,
+    business.openingHours ?? DEFAULT_OPENING_HOURS,
+  )
   return {
     id: business.id,
     name: business.name,
@@ -68,12 +145,27 @@ function publicBusiness(business: {
     callingPrefix: business.callingPrefix,
     phone: business.phone,
     openingHours: normalizeOpeningHours(
-      business.openingHours ?? DEFAULT_OPENING_HOURS,
+      business.openingHours ?? openingHoursFromTemplate(template),
     ),
+    availability: template,
+    specialists: specialists.map(publicSpecialist),
     maxUpcomingAppointments: clampMaxUpcoming(
       business.maxUpcomingAppointments ?? MIN_UPCOMING_APPOINTMENTS,
     ),
   }
+}
+
+async function loadPublicBusiness(businessId: string) {
+  const business = await prisma.business.findUnique({
+    where: { id: businessId },
+  })
+  if (!business) return null
+  const specialists = await prisma.specialist.findMany({
+    where: { businessId },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    select: { id: true, name: true, sortOrder: true },
+  })
+  return publicBusiness(business, specialists)
 }
 
 app.get('/api/health', (_req, res) => {
@@ -84,10 +176,12 @@ app.get('/api/business/public', async (_req, res) => {
   try {
     // After migrate-only deploys the Business table can be empty — seed demo owner.
     const business = await ensureDemoBusiness()
-    res.json(publicBusiness(business))
+    const payload = await loadPublicBusiness(business.id)
+    res.json(payload ?? publicBusiness(business, []))
   } catch (err) {
     // Shared Neon may lag a Preview deploy before migrate finishes; never hang the UI.
     console.error('public business failed', err)
+    const template = normalizeAvailabilityTemplate(null, DEFAULT_OPENING_HOURS)
     res.json({
       id: 'biz-studio-teal',
       name: 'Studio Teal',
@@ -97,6 +191,8 @@ app.get('/api/business/public', async (_req, res) => {
       callingPrefix: '34',
       phone: '34624995407',
       openingHours: DEFAULT_OPENING_HOURS,
+      availability: template,
+      specialists: [],
       maxUpcomingAppointments: MIN_UPCOMING_APPOINTMENTS,
     })
   }
@@ -108,14 +204,12 @@ app.get('/api/business/me', requireBusiness, async (req, res) => {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
-  const business = await prisma.business.findUnique({
-    where: { id: req.user.businessId },
-  })
-  if (!business) {
+  const payload = await loadPublicBusiness(req.user.businessId)
+  if (!payload) {
     res.status(404).json({ error: 'Not found' })
     return
   }
-  res.json({ business: publicBusiness(business) })
+  res.json({ business: payload })
 })
 
 app.patch('/api/business/me', requireBusiness, async (req, res) => {
@@ -182,6 +276,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
       phone: business.phone,
       name: business.name,
     })
+    const payload = await loadPublicBusiness(business.id)
     res.json({
       token,
       session: {
@@ -189,7 +284,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
         phone: business.phone,
         name: business.name,
       },
-      business: publicBusiness(business),
+      business: payload ?? publicBusiness(business, []),
     })
   } catch {
     res.status(409).json({ error: 'Phone already in use' })
@@ -383,28 +478,271 @@ app.delete(
   },
 )
 
+app.get('/api/business/me/specialists', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const specialists = await prisma.specialist.findMany({
+    where: { businessId: req.user.businessId },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+  })
+  res.json({
+    specialists: specialists.map((item) => ({
+      ...publicSpecialist(item),
+      availability: normalizeAvailabilityTemplate(
+        item.availability,
+        DEFAULT_OPENING_HOURS,
+      ),
+    })),
+  })
+})
+
+app.post('/api/business/me/specialists', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const body = z.object({ name: z.string().min(1).max(80) }).safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  const business = await prisma.business.findUnique({
+    where: { id: req.user.businessId },
+    select: { openingHours: true, availability: true },
+  })
+  const seedTemplate = normalizeAvailabilityTemplate(
+    business?.availability,
+    business?.openingHours ?? DEFAULT_OPENING_HOURS,
+  )
+  const count = await prisma.specialist.count({
+    where: { businessId: req.user.businessId },
+  })
+  const created = await prisma.specialist.create({
+    data: {
+      businessId: req.user.businessId,
+      name: body.data.name.trim(),
+      sortOrder: count,
+      availability: seedTemplate,
+    },
+  })
+  res.status(201).json({
+    specialist: {
+      ...publicSpecialist(created),
+      availability: seedTemplate,
+    },
+  })
+})
+
+app.patch(
+  '/api/business/me/specialists/:id',
+  requireBusiness,
+  async (req, res) => {
+    if (req.user?.role !== 'business') {
+      res.status(403).json({ error: 'Forbidden' })
+      return
+    }
+    const body = z
+      .object({
+        name: z.string().min(1).max(80).optional(),
+        availability: z.unknown().optional(),
+      })
+      .safeParse(req.body)
+    if (!body.success) {
+      res.status(400).json({ error: 'Invalid payload' })
+      return
+    }
+    const existing = await prisma.specialist.findFirst({
+      where: { id: req.params.id, businessId: req.user.businessId },
+    })
+    if (!existing) {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
+    const business = await prisma.business.findUnique({
+      where: { id: req.user.businessId },
+      select: { openingHours: true },
+    })
+    const data: { name?: string; availability?: AvailabilityTemplate } = {}
+    if (body.data.name !== undefined) data.name = body.data.name.trim()
+    if (body.data.availability !== undefined) {
+      data.availability = normalizeAvailabilityTemplate(
+        body.data.availability,
+        business?.openingHours ?? DEFAULT_OPENING_HOURS,
+      )
+    }
+    const updated = await prisma.specialist.update({
+      where: { id: existing.id },
+      data,
+    })
+    res.json({
+      specialist: {
+        ...publicSpecialist(updated),
+        availability: normalizeAvailabilityTemplate(
+          updated.availability,
+          business?.openingHours ?? DEFAULT_OPENING_HOURS,
+        ),
+      },
+    })
+  },
+)
+
+app.delete(
+  '/api/business/me/specialists/:id',
+  requireBusiness,
+  async (req, res) => {
+    if (req.user?.role !== 'business') {
+      res.status(403).json({ error: 'Forbidden' })
+      return
+    }
+    const existing = await prisma.specialist.findFirst({
+      where: { id: req.params.id, businessId: req.user.businessId },
+    })
+    if (!existing) {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
+    await prisma.specialist.delete({ where: { id: existing.id } })
+    res.json({ ok: true })
+  },
+)
+
+/** Owner: business-level biweekly availability (when no specialists). */
+app.get('/api/business/me/availability', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  try {
+    const resolved = await resolveAvailabilityTemplate(req.user.businessId)
+    res.json({
+      availability: resolved.template,
+      openingHours: resolved.openingHours,
+    })
+  } catch (err) {
+    console.error('owner availability failed', err)
+    res.status(500).json({ error: 'Failed to load availability' })
+  }
+})
+
+app.put('/api/business/me/availability', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const body = z.object({ availability: z.unknown() }).safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  const current = await prisma.business.findUnique({
+    where: { id: req.user.businessId },
+    select: { openingHours: true },
+  })
+  if (!current) {
+    res.status(404).json({ error: 'Not found' })
+    return
+  }
+  const template = normalizeAvailabilityTemplate(
+    body.data.availability,
+    current.openingHours ?? DEFAULT_OPENING_HOURS,
+  )
+  const mirrored = openingHoursFromTemplate(template)
+  await prisma.business.update({
+    where: { id: req.user.businessId },
+    data: {
+      availability: template,
+      openingHours: mirrored,
+    },
+  })
+  res.json({ availability: template, openingHours: mirrored })
+})
+
 /** Busy slots only — no customer PII. Includes duration for adaptive overlap. */
 app.get('/api/business/:id/availability', async (req, res) => {
   try {
-    const [slots, business] = await Promise.all([
-      prisma.appointment.findMany({
-        where: { businessId: req.params.id },
-        select: { date: true, time: true, durationMinutes: true },
-      }),
-      prisma.business.findUnique({
-        where: { id: req.params.id },
-        select: { openingHours: true },
-      }),
-    ])
+    const specialistId =
+      typeof req.query.specialistId === 'string' && req.query.specialistId
+        ? req.query.specialistId
+        : null
+    const specialists = await prisma.specialist.findMany({
+      where: { businessId: req.params.id },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, name: true, sortOrder: true },
+    })
+    if (specialists.length > 0 && !specialistId) {
+      res.json({
+        slots: [],
+        specialists: specialists.map(publicSpecialist),
+        openingHours: DEFAULT_OPENING_HOURS,
+        availability: normalizeAvailabilityTemplate(null, DEFAULT_OPENING_HOURS),
+        requiresSpecialist: true,
+      })
+      return
+    }
+    if (specialists.length > 0 && specialistId) {
+      const known = specialists.some((item) => item.id === specialistId)
+      if (!known) {
+        res.status(400).json({ error: 'Unknown specialist' })
+        return
+      }
+    }
+    const resolved = await resolveAvailabilityTemplate(
+      req.params.id,
+      specialistId,
+    )
+    const slots = await prisma.appointment.findMany({
+      where: {
+        businessId: req.params.id,
+        ...(specialistId
+          ? { specialistId }
+          : specialists.length === 0
+            ? { specialistId: null }
+            : {}),
+      },
+      select: {
+        date: true,
+        time: true,
+        durationMinutes: true,
+        specialistId: true,
+      },
+    })
     res.json({
       slots,
-      openingHours: normalizeOpeningHours(
-        business?.openingHours ?? DEFAULT_OPENING_HOURS,
-      ),
+      specialists: specialists.map(publicSpecialist),
+      openingHours: resolved.openingHours,
+      availability: resolved.template,
+      requiresSpecialist: specialists.length > 0,
+      specialistId: resolved.specialistId,
     })
   } catch (err) {
     console.error('availability failed', err)
-    res.json({ slots: [], openingHours: DEFAULT_OPENING_HOURS })
+    if (err instanceof Error && err.message === 'SPECIALIST_NOT_FOUND') {
+      res.status(400).json({ error: 'Unknown specialist' })
+      return
+    }
+    res.json({
+      slots: [],
+      specialists: [],
+      openingHours: DEFAULT_OPENING_HOURS,
+      availability: normalizeAvailabilityTemplate(null, DEFAULT_OPENING_HOURS),
+      requiresSpecialist: false,
+    })
+  }
+})
+
+app.get('/api/business/:id/specialists', async (req, res) => {
+  try {
+    const specialists = await prisma.specialist.findMany({
+      where: { businessId: req.params.id },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, name: true, sortOrder: true },
+    })
+    res.json({ specialists: specialists.map(publicSpecialist) })
+  } catch (err) {
+    console.error('specialists failed', err)
+    res.json({ specialists: [] })
   }
 })
 
@@ -507,10 +845,11 @@ app.post('/api/auth/business/login', async (req, res) => {
     phone: business.phone,
     name: business.name,
   })
+  const payload = await loadPublicBusiness(business.id)
   res.json({
     token,
     session: { role: 'business', phone: business.phone, name: business.name },
-    business: publicBusiness(business),
+    business: payload ?? publicBusiness(business, []),
   })
 })
 
@@ -587,6 +926,7 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
       service: z.string().min(1).optional(),
       appointmentTypeId: z.string().min(1).optional(),
       durationMinutes: z.number().int().optional(),
+      specialistId: z.string().min(1).optional(),
     })
     .safeParse(req.body)
   if (!body.success) {
@@ -631,12 +971,33 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
 
   const studio = await prisma.business.findUnique({
     where: { id: body.data.businessId },
-    select: { openingHours: true, maxUpcomingAppointments: true },
+    select: { maxUpcomingAppointments: true },
   })
   if (!studio) {
     res.status(404).json({ error: 'Business not found' })
     return
   }
+
+  const specialists = await prisma.specialist.findMany({
+    where: { businessId: body.data.businessId },
+    select: { id: true },
+  })
+  let specialistId: string | null = null
+  if (specialists.length > 0) {
+    if (!body.data.specialistId) {
+      res.status(400).json({ error: 'Specialist required' })
+      return
+    }
+    if (!specialists.some((item) => item.id === body.data.specialistId)) {
+      res.status(400).json({ error: 'Unknown specialist' })
+      return
+    }
+    specialistId = body.data.specialistId
+  } else if (body.data.specialistId) {
+    res.status(400).json({ error: 'Unknown specialist' })
+    return
+  }
+
   const maxUpcoming = clampMaxUpcoming(studio.maxUpcomingAppointments)
   const upcomingCount = await prisma.appointment.count({
     where: {
@@ -652,8 +1013,19 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
     })
     return
   }
-  const dayWindows = windowsForDate(
-    normalizeOpeningHours(studio.openingHours),
+
+  let resolved
+  try {
+    resolved = await resolveAvailabilityTemplate(
+      body.data.businessId,
+      specialistId,
+    )
+  } catch {
+    res.status(400).json({ error: 'Unknown specialist' })
+    return
+  }
+  const dayWindows = windowsForAvailabilityDate(
+    resolved.template,
     body.data.date,
   )
   if (!isStartWithinWindows(body.data.time, durationMinutes, dayWindows)) {
@@ -662,7 +1034,11 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
   }
 
   const dayBusy = await prisma.appointment.findMany({
-    where: { businessId: body.data.businessId, date: body.data.date },
+    where: {
+      businessId: body.data.businessId,
+      date: body.data.date,
+      specialistId: specialistId,
+    },
     select: { date: true, time: true, durationMinutes: true },
   })
   if (
@@ -684,6 +1060,7 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
         service,
         durationMinutes,
         appointmentTypeId,
+        specialistId,
       },
     })
     res.status(201).json({ appointment })

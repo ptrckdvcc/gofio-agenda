@@ -11,11 +11,6 @@ import {
   type PublicBusiness,
 } from '../lib/api'
 import { useLocale } from '../lib/i18n'
-import {
-  DEFAULT_OPENING_HOURS,
-  normalizeOpeningHours,
-  type OpeningHours,
-} from '../lib/openingHours'
 import { CALLING_PREFIXES } from '../lib/phone'
 import {
   DURATION_OPTIONS,
@@ -28,7 +23,7 @@ import {
   setCallingPrefix,
 } from '../lib/storage'
 import type { AppointmentType, Session } from '../lib/types'
-import { OpeningHoursEditor } from './OpeningHoursEditor'
+import { SpecialistsAvailabilityPanel } from './SpecialistsAvailabilityPanel'
 
 /** Placeholder only — never a real token; keeps the password field non-empty when saved. */
 const ACCESS_TOKEN_MASK = '************'
@@ -78,9 +73,6 @@ export function BusinessSettings({
     () => business.address || '',
   )
   const [profileError, setProfileError] = useState('')
-  const [openingHours, setOpeningHours] = useState<OpeningHours>(() =>
-    normalizeOpeningHours(business.openingHours || DEFAULT_OPENING_HOURS),
-  )
   const [maxUpcoming, setMaxUpcoming] = useState(
     () => business.maxUpcomingAppointments || 1,
   )
@@ -188,16 +180,6 @@ export function BusinessSettings({
     } catch {
       setProfileError(t('enterName'))
     }
-  }
-
-  async function handleSaveOpeningHours(next: OpeningHours) {
-    const result = await updateBusinessProfile({ openingHours: next })
-    const saved = normalizeOpeningHours(
-      result.business.openingHours || DEFAULT_OPENING_HOURS,
-    )
-    setOpeningHours(saved)
-    onBusinessUpdated(result.token, result.session, result.business)
-    flashSaved()
   }
 
   async function handleSaveMaxUpcoming(e: FormEvent) {
@@ -355,14 +337,10 @@ export function BusinessSettings({
         </form>
       </section>
 
-      <section className="panel slide-up delay-1">
-        <h2>{t('openingHours')}</h2>
-        <p className="muted">{t('openingHoursHelp')}</p>
-        <OpeningHoursEditor
-          value={openingHours}
-          onSave={handleSaveOpeningHours}
-        />
-      </section>
+      <SpecialistsAvailabilityPanel
+        business={business}
+        onBusinessTouch={flashSaved}
+      />
 
       <section className="panel slide-up delay-1">
         <h2>{t('maxUpcomingAppointments')}</h2>

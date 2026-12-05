@@ -1,8 +1,10 @@
+import type { AvailabilityTemplate } from './availability'
 import type { OpeningHours } from './openingHours'
 import type {
   Appointment,
   AppointmentType,
   Session,
+  Specialist,
   WhatsAppCloudSettings,
 } from './types'
 
@@ -17,6 +19,8 @@ export type PublicBusiness = {
   callingPrefix: string
   phone: string
   openingHours: OpeningHours
+  availability?: AvailabilityTemplate
+  specialists: Specialist[]
   maxUpcomingAppointments: number
 }
 
@@ -157,11 +161,82 @@ export function listAppointments() {
   return request<{ appointments: Appointment[] }>('/api/appointments')
 }
 
-export function listBusinessAvailability(businessId: string) {
+export function listBusinessAvailability(
+  businessId: string,
+  specialistId?: string | null,
+) {
+  const query = specialistId
+    ? `?specialistId=${encodeURIComponent(specialistId)}`
+    : ''
   return request<{
-    slots: { date: string; time: string; durationMinutes: number }[]
+    slots: {
+      date: string
+      time: string
+      durationMinutes: number
+      specialistId?: string | null
+    }[]
     openingHours?: OpeningHours
-  }>(`/api/business/${businessId}/availability`)
+    availability?: AvailabilityTemplate
+    specialists?: Specialist[]
+    requiresSpecialist?: boolean
+    specialistId?: string | null
+  }>(`/api/business/${businessId}/availability${query}`)
+}
+
+export function listSpecialists(businessId: string) {
+  return request<{ specialists: Specialist[] }>(
+    `/api/business/${businessId}/specialists`,
+  )
+}
+
+export function listMySpecialists() {
+  return request<{
+    specialists: (Specialist & { availability: AvailabilityTemplate })[]
+  }>('/api/business/me/specialists')
+}
+
+export function createSpecialist(input: { name: string }) {
+  return request<{
+    specialist: Specialist & { availability: AvailabilityTemplate }
+  }>('/api/business/me/specialists', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function updateSpecialist(
+  id: string,
+  input: { name?: string; availability?: AvailabilityTemplate },
+) {
+  return request<{
+    specialist: Specialist & { availability: AvailabilityTemplate }
+  }>(`/api/business/me/specialists/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
+}
+
+export function deleteSpecialist(id: string) {
+  return request<{ ok: true }>(`/api/business/me/specialists/${id}`, {
+    method: 'DELETE',
+  })
+}
+
+export function getMyAvailability() {
+  return request<{
+    availability: AvailabilityTemplate
+    openingHours: OpeningHours
+  }>('/api/business/me/availability')
+}
+
+export function saveMyAvailability(availability: AvailabilityTemplate) {
+  return request<{
+    availability: AvailabilityTemplate
+    openingHours: OpeningHours
+  }>('/api/business/me/availability', {
+    method: 'PUT',
+    body: JSON.stringify({ availability }),
+  })
 }
 
 export function listAppointmentTypes(businessId: string) {
@@ -215,6 +290,7 @@ export function createAppointment(input: {
   service?: string
   appointmentTypeId?: string
   durationMinutes?: number
+  specialistId?: string
 }) {
   return request<{ appointment: Appointment }>('/api/appointments', {
     method: 'POST',
