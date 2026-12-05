@@ -1,12 +1,13 @@
 :root {
   /* Brand: primary gold, secondary bowl blue, outline/dark text */
   --brand: #de9234;
+  /* Solid fills with white text — #DE9234 + white fails AA (~2.5:1) */
+  --brand-fill: #a8641a;
   --brand-secondary: #297ac9;
   --brand-dark: #173a6b;
   --brand-soft: #f6e4c8;
-  /* Near-black on gold for WCAG AA (white on #DE9234 fails ~2.5:1) */
-  --brand-on: #0f172a;
-  --brand-hover: #c47a28;
+  --brand-on: #ffffff;
+  --brand-hover: #8f5314;
   --ink: #173a6b;
   --muted: #5a6b7d;
   --line: #e4e9f0;
@@ -99,7 +100,7 @@ img {
 }
 
 .lang-switcher__btn.is-active {
-  background: var(--brand);
+  background: var(--brand-fill);
   color: var(--brand-on);
 }
 
@@ -209,7 +210,7 @@ img {
 }
 
 .btn--primary {
-  background: var(--brand);
+  background: var(--brand-fill);
   color: var(--brand-on);
 }
 
@@ -569,7 +570,7 @@ a.eyebrow--link:focus-visible {
 }
 
 .day-cell.is-selected {
-  background: var(--brand);
+  background: var(--brand-fill);
   color: var(--brand-on);
 }
 
@@ -592,6 +593,7 @@ a.eyebrow--link:focus-visible {
 
 .day-cell.is-selected.has-dot::after {
   background: var(--brand-on);
+  opacity: 0.95;
 }
 
 .day-heading {
@@ -806,14 +808,14 @@ a.eyebrow--link:focus-visible {
 }
 
 .day-timeline__slot.is-active {
-  background: var(--brand);
-  border-color: var(--brand);
+  background: var(--brand-fill);
+  border-color: var(--brand-fill);
   border-style: solid;
   color: var(--brand-on);
 }
 
 .day-timeline__slot.is-active span {
-  color: color-mix(in srgb, var(--brand-on) 78%, transparent);
+  color: rgba(255, 255, 255, 0.86);
 }
 
 .type-admin-list {
@@ -1442,7 +1444,7 @@ a.eyebrow--link:focus-visible {
 }
 
 .closed-days__grid .day-cell.is-closed-mark {
-  background: var(--brand);
+  background: var(--brand-fill);
   color: var(--brand-on);
 }
 
@@ -1642,8 +1644,8 @@ a.eyebrow--link:focus-visible {
 }
 
 .day-full-toggle--business.is-on {
-  background: var(--brand);
-  border-color: var(--brand);
+  background: var(--brand-fill);
+  border-color: var(--brand-fill);
   color: var(--brand-on);
 }
 
