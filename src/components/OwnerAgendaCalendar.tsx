@@ -70,6 +70,12 @@ type PendingCreate = {
   specialistId: string | null
 }
 
+type PendingMove = {
+  date: string
+  time: string
+  specialistId: string | null
+}
+
 type Props = {
   business: PublicBusiness
   appointments: Appointment[]
@@ -112,6 +118,7 @@ export function OwnerAgendaCalendar({
   const [targetSpecialistId, setTargetSpecialistId] = useState<string | null>(
     null,
   )
+  const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
   const [pendingCreate, setPendingCreate] = useState<PendingCreate | null>(null)
   const [customerMode, setCustomerMode] = useState<'existing' | 'new'>(
     'existing',
@@ -350,6 +357,7 @@ export function OwnerAgendaCalendar({
 
   function startMove(apt: Appointment) {
     setPendingCreate(null)
+    setPendingMove(null)
     setMoving(apt)
     setTargetSpecialistId(apt.specialistId ?? specialists[0]?.id ?? null)
     const day = parseDateKey(apt.date)
@@ -358,8 +366,13 @@ export function OwnerAgendaCalendar({
   }
 
   function cancelMove() {
+    setPendingMove(null)
     setMoving(null)
     setTargetSpecialistId(null)
+  }
+
+  function dismissMoveConfirm() {
+    setPendingMove(null)
   }
 
   useEffect(() => {
@@ -368,14 +381,16 @@ export function OwnerAgendaCalendar({
       const target = event.target
       if (!(target instanceof Element)) return
       // Keep move interactions: selected apt, free slots, specialist chips,
-      // month day picker, and day arrows. Everything else (page chrome,
-      // empty timeline, lists above) clears the selection.
+      // month day picker, day arrows, and confirm sheet. Everything else
+      // (page chrome, empty timeline, lists above) clears the selection.
       if (
         target.closest('.owner-agenda__apt-wrap') ||
         target.closest('.day-timeline__slot') ||
         target.closest('.type-picker') ||
         target.closest('.calendar__month') ||
-        target.closest('.day-heading')
+        target.closest('.day-heading') ||
+        target.closest('.sheet-backdrop') ||
+        target.closest('.sheet')
       ) {
         return
       }
@@ -457,7 +472,7 @@ export function OwnerAgendaCalendar({
       )
     : true
 
-  async function confirmMove(time: string) {
+  function proposeMove(time: string) {
     if (!moving || busy) return
     if (selectedIsHoliday || !isBookableDay(selectedDate)) {
       showToast(t('holidayClosedDay'))
@@ -467,12 +482,21 @@ export function OwnerAgendaCalendar({
       showToast(t('slotUnavailable'))
       return
     }
+    setPendingMove({
+      date: selectedKey,
+      time,
+      specialistId: hasSpecialists ? rescheduleSpecialistId : null,
+    })
+  }
+
+  async function confirmMove() {
+    if (!moving || !pendingMove || busy) return
     setBusy(true)
     try {
       await rescheduleAppointment(moving.id, {
-        date: selectedKey,
-        time,
-        specialistId: hasSpecialists ? rescheduleSpecialistId : null,
+        date: pendingMove.date,
+        time: pendingMove.time,
+        specialistId: pendingMove.specialistId,
       })
       cancelMove()
       await onChanged()
@@ -482,6 +506,10 @@ export function OwnerAgendaCalendar({
     } finally {
       setBusy(false)
     }
+  }
+
+  function formatMoveWhen(dateKey: string, time: string) {
+    return `${dayLabel(parseDateKey(dateKey), locale)} · ${formatTimeLabel(time, locale)}`
   }
 
   function createErrorMessage(
@@ -822,7 +850,7 @@ export function OwnerAgendaCalendar({
                   style={{ top, height }}
                   disabled={busy}
                   onClick={() => {
-                    if (moving) void confirmMove(time)
+                    if (moving) proposeMove(time)
                     else openCreate(time)
                   }}
                 >
@@ -837,6 +865,42 @@ export function OwnerAgendaCalendar({
           </div>
         )}
       </section>
+
+      {pendingMove && moving ? (
+        <div className="sheet-backdrop" onClick={dismissMoveConfirm}>
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('confirmMoveTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('confirmMoveTitle')}</h3>
+            <p>
+              {t('confirmMoveBody', {
+                from: formatMoveWhen(moving.date, moving.time),
+                to: formatMoveWhen(pendingMove.date, pendingMove.time),
+              })}
+            </p>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => void confirmMove()}
+            >
+              {t('confirmMoveAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={busy}
+              onClick={dismissMoveConfirm}
+            >
+              {t('notNow')}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {pendingCreate ? (
         <div className="sheet-backdrop" onClick={closeCreateSheet}>
