@@ -127,6 +127,9 @@ const messages = {
     specialistDayOff: 'Quitar día',
     businessDayOn: 'Todo el día',
     businessDayOff: 'Quitar día',
+    availabilitySaveFailed:
+      'No se pudo guardar la disponibilidad. Se deshizo el cambio.',
+    nameSaveFailed: 'No se pudo guardar el nombre.',
     weekdaySun: 'Domingo',
     weekdayMon: 'Lunes',
     weekdayTue: 'Martes',
@@ -297,6 +300,8 @@ const messages = {
     specialistDayOff: 'Clear day',
     businessDayOn: 'All day',
     businessDayOff: 'Clear day',
+    availabilitySaveFailed: 'Couldn’t save availability. Your last change was undone.',
+    nameSaveFailed: 'Couldn’t save the name.',
     weekdaySun: 'Sunday',
     weekdayMon: 'Monday',
     weekdayTue: 'Tuesday',

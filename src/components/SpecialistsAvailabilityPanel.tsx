@@ -29,6 +29,10 @@ type Props = {
   onBusinessTouch?: () => void
 }
 
+const AVAILABILITY_FLUSH_MS = 350
+const NAME_DEBOUNCE_MS = 400
+const BUSINESS_KEY = 'business'
+
 export function SpecialistsAvailabilityPanel({
   business,
   onBusinessTouch,
@@ -47,18 +51,18 @@ export function SpecialistsAvailabilityPanel({
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
   const [saving, setSaving] = useState(false)
-  const savingDepth = useRef(0)
   const [loadError, setLoadError] = useState('')
+  const [toast, setToast] = useState('')
 
-  function beginSaving() {
-    savingDepth.current += 1
-    setSaving(true)
-  }
-
-  function endSaving() {
-    savingDepth.current = Math.max(0, savingDepth.current - 1)
-    if (savingDepth.current === 0) setSaving(false)
-  }
+  const confirmedBusiness = useRef(businessAvailability)
+  const confirmedSpecialists = useRef(
+    new Map<string, { name: string; availability: AvailabilityTemplate }>(),
+  )
+  const pendingAvailability = useRef(new Map<string, AvailabilityTemplate>())
+  const availabilityFlushTimer = useRef<number | null>(null)
+  const availabilityFlushing = useRef(false)
+  const renameTimer = useRef<number | null>(null)
+  const toastTimer = useRef<number | null>(null)
 
   const editorSpecialists: EditorSpecialist[] = useMemo(
     () =>
@@ -71,28 +75,152 @@ export function SpecialistsAvailabilityPanel({
     [specialists],
   )
 
+  function showToast(message: string) {
+    setToast(message)
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(''), 2800)
+  }
+
+  function rememberConfirmed(rows: SpecialistRow[], biz: AvailabilityTemplate) {
+    confirmedBusiness.current = biz
+    const next = new Map<
+      string,
+      { name: string; availability: AvailabilityTemplate }
+    >()
+    for (const row of rows) {
+      next.set(row.id, {
+        name: row.name,
+        availability: row.availability,
+      })
+    }
+    confirmedSpecialists.current = next
+  }
+
   async function refresh() {
     const [mine, biz] = await Promise.all([
       listMySpecialists(),
       getMyAvailability(),
     ])
-    setSpecialists(mine.specialists)
-    setBusinessAvailability(
-      normalizeAvailabilityTemplate(
-        biz.availability,
-        biz.openingHours ?? business.openingHours,
-      ),
+    const availability = normalizeAvailabilityTemplate(
+      biz.availability,
+      biz.openingHours ?? business.openingHours,
     )
+    setSpecialists(mine.specialists)
+    setBusinessAvailability(availability)
+    rememberConfirmed(mine.specialists, availability)
   }
 
   useEffect(() => {
     void refresh().catch(() => {
       setLoadError(t('apiUnavailable'))
-      setBusinessAvailability(
-        templateFromOpeningHours(business.openingHours),
-      )
+      const fallback = templateFromOpeningHours(business.openingHours)
+      setBusinessAvailability(fallback)
+      confirmedBusiness.current = fallback
     })
+    return () => {
+      if (availabilityFlushTimer.current) {
+        window.clearTimeout(availabilityFlushTimer.current)
+      }
+      if (renameTimer.current) window.clearTimeout(renameTimer.current)
+      if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    }
   }, [business.id])
+
+  function scheduleAvailabilityFlush() {
+    setSaving(true)
+    if (availabilityFlushTimer.current) {
+      window.clearTimeout(availabilityFlushTimer.current)
+    }
+    availabilityFlushTimer.current = window.setTimeout(() => {
+      void flushAvailability()
+    }, AVAILABILITY_FLUSH_MS)
+  }
+
+  async function flushAvailability() {
+    if (availabilityFlushing.current) return
+    if (pendingAvailability.current.size === 0) {
+      setSaving(false)
+      return
+    }
+    availabilityFlushing.current = true
+    const batch = new Map(pendingAvailability.current)
+    pendingAvailability.current.clear()
+
+    try {
+      await Promise.all(
+        [...batch.entries()].map(async ([key, template]) => {
+          if (key === BUSINESS_KEY) {
+            const saved = await saveMyAvailability(template)
+            confirmedBusiness.current = saved.availability
+            if (!pendingAvailability.current.has(BUSINESS_KEY)) {
+              setBusinessAvailability(saved.availability)
+            }
+            return
+          }
+          const { specialist } = await updateSpecialist(key, {
+            availability: template,
+          })
+          const prev = confirmedSpecialists.current.get(key)
+          confirmedSpecialists.current.set(key, {
+            name: prev?.name ?? specialist.name,
+            availability: specialist.availability,
+          })
+          if (!pendingAvailability.current.has(key)) {
+            setSpecialists((rows) =>
+              rows.map((row) =>
+                row.id === specialist.id
+                  ? { ...row, availability: specialist.availability }
+                  : row,
+              ),
+            )
+          }
+        }),
+      )
+      onBusinessTouch?.()
+    } catch {
+      pendingAvailability.current.clear()
+      setBusinessAvailability(confirmedBusiness.current)
+      setSpecialists((rows) =>
+        rows.map((row) => {
+          const confirmed = confirmedSpecialists.current.get(row.id)
+          return confirmed
+            ? {
+                ...row,
+                name: confirmed.name,
+                availability: confirmed.availability,
+              }
+            : row
+        }),
+      )
+      showToast(t('availabilitySaveFailed'))
+    } finally {
+      availabilityFlushing.current = false
+      if (pendingAvailability.current.size > 0) {
+        scheduleAvailabilityFlush()
+      } else {
+        setSaving(false)
+      }
+    }
+  }
+
+  function queueBusinessAvailability(next: AvailabilityTemplate) {
+    setBusinessAvailability(next)
+    pendingAvailability.current.set(BUSINESS_KEY, next)
+    scheduleAvailabilityFlush()
+  }
+
+  function queueSpecialistAvailability(
+    id: string,
+    next: AvailabilityTemplate,
+  ) {
+    setSpecialists((rows) =>
+      rows.map((row) =>
+        row.id === id ? { ...row, availability: next } : row,
+      ),
+    )
+    pendingAvailability.current.set(id, next)
+    scheduleAvailabilityFlush()
+  }
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault()
@@ -105,75 +233,118 @@ export function SpecialistsAvailabilityPanel({
     try {
       const { specialist } = await createSpecialist({ name })
       setNameDraft('')
-      setSpecialists((prev) => [...prev, specialist])
+      setSpecialists((prev) => {
+        const next = [...prev, specialist]
+        confirmedSpecialists.current.set(specialist.id, {
+          name: specialist.name,
+          availability: specialist.availability,
+        })
+        return next
+      })
       onBusinessTouch?.()
     } catch {
       setNameError(t('specialistNameRequired'))
     }
   }
 
-  async function handleRename(e: FormEvent) {
-    e.preventDefault()
-    if (!renamingId) return
-    const name = renameDraft.trim()
+  function clearRenameTimer() {
+    if (renameTimer.current) {
+      window.clearTimeout(renameTimer.current)
+      renameTimer.current = null
+    }
+  }
+
+  async function persistRename(id: string, rawName: string) {
+    const name = rawName.trim()
     if (!name) {
       setNameError(t('specialistNameRequired'))
+      const confirmed = confirmedSpecialists.current.get(id)
+      if (confirmed) {
+        setRenameDraft(confirmed.name)
+        setSpecialists((rows) =>
+          rows.map((row) =>
+            row.id === id ? { ...row, name: confirmed.name } : row,
+          ),
+        )
+      }
       return
     }
+    setNameError('')
     try {
-      const { specialist } = await updateSpecialist(renamingId, { name })
-      setSpecialists((prev) =>
-        prev.map((item) =>
-          item.id === specialist.id
-            ? { ...item, name: specialist.name }
-            : item,
+      const { specialist } = await updateSpecialist(id, { name })
+      const prev = confirmedSpecialists.current.get(id)
+      confirmedSpecialists.current.set(id, {
+        name: specialist.name,
+        availability: prev?.availability ?? specialist.availability,
+      })
+      setSpecialists((rows) =>
+        rows.map((row) =>
+          row.id === specialist.id ? { ...row, name: specialist.name } : row,
         ),
       )
-      setRenamingId(null)
-      setRenameDraft('')
-      setNameError('')
       onBusinessTouch?.()
     } catch {
-      setNameError(t('specialistNameRequired'))
+      const confirmed = confirmedSpecialists.current.get(id)
+      if (confirmed) {
+        setRenameDraft(confirmed.name)
+        setSpecialists((rows) =>
+          rows.map((row) =>
+            row.id === id ? { ...row, name: confirmed.name } : row,
+          ),
+        )
+      }
+      showToast(t('nameSaveFailed'))
     }
+  }
+
+  function scheduleRename(id: string, name: string) {
+    setRenameDraft(name)
+    setSpecialists((rows) =>
+      rows.map((row) => (row.id === id ? { ...row, name } : row)),
+    )
+    setNameError('')
+    clearRenameTimer()
+    renameTimer.current = window.setTimeout(() => {
+      void persistRename(id, name)
+    }, NAME_DEBOUNCE_MS)
+  }
+
+  async function finishRename(id: string) {
+    clearRenameTimer()
+    await persistRename(id, renameDraft)
+    setRenamingId(null)
+    setRenameDraft('')
+    setNameError('')
+  }
+
+  function cancelRename() {
+    clearRenameTimer()
+    if (renamingId) {
+      const confirmed = confirmedSpecialists.current.get(renamingId)
+      if (confirmed) {
+        setSpecialists((rows) =>
+          rows.map((row) =>
+            row.id === renamingId ? { ...row, name: confirmed.name } : row,
+          ),
+        )
+      }
+    }
+    setRenamingId(null)
+    setRenameDraft('')
+    setNameError('')
   }
 
   async function handleDelete(id: string) {
-    await deleteSpecialist(id)
-    setSpecialists((prev) => prev.filter((item) => item.id !== id))
-    onBusinessTouch?.()
-  }
-
-  async function handleSaveBusiness(next: AvailabilityTemplate) {
-    beginSaving()
+    if (renamingId === id) cancelRename()
+    pendingAvailability.current.delete(id)
     try {
-      const saved = await saveMyAvailability(next)
-      setBusinessAvailability(saved.availability)
+      await deleteSpecialist(id)
+      confirmedSpecialists.current.delete(id)
+      setSpecialists((prev) => prev.filter((item) => item.id !== id))
       onBusinessTouch?.()
-    } finally {
-      endSaving()
-    }
-  }
-
-  async function handleSaveSpecialist(
-    id: string,
-    next: AvailabilityTemplate,
-  ) {
-    beginSaving()
-    try {
-      const { specialist } = await updateSpecialist(id, {
-        availability: next,
-      })
-      setSpecialists((prev) =>
-        prev.map((item) =>
-          item.id === specialist.id
-            ? { ...item, availability: specialist.availability }
-            : item,
-        ),
-      )
-      onBusinessTouch?.()
-    } finally {
-      endSaving()
+    } catch {
+      showToast(t('apiUnavailable'))
+      void refresh().catch(() => undefined)
     }
   }
 
@@ -197,7 +368,10 @@ export function SpecialistsAvailabilityPanel({
                   {renamingId === item.id ? (
                     <form
                       className="type-rename-form"
-                      onSubmit={(e) => void handleRename(e)}
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        void finishRename(item.id)
+                      }}
                     >
                       <label className="field">
                         <span>{t('specialistName')}</span>
@@ -206,9 +380,12 @@ export function SpecialistsAvailabilityPanel({
                           maxLength={80}
                           autoFocus
                           value={renameDraft}
-                          onChange={(e) => {
-                            setRenameDraft(e.target.value)
-                            setNameError('')
+                          onChange={(e) =>
+                            scheduleRename(item.id, e.target.value)
+                          }
+                          onBlur={() => {
+                            clearRenameTimer()
+                            void persistRename(item.id, renameDraft)
                           }}
                         />
                       </label>
@@ -222,10 +399,7 @@ export function SpecialistsAvailabilityPanel({
                         <button
                           type="button"
                           className="btn btn--ghost"
-                          onClick={() => {
-                            setRenamingId(null)
-                            setNameError('')
-                          }}
+                          onClick={cancelRename}
                         >
                           {t('cancel')}
                         </button>
@@ -246,6 +420,7 @@ export function SpecialistsAvailabilityPanel({
                           type="button"
                           className="linkish"
                           onClick={() => {
+                            clearRenameTimer()
                             setRenamingId(item.id)
                             setRenameDraft(item.name)
                             setNameError('')
@@ -297,10 +472,12 @@ export function SpecialistsAvailabilityPanel({
           businessAvailability={businessAvailability}
           specialists={editorSpecialists}
           saving={saving}
-          onSaveBusiness={handleSaveBusiness}
-          onSaveSpecialist={handleSaveSpecialist}
+          onSaveBusiness={queueBusinessAvailability}
+          onSaveSpecialist={queueSpecialistAvailability}
         />
       </section>
+
+      {toast ? <div className="toast">{toast}</div> : null}
     </div>
   )
 }
