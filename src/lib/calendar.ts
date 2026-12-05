@@ -52,8 +52,10 @@ export function isBeforeToday(date: Date): boolean {
 
 export {
   BOOKING_HORIZON_MONTHS,
+  addDays,
   bookingHorizonEnd,
   bookingHorizonEndKey,
+  findAdjacentSelectableDay,
   isBeyondBookingHorizon,
   isBookableDay,
   isClosedDate,

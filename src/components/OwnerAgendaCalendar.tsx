@@ -10,7 +10,7 @@ import {
   addMonths,
   bookingHorizonEnd,
   buildMonthGrid,
-  dayLabel,
+  findAdjacentSelectableDay,
   formatTimeLabel,
   isBeyondBookingHorizon,
   isBookableDay,
@@ -23,6 +23,7 @@ import {
   toDateKey,
   weekdays,
 } from '../lib/calendar'
+import { DayHeadingNav } from './DayHeadingNav'
 import {
   normalizeAvailabilityTemplate,
   windowsForAvailabilityDate,
@@ -97,8 +98,21 @@ export function OwnerAgendaCalendar({
     startOfMonth(month).getTime() > startOfMonth(new Date()).getTime()
   const canGoNextMonth =
     startOfMonth(month).getTime() < startOfMonth(horizonEnd).getTime()
+  const prevSelectableDay = useMemo(
+    () => findAdjacentSelectableDay(selectedDate, -1, closedDateSet),
+    [selectedDate, closedDateSet],
+  )
+  const nextSelectableDay = useMemo(
+    () => findAdjacentSelectableDay(selectedDate, 1, closedDateSet),
+    [selectedDate, closedDateSet],
+  )
   const hasSpecialists = specialists.length > 0
   const selectedIsHoliday = isClosedDate(selectedDate, closedDateSet)
+
+  function goToDay(next: Date) {
+    setSelectedDate(next)
+    setMonth(startOfMonth(next))
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -423,14 +437,23 @@ export function OwnerAgendaCalendar({
       ) : null}
 
       <section className="calendar__day">
-        <div className="day-heading">
-          <h3>{dayLabel(selectedDate, locale)}</h3>
+        <DayHeadingNav
+          date={selectedDate}
+          canGoPrev={Boolean(prevSelectableDay)}
+          canGoNext={Boolean(nextSelectableDay)}
+          onPrev={() => {
+            if (prevSelectableDay) goToDay(prevSelectableDay)
+          }}
+          onNext={() => {
+            if (nextSelectableDay) goToDay(nextSelectableDay)
+          }}
+        >
           {moving ? (
             <p className="muted">{t('pickNewSlot')}</p>
           ) : dayAppointments.length === 0 ? (
             <p className="muted">{t('noAppointmentsThisDay')}</p>
           ) : null}
-        </div>
+        </DayHeadingNav>
 
         {moving ? (
           <div className="booking-row owner-agenda__moving">

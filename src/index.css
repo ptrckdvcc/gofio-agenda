@@ -592,6 +592,23 @@ a.eyebrow--link:focus-visible {
   margin-bottom: 12px;
 }
 
+.day-heading__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.day-heading__nav h3 {
+  flex: 1;
+  text-align: center;
+  min-width: 0;
+}
+
+.day-heading__nav .icon-btn {
+  flex-shrink: 0;
+}
+
 .type-picker {
   margin-bottom: 6px;
 }

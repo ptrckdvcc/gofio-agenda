@@ -15,6 +15,7 @@ import {
   buildMonthGrid,
   bookingHorizonEnd,
   dayLabel,
+  findAdjacentSelectableDay,
   formatTimeLabel,
   isBeyondBookingHorizon,
   isBookableDay,
@@ -27,6 +28,7 @@ import {
   toDateKey,
   weekdays,
 } from '../lib/calendar'
+import { DayHeadingNav } from './DayHeadingNav'
 import { translateService, useLocale } from '../lib/i18n'
 import {
   normalizeAvailabilityTemplate,
@@ -175,6 +177,21 @@ export function BookingCalendar({
     startOfMonth(month).getTime() > startOfMonth(new Date()).getTime()
   const canGoNextMonth =
     startOfMonth(month).getTime() < startOfMonth(horizonEnd).getTime()
+  const prevSelectableDay = useMemo(
+    () => findAdjacentSelectableDay(selectedDate, -1, closedDateSet),
+    [selectedDate, closedDateSet],
+  )
+  const nextSelectableDay = useMemo(
+    () => findAdjacentSelectableDay(selectedDate, 1, closedDateSet),
+    [selectedDate, closedDateSet],
+  )
+
+  function goToDay(next: Date) {
+    setSelectedDate(next)
+    setMonth(startOfMonth(next))
+    setSelectedTime(null)
+    setConfirming(false)
+  }
 
   const selectedIsHoliday = isClosedDate(selectedDate, closedDateSet)
   const dayWindows = useMemo(
@@ -688,14 +705,23 @@ export function BookingCalendar({
       ) : null}
 
       <section className="calendar__day slide-up delay-1">
-        <div className="day-heading">
-          <h3>{dayLabel(selectedDate, locale)}</h3>
+        <DayHeadingNav
+          date={selectedDate}
+          canGoPrev={Boolean(prevSelectableDay)}
+          canGoNext={Boolean(nextSelectableDay)}
+          onPrev={() => {
+            if (prevSelectableDay) goToDay(prevSelectableDay)
+          }}
+          onNext={() => {
+            if (nextSelectableDay) goToDay(nextSelectableDay)
+          }}
+        >
           <p className="muted">
             {atAppointmentLimit
               ? limitMessage()
               : `${t('pickTime')} · ${formatDurationLabel(durationMinutes, locale)}`}
           </p>
-        </div>
+        </DayHeadingNav>
 
         {upcomingAppointments.length > 0 ? (
           <div className="my-bookings">
