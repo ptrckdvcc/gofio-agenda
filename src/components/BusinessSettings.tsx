@@ -91,6 +91,7 @@ export function BusinessSettings({
     priceCentsToInput(business.defaultPriceCents),
   )
   const [defaultPriceError, setDefaultPriceError] = useState('')
+  const [closedDaysRevision, setClosedDaysRevision] = useState(0)
 
   function showSavedTokenMask() {
     setAccessToken(ACCESS_TOKEN_MASK)
@@ -399,9 +400,15 @@ export function BusinessSettings({
       <SpecialistsAvailabilityPanel
         business={business}
         onBusinessTouch={flashSaved}
+        closedDaysRevision={closedDaysRevision}
       />
 
-      <ClosedDaysEditor onSaved={flashSaved} />
+      <ClosedDaysEditor
+        onSaved={() => {
+          flashSaved()
+          setClosedDaysRevision((n) => n + 1)
+        }}
+      />
 
       <section className="panel slide-up delay-1">
         <h2>{t('maxUpcomingAppointments')}</h2>

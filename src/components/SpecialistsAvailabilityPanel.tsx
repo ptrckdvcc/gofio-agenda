@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   getMyAvailability,
+  getMyClosedDates,
   listAppointments,
   listMySpecialists,
   saveMyAvailability,
@@ -12,6 +13,12 @@ import {
   templateFromOpeningHours,
   type AvailabilityTemplate,
 } from '../lib/availability'
+import {
+  normalizeClosedDates,
+  normalizeClosedWeekdays,
+  normalizeOpenDates,
+  type ClosedDaysPolicy,
+} from '../lib/bookingHorizon'
 import { useLocale } from '../lib/i18n'
 import { specialistColorAt } from '../lib/specialistColors'
 import type { Appointment, Specialist } from '../lib/types'
@@ -26,6 +33,8 @@ type SpecialistRow = Specialist & { availability: AvailabilityTemplate }
 type Props = {
   business: PublicBusiness
   onBusinessTouch?: () => void
+  /** Bump when Vacaciones saves so the open-day window refreshes. */
+  closedDaysRevision?: number
 }
 
 const AVAILABILITY_FLUSH_MS = 350
@@ -35,6 +44,7 @@ const BUSINESS_KEY = 'business'
 export function SpecialistsAvailabilityPanel({
   business,
   onBusinessTouch,
+  closedDaysRevision = 0,
 }: Props) {
   const { t } = useLocale()
   const [specialists, setSpecialists] = useState<SpecialistRow[]>([])
@@ -46,6 +56,11 @@ export function SpecialistsAvailabilityPanel({
       ),
     )
   const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [closedPolicy, setClosedPolicy] = useState<ClosedDaysPolicy>(() => ({
+    dates: normalizeClosedDates(business.closedDates),
+    weekdays: normalizeClosedWeekdays(business.closedWeekdays),
+    openDates: normalizeOpenDates(business.openDates),
+  }))
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [toast, setToast] = useState('')
@@ -92,10 +107,11 @@ export function SpecialistsAvailabilityPanel({
   }
 
   async function refresh() {
-    const [mine, biz, apts] = await Promise.all([
+    const [mine, biz, apts, closed] = await Promise.all([
       listMySpecialists(),
       getMyAvailability(),
       listAppointments(),
+      getMyClosedDates(),
     ])
     const availability = normalizeAvailabilityTemplate(
       biz.availability,
@@ -104,6 +120,11 @@ export function SpecialistsAvailabilityPanel({
     setSpecialists(mine.specialists)
     setBusinessAvailability(availability)
     setAppointments(apts.appointments)
+    setClosedPolicy({
+      dates: normalizeClosedDates(closed.closedDates),
+      weekdays: normalizeClosedWeekdays(closed.closedWeekdays),
+      openDates: normalizeOpenDates(closed.openDates),
+    })
     rememberConfirmed(mine.specialists, availability)
   }
 
@@ -113,6 +134,11 @@ export function SpecialistsAvailabilityPanel({
       const fallback = templateFromOpeningHours(business.openingHours)
       setBusinessAvailability(fallback)
       confirmedBusiness.current = fallback
+      setClosedPolicy({
+        dates: normalizeClosedDates(business.closedDates),
+        weekdays: normalizeClosedWeekdays(business.closedWeekdays),
+        openDates: normalizeOpenDates(business.openDates),
+      })
     })
     return () => {
       if (availabilityFlushTimer.current) {
@@ -120,7 +146,7 @@ export function SpecialistsAvailabilityPanel({
       }
       if (toastTimer.current) window.clearTimeout(toastTimer.current)
     }
-  }, [business.id])
+  }, [business.id, closedDaysRevision])
 
   function scheduleAvailabilityFlush() {
     setSaving(true)
@@ -227,6 +253,7 @@ export function SpecialistsAvailabilityPanel({
           businessAvailability={businessAvailability}
           specialists={editorSpecialists}
           appointments={appointments}
+          closedPolicy={closedPolicy}
           saving={saving}
           onSaveBusiness={queueBusinessAvailability}
           onSaveSpecialist={queueSpecialistAvailability}
