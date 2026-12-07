@@ -254,6 +254,30 @@ img {
   display: block;
 }
 
+.brand-footer {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin: 28px auto 8px;
+  padding: 8px 12px 24px;
+  text-align: center;
+}
+
+.brand-footer__logo {
+  width: 120px;
+  height: 120px;
+  margin: 0;
+  border-radius: 30px;
+}
+
+.brand-footer__brand {
+  font-size: 3.2rem;
+}
+
+.brand-footer__tagline {
+  margin-top: 0;
+}
+
 .forgot-link {
   display: inline-block;
   margin-top: 4px;

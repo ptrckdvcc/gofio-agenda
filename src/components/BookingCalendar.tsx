@@ -970,6 +970,16 @@ export function BookingCalendar({
         </button>
       ) : null}
 
+      <footer className="brand-footer fade-in delay-3" aria-label="gofio agenda">
+        <img
+          src="/gofio-logo.png"
+          alt="gofio"
+          className="login__logo brand-footer__logo"
+        />
+        <p className="login__brand brand-footer__brand">agenda</p>
+        <p className="login__tagline brand-footer__tagline">{t('tagline')}</p>
+      </footer>
+
       {confirming && selectedTime ? (
         <div className="sheet-backdrop" onClick={() => setConfirming(false)}>
           <div
