@@ -8,7 +8,15 @@ export const DURATION_OPTIONS = [30, 45, 60, 90, 120] as const
 export type DurationMinutes = (typeof DURATION_OPTIONS)[number]
 
 export const DEFAULT_DURATION_MINUTES: DurationMinutes = 60
+
+/** Atomic availability grid (editor / free-window expansion). */
 export const SLOT_STEP_MINUTES = 15
+
+/** Owner-chosen start cadence for booking + agenda day grids. */
+export const SLOT_START_INTERVAL_OPTIONS = [15, 30, 60] as const
+export type SlotStartIntervalMinutes =
+  (typeof SLOT_START_INTERVAL_OPTIONS)[number]
+export const DEFAULT_SLOT_START_INTERVAL_MINUTES: SlotStartIntervalMinutes = 60
 
 /** Fallback working windows when business hours are missing. */
 export const DAY_WINDOWS: TimeWindow[] = DEFAULT_DAY_HOURS.windows.map((w) => ({
@@ -17,6 +25,19 @@ export const DAY_WINDOWS: TimeWindow[] = DEFAULT_DAY_HOURS.windows.map((w) => ({
 
 export function isAllowedDuration(value: number): value is DurationMinutes {
   return (DURATION_OPTIONS as readonly number[]).includes(value)
+}
+
+export function isSlotStartInterval(
+  value: number,
+): value is SlotStartIntervalMinutes {
+  return (SLOT_START_INTERVAL_OPTIONS as readonly number[]).includes(value)
+}
+
+export function normalizeSlotStartInterval(
+  value: unknown,
+): SlotStartIntervalMinutes {
+  const n = Number(value)
+  return isSlotStartInterval(n) ? n : DEFAULT_SLOT_START_INTERVAL_MINUTES
 }
 
 export function timeToMinutes(time: string): number {
@@ -66,7 +87,12 @@ export function overlapsBusy(
 export function candidateStartTimes(
   durationMinutes: number,
   windows: TimeWindow[] = DAY_WINDOWS,
+  stepMinutes: number = DEFAULT_SLOT_START_INTERVAL_MINUTES,
 ): string[] {
+  const step = Math.max(
+    1,
+    Math.trunc(stepMinutes) || DEFAULT_SLOT_START_INTERVAL_MINUTES,
+  )
   const starts: string[] = []
   for (const window of windows) {
     const windowStart = timeToMinutes(window.start)
@@ -74,7 +100,7 @@ export function candidateStartTimes(
     for (
       let t = windowStart;
       t + durationMinutes <= windowEnd;
-      t += SLOT_STEP_MINUTES
+      t += step
     ) {
       starts.push(minutesToTime(t))
     }
@@ -94,5 +120,24 @@ export function formatDurationLabel(
   return `${minutes} min`
 }
 
-/** Pixels per minute for the day timeline graphic. */
+/** Pixels per minute for the day timeline graphic (15-min density). */
 export const TIMELINE_PX_PER_MINUTE = 1.8
+
+/**
+ * Compress timeline density for coarser start cadences so each start row
+ * stays roughly one compact cell tall (not tall empty hour/half-hour blocks).
+ */
+export function slotStartDensity(stepMinutes: number): number {
+  const step = normalizeSlotStartInterval(stepMinutes)
+  if (step === 15) return 1
+  if (step === 30) return 0.5
+  return SLOT_STEP_MINUTES / 60
+}
+
+export function compactSlotChipHeight(
+  pxPerMin: number,
+  stepMinutes: number = SLOT_STEP_MINUTES,
+  minPx = 16,
+): number {
+  return Math.max(Math.trunc(stepMinutes) * pxPerMin - 2, minPx)
+}

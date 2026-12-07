@@ -20,7 +20,11 @@ import {
 import {
   DURATION_OPTIONS,
   DEFAULT_DURATION_MINUTES,
+  DEFAULT_SLOT_START_INTERVAL_MINUTES,
+  SLOT_START_INTERVAL_OPTIONS,
   formatDurationLabel,
+  normalizeSlotStartInterval,
+  type SlotStartIntervalMinutes,
 } from '../lib/slots'
 import {
   formatOwnerPhone,
@@ -91,6 +95,13 @@ export function BusinessSettings({
     priceCentsToInput(business.defaultPriceCents),
   )
   const [defaultPriceError, setDefaultPriceError] = useState('')
+  const [slotStartInterval, setSlotStartInterval] =
+    useState<SlotStartIntervalMinutes>(() =>
+      normalizeSlotStartInterval(
+        business.slotStartIntervalMinutes ??
+          DEFAULT_SLOT_START_INTERVAL_MINUTES,
+      ),
+    )
   const [closedDaysRevision, setClosedDaysRevision] = useState(0)
 
   function showSavedTokenMask() {
@@ -117,6 +128,15 @@ export function BusinessSettings({
       .then((result) => setTypes(result.types))
       .catch(() => setTypes([]))
   }, [])
+
+  useEffect(() => {
+    setSlotStartInterval(
+      normalizeSlotStartInterval(
+        business.slotStartIntervalMinutes ??
+          DEFAULT_SLOT_START_INTERVAL_MINUTES,
+      ),
+    )
+  }, [business.slotStartIntervalMinutes])
 
   const whatsappLocked =
     !whatsappEditing && Boolean(phoneNumberId && hasAccessToken)
@@ -235,6 +255,30 @@ export function BusinessSettings({
     } catch {
       setDefaultPriceError(t('typePriceInvalid'))
     }
+  }
+
+  async function chooseSlotStartInterval(step: SlotStartIntervalMinutes) {
+    setSlotStartInterval(step)
+    try {
+      const result = await updateBusinessProfile({
+        slotStartIntervalMinutes: step,
+      })
+      setSlotStartInterval(
+        normalizeSlotStartInterval(result.business.slotStartIntervalMinutes),
+      )
+      onBusinessUpdated(result.token, result.session, result.business)
+      flashSaved()
+    } catch {
+      setSlotStartInterval(
+        normalizeSlotStartInterval(business.slotStartIntervalMinutes),
+      )
+    }
+  }
+
+  function slotStartIntervalLabel(step: SlotStartIntervalMinutes) {
+    if (step === 15) return t('slotStartInterval15')
+    if (step === 30) return t('slotStartInterval30')
+    return t('slotStartInterval60')
   }
 
   async function handleAddType(e: FormEvent) {
@@ -439,6 +483,32 @@ export function BusinessSettings({
             {t('saveMaxUpcoming')}
           </button>
         </form>
+      </section>
+
+      <section className="panel slide-up delay-1">
+        <h2>{t('slotStartInterval')}</h2>
+        <p className="muted">{t('slotStartIntervalHelp')}</p>
+        <div
+          className="availability-step"
+          role="listbox"
+          aria-label={t('slotStartInterval')}
+        >
+          {SLOT_START_INTERVAL_OPTIONS.map((step) => {
+            const active = slotStartInterval === step
+            return (
+              <button
+                key={step}
+                type="button"
+                role="option"
+                aria-selected={active}
+                className={`chip ${active ? 'is-active' : ''}`}
+                onClick={() => void chooseSlotStartInterval(step)}
+              >
+                <span className="chip__title">{slotStartIntervalLabel(step)}</span>
+              </button>
+            )
+          })}
+        </div>
       </section>
 
       <section className="panel slide-up delay-1">
