@@ -1413,6 +1413,22 @@ a.eyebrow--link:focus-visible {
   gap: 12px;
 }
 
+.availability-cadence {
+  display: grid;
+  gap: 6px;
+}
+
+.availability-cadence .availability-step {
+  margin-bottom: 0;
+}
+
+.availability-cadence__help {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  max-width: 36rem;
+}
+
 .availability-editor__month,
 .availability-editor__day {
   box-shadow: none;

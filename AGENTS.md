@@ -42,6 +42,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Ogni migrazione nuova deve funzionare su DB vuoto e su DB già aggiornato
 - Seed: crea attività dimostrativa "Studio Teal"
 - `Business.slotStartIntervalMinutes` (15|30|60, default 60): cadenza di inizio citas su booking + agenda; indipendente dalla durata dei tipi
+- Disponibilidad cadence (`weekly` | `biweekly`, default `biweekly`) is stored inside `Business.availability` JSON as `"cadence"` (no separate column — previews share Neon and cannot migrate)
 
 ## Flusso di lavoro
 

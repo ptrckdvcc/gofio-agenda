@@ -127,6 +127,21 @@ const messages = {
     addSpecialist: 'Añadir especialista',
     editingAvailability: 'Editando',
     availability: 'Disponibilidad',
+    availabilityCadence: 'Repetición',
+    availabilityCadenceWeekly: 'Semanal',
+    availabilityCadenceBiweekly: 'Cada 2 semanas',
+    availabilityCadenceHelpWeekly:
+      'Semanal: el mismo horario cada semana (todos los lunes iguales, todos los martes iguales…). Al editar un día, cambian todos los futuros de ese día de la semana.',
+    availabilityCadenceHelpBiweekly:
+      'Cada 2 semanas: se alternan dos semanas distintas. Al editar un día, solo cambian los futuros de ese día en la misma semana del ciclo; la otra semana no se toca.',
+    confirmCadenceWeeklyTitle: '¿Cambiar a semanal?',
+    confirmCadenceWeeklyBody:
+      'El horario se repetirá cada semana. Al editar un día (p. ej. un lunes), se actualizarán todos los lunes futuros. Las dos semanas del ciclo quedarán iguales.',
+    confirmCadenceWeeklyAction: 'Sí, cambiar a semanal',
+    confirmCadenceBiweeklyTitle: '¿Cambiar a cada 2 semanas?',
+    confirmCadenceBiweeklyBody:
+      'El horario alternará dos semanas. Al editar un día, solo se actualizarán los futuros de ese día en la misma semana del ciclo; la otra semana del ciclo no cambia.',
+    confirmCadenceBiweeklyAction: 'Sí, cambiar a cada 2 semanas',
     savingAvailability: 'Guardando…',
     availabilityDayClosed: 'Día cerrado (vacaciones). Elige otro día.',
     dayOpen: 'Abrir día',
@@ -370,6 +385,21 @@ const messages = {
     addSpecialist: 'Add specialist',
     editingAvailability: 'Editing',
     availability: 'Availability',
+    availabilityCadence: 'Repeats',
+    availabilityCadenceWeekly: 'Weekly',
+    availabilityCadenceBiweekly: 'Every 2 weeks',
+    availabilityCadenceHelpWeekly:
+      'Weekly: the same hours every week (every Monday the same, every Tuesday the same…). Editing a day updates all future days with that weekday.',
+    availabilityCadenceHelpBiweekly:
+      'Every 2 weeks: two different weeks alternate. Editing a day updates only future days with that weekday in the same week of the cycle; the other week is unchanged.',
+    confirmCadenceWeeklyTitle: 'Switch to weekly?',
+    confirmCadenceWeeklyBody:
+      'Hours will repeat every week. Editing a day (e.g. a Monday) updates all future Mondays. Both weeks of the cycle will become the same.',
+    confirmCadenceWeeklyAction: 'Yes, switch to weekly',
+    confirmCadenceBiweeklyTitle: 'Switch to every 2 weeks?',
+    confirmCadenceBiweeklyBody:
+      'Hours will alternate across two weeks. Editing a day updates only future days with that weekday in the same week of the cycle; the other week stays as it is.',
+    confirmCadenceBiweeklyAction: 'Yes, switch to every 2 weeks',
     savingAvailability: 'Saving…',
     availabilityDayClosed: 'Closed day (holiday). Pick another day.',
     dayOpen: 'Open day',

@@ -1,5 +1,6 @@
 /**
- * Rolling biweekly availability template (week phase 1|2 × weekday 0–6).
+ * Rolling availability template (week phase 1|2 × weekday 0–6).
+ * Cadence "biweekly" uses the phase; "weekly" uses the same hours every week.
  * Used for business-level hours (no specialists) or per-specialist hours.
  */
 
@@ -15,9 +16,50 @@ import {
 
 export type WeekPhase = 1 | 2
 
+export type AvailabilityCadence = 'weekly' | 'biweekly'
+
+export const DEFAULT_AVAILABILITY_CADENCE: AvailabilityCadence = 'biweekly'
+
 export type AvailabilityTemplate = {
   1: Record<string, DayHours>
   2: Record<string, DayHours>
+}
+
+export function normalizeAvailabilityCadence(
+  raw: unknown,
+): AvailabilityCadence {
+  return raw === 'weekly' ? 'weekly' : DEFAULT_AVAILABILITY_CADENCE
+}
+
+/** Read cadence from availability JSON (`cadence` key); default biweekly. */
+export function cadenceFromAvailabilityRaw(raw: unknown): AvailabilityCadence {
+  if (!raw || typeof raw !== 'object') return DEFAULT_AVAILABILITY_CADENCE
+  return normalizeAvailabilityCadence(
+    (raw as { cadence?: unknown }).cadence,
+  )
+}
+
+/**
+ * Persist template + cadence in one JSON blob (no DB column).
+ * `normalizeAvailabilityTemplate` ignores the extra `cadence` key.
+ */
+export function packAvailability(
+  template: AvailabilityTemplate,
+  cadence: AvailabilityCadence = DEFAULT_AVAILABILITY_CADENCE,
+): AvailabilityTemplate & { cadence: AvailabilityCadence } {
+  return {
+    ...normalizeAvailabilityTemplate(template),
+    cadence: normalizeAvailabilityCadence(cadence),
+  }
+}
+
+/** When switching to weekly, mirror phase 1 onto phase 2 so both weeks match. */
+export function syncTemplateToWeekly(
+  template: AvailabilityTemplate,
+): AvailabilityTemplate {
+  const next = structuredClone(normalizeAvailabilityTemplate(template))
+  next[2] = structuredClone(next[1])
+  return next
 }
 
 const TIME_RE = /^\d{2}:\d{2}$/
@@ -174,11 +216,15 @@ export function weekPhaseForDate(date: Date | string): WeekPhase {
 export function dayHoursForDate(
   template: AvailabilityTemplate,
   date: Date | string,
+  cadence: AvailabilityCadence = DEFAULT_AVAILABILITY_CADENCE,
 ): DayHours {
   const day =
     typeof date === 'string' ? new Date(`${date}T12:00:00`) : new Date(date)
   if (Number.isNaN(day.getTime())) return { closed: true, windows: [] }
-  const phase = weekPhaseForDate(day)
+  const phase =
+    normalizeAvailabilityCadence(cadence) === 'weekly'
+      ? 1
+      : weekPhaseForDate(day)
   const weekday = String(day.getDay())
   return template[phase][weekday] ?? { closed: true, windows: [] }
 }
@@ -186,8 +232,9 @@ export function dayHoursForDate(
 export function windowsForAvailabilityDate(
   template: AvailabilityTemplate,
   date: Date | string,
+  cadence: AvailabilityCadence = DEFAULT_AVAILABILITY_CADENCE,
 ): TimeWindow[] {
-  const hours = dayHoursForDate(template, date)
+  const hours = dayHoursForDate(template, date, cadence)
   return hours.closed ? [] : hours.windows
 }
 
@@ -247,6 +294,27 @@ export function setDayInTemplate(
   const next = structuredClone(template)
   next[weekPhase][String(weekday)] = normalizeDayHours(day)
   return next
+}
+
+/** Write day hours for a calendar date, honoring weekly vs biweekly cadence. */
+export function setDayForDate(
+  template: AvailabilityTemplate,
+  date: Date | string,
+  day: DayHours,
+  cadence: AvailabilityCadence = DEFAULT_AVAILABILITY_CADENCE,
+): AvailabilityTemplate {
+  const resolved = normalizeAvailabilityCadence(cadence)
+  const when =
+    typeof date === 'string' ? new Date(`${date}T12:00:00`) : new Date(date)
+  if (Number.isNaN(when.getTime())) return structuredClone(template)
+  const weekday = when.getDay()
+  const hours = normalizeDayHours(day)
+  if (resolved === 'weekly') {
+    let next = setDayInTemplate(template, 1, weekday, hours)
+    next = setDayInTemplate(next, 2, weekday, hours)
+    return next
+  }
+  return setDayInTemplate(template, weekPhaseForDate(when), weekday, hours)
 }
 
 /** Approximate week-mode OpeningHours from week-phase 1 (migration/compat). */

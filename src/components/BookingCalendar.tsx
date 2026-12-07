@@ -35,9 +35,12 @@ import { DayHeadingNav } from './DayHeadingNav'
 import { translateService, useLocale } from '../lib/i18n'
 import { formatPriceCents } from '../lib/price'
 import {
+  normalizeAvailabilityCadence,
   normalizeAvailabilityTemplate,
   windowsForAvailabilityDate,
+  type AvailabilityCadence,
   type AvailabilityTemplate,
+  DEFAULT_AVAILABILITY_CADENCE,
 } from '../lib/availability'
 import {
   DEFAULT_OPENING_HOURS,
@@ -146,6 +149,12 @@ export function BookingCalendar({
         business.openingHours || DEFAULT_OPENING_HOURS,
       ),
     )
+  const [availabilityCadence, setAvailabilityCadence] =
+    useState<AvailabilityCadence>(() =>
+      normalizeAvailabilityCadence(
+        business.availabilityCadence ?? DEFAULT_AVAILABILITY_CADENCE,
+      ),
+    )
   const [toast, setToast] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [editingName, setEditingName] = useState(false)
@@ -242,9 +251,14 @@ export function BookingCalendar({
     () =>
       needsSpecialist || selectedIsHoliday || !isBookableDay(selectedDate)
         ? []
-        : windowsForAvailabilityDate(availabilityTemplate, selectedDate),
+        : windowsForAvailabilityDate(
+            availabilityTemplate,
+            selectedDate,
+            availabilityCadence,
+          ),
     [
       availabilityTemplate,
+      availabilityCadence,
       selectedDate,
       needsSpecialist,
       selectedIsHoliday,
@@ -325,6 +339,13 @@ export function BookingCalendar({
           DEFAULT_OPENING_HOURS,
       ),
     )
+    setAvailabilityCadence(
+      normalizeAvailabilityCadence(
+        availability.availabilityCadence ??
+          business.availabilityCadence ??
+          DEFAULT_AVAILABILITY_CADENCE,
+      ),
+    )
     setClosedDates(
       normalizeClosedDates(
         availability.closedDates ?? business.closedDates ?? [],
@@ -362,11 +383,17 @@ export function BookingCalendar({
         business.openingHours || DEFAULT_OPENING_HOURS,
       ),
     )
+    setAvailabilityCadence(
+      normalizeAvailabilityCadence(
+        business.availabilityCadence ?? DEFAULT_AVAILABILITY_CADENCE,
+      ),
+    )
     setClosedDates(normalizeClosedDates(business.closedDates))
     setClosedWeekdays(normalizeClosedWeekdays(business.closedWeekdays))
     setOpenDates(normalizeOpenDates(business.openDates))
   }, [
     business.availability,
+    business.availabilityCadence,
     business.openingHours,
     business.specialists,
     business.closedDates,
@@ -384,6 +411,11 @@ export function BookingCalendar({
         normalizeAvailabilityTemplate(
           business.availability,
           business.openingHours || DEFAULT_OPENING_HOURS,
+        ),
+      )
+      setAvailabilityCadence(
+        normalizeAvailabilityCadence(
+          business.availabilityCadence ?? DEFAULT_AVAILABILITY_CADENCE,
         ),
       )
       setClosedDates(normalizeClosedDates(business.closedDates))

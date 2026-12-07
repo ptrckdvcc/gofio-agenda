@@ -1,4 +1,7 @@
-import type { AvailabilityTemplate } from './availability'
+import type {
+  AvailabilityCadence,
+  AvailabilityTemplate,
+} from './availability'
 import type { OpeningHours } from './openingHours'
 import type {
   Appointment,
@@ -20,6 +23,8 @@ export type PublicBusiness = {
   phone: string
   openingHours: OpeningHours
   availability?: AvailabilityTemplate
+  /** Weekly = same weekday every week; biweekly = phase 1|2 × weekday. */
+  availabilityCadence?: AvailabilityCadence
   specialists: Specialist[]
   maxUpcomingAppointments: number
   /** Default booking price in euro cents when no appointment types exist. */
@@ -184,6 +189,7 @@ export function listBusinessAvailability(
     }[]
     openingHours?: OpeningHours
     availability?: AvailabilityTemplate
+    availabilityCadence?: AvailabilityCadence
     specialists?: Specialist[]
     requiresSpecialist?: boolean
     specialistId?: string | null
@@ -257,6 +263,7 @@ export function getMyAvailability() {
   return request<{
     availability: AvailabilityTemplate
     openingHours: OpeningHours
+    availabilityCadence: AvailabilityCadence
   }>('/api/business/me/availability')
 }
 
@@ -264,6 +271,7 @@ export function saveMyAvailability(availability: AvailabilityTemplate) {
   return request<{
     availability: AvailabilityTemplate
     openingHours: OpeningHours
+    availabilityCadence: AvailabilityCadence
   }>('/api/business/me/availability', {
     method: 'PUT',
     body: JSON.stringify({ availability }),
@@ -392,6 +400,7 @@ export function updateBusinessProfile(input: {
   maxUpcomingAppointments?: number
   defaultPriceCents?: number | null
   slotStartIntervalMinutes?: number
+  availabilityCadence?: AvailabilityCadence
 }) {
   return request<{
     token: string

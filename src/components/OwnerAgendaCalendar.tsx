@@ -34,9 +34,12 @@ import {
 } from '../lib/calendar'
 import { DayHeadingNav } from './DayHeadingNav'
 import {
+  normalizeAvailabilityCadence,
   normalizeAvailabilityTemplate,
   windowsForAvailabilityDate,
+  type AvailabilityCadence,
   type AvailabilityTemplate,
+  DEFAULT_AVAILABILITY_CADENCE,
 } from '../lib/availability'
 import {
   DEFAULT_OPENING_HOURS,
@@ -152,6 +155,12 @@ export function OwnerAgendaCalendar({
         business.openingHours || DEFAULT_OPENING_HOURS,
       ),
   )
+  const [availabilityCadence, setAvailabilityCadence] =
+    useState<AvailabilityCadence>(() =>
+      normalizeAvailabilityCadence(
+        business.availabilityCadence ?? DEFAULT_AVAILABILITY_CADENCE,
+      ),
+    )
   const [specialistTemplates, setSpecialistTemplates] = useState<
     Map<string, AvailabilityTemplate>
   >(() => new Map())
@@ -269,6 +278,13 @@ export function OwnerAgendaCalendar({
             avail.openingHours || business.openingHours || DEFAULT_OPENING_HOURS,
           ),
         )
+        setAvailabilityCadence(
+          normalizeAvailabilityCadence(
+            avail.availabilityCadence ??
+              business.availabilityCadence ??
+              DEFAULT_AVAILABILITY_CADENCE,
+          ),
+        )
         setAppointmentTypes(types.types)
         setSelectedTypeId((current) => {
           if (current && types.types.some((item) => item.id === current)) {
@@ -319,18 +335,27 @@ export function OwnerAgendaCalendar({
         return windowsForAvailabilityDate(
           templateOf(activeSpecialistId),
           selectedDate,
+          availabilityCadence,
         )
       }
       // Browse: shared envelope of every specialist's windows that day.
       const merged: TimeWindow[] = []
       for (const item of specialists) {
         merged.push(
-          ...windowsForAvailabilityDate(templateOf(item.id), selectedDate),
+          ...windowsForAvailabilityDate(
+            templateOf(item.id),
+            selectedDate,
+            availabilityCadence,
+          ),
         )
       }
       return mergeTimeWindows(merged)
     }
-    return windowsForAvailabilityDate(businessTemplate, selectedDate)
+    return windowsForAvailabilityDate(
+      businessTemplate,
+      selectedDate,
+      availabilityCadence,
+    )
   }, [
     selectedIsHoliday,
     selectedDate,
@@ -340,6 +365,7 @@ export function OwnerAgendaCalendar({
     businessTemplate,
     specialistTemplates,
     specialists,
+    availabilityCadence,
   ])
 
   const dayBreaks = useMemo(
@@ -392,6 +418,7 @@ export function OwnerAgendaCalendar({
       const windows = windowsForAvailabilityDate(
         templateOf(item.id),
         selectedDate,
+        availabilityCadence,
       )
       if (windows.length === 0) continue
       const busy = busyForSpecialist(item.id)
@@ -415,6 +442,7 @@ export function OwnerAgendaCalendar({
     specialists,
     specialistTemplates,
     businessTemplate,
+    availabilityCadence,
     selectedDate,
     durationMinutes,
     appointments,
@@ -673,7 +701,11 @@ export function OwnerAgendaCalendar({
       businessTemplate
     const day = parseDateKey(dateKey)
     if (isClosedDate(day, closedPolicy) || !isBookableDay(day)) return false
-    const windows = windowsForAvailabilityDate(template, day)
+    const windows = windowsForAvailabilityDate(
+      template,
+      day,
+      availabilityCadence,
+    )
     if (windows.length === 0) return false
     const starts = candidateStartTimes(
       durationMinutes,
@@ -742,6 +774,7 @@ export function OwnerAgendaCalendar({
       const windows = windowsForAvailabilityDate(
         templateOf(specialistId),
         parseDateKey(dateKey),
+        availabilityCadence,
       )
       const starts = candidateStartTimes(
         durationMinutes,
