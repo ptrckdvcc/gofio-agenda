@@ -21,7 +21,7 @@ import {
 } from './openingHours'
 
 /** Open (non-vacation) days shown in the owner Disponibilidad editor. */
-export const AVAILABILITY_OPEN_DAY_WINDOW = 14
+export const AVAILABILITY_OPEN_DAY_WINDOW = 20
 
 export type WeekPhase = 1 | 2
 
@@ -285,7 +285,7 @@ export function openingHoursFromTemplate(
  * owner still gets `AVAILABILITY_OPEN_DAY_WINDOW` editable open days.
  * Stops at the customer booking horizon if there are not enough open days.
  */
-export function rollingFourteenDays(
+export function rollingAvailabilityDays(
   from: Date = new Date(),
   closed?: Iterable<string> | ClosedDaysPolicy,
 ): Date[] {
@@ -311,11 +311,11 @@ export function rollingFourteenDays(
  * Month-style grid covering the rolling Disponibilidad window.
  * Days outside the window are null placeholders.
  */
-export function buildRollingFourteenGrid(
+export function buildRollingAvailabilityGrid(
   from: Date = new Date(),
   closed?: Iterable<string> | ClosedDaysPolicy,
 ): (Date | null)[] {
-  const window = rollingFourteenDays(from, closed)
+  const window = rollingAvailabilityDays(from, closed)
   if (window.length === 0) return []
   const first = window[0]
   const last = window[window.length - 1]
