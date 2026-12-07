@@ -1038,10 +1038,6 @@ a.eyebrow--link:focus-visible {
   gap: 12px;
 }
 
-.owner-agenda .panel {
-  margin: 0;
-}
-
 .owner-agenda .calendar__day .day-timeline {
   /* Browse mode is denser; keep hour labels readable without huge empty rows. */
   min-height: 0;
