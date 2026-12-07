@@ -201,6 +201,12 @@ const messages = {
     cannotCloseBookedDayTitle: 'Cancela las citas primero',
     cannotCloseBookedDayBody:
       'Hay citas en ese día (o en ese día de la semana). Cancélalas desde Agenda antes de marcarlo como cerrado.',
+    forceCancelAndClose: 'Cancelar citas y cerrar',
+    confirmCancelClosedDayTitle: '¿Cancelar las citas?',
+    confirmCancelClosedDayBody:
+      'Se cancelarán {n} citas y se aplicará el cierre. ¿Quieres continuar?',
+    confirmCancelClosedDayAction: 'Sí, cancelar',
+    closedDayForceCanceled: 'Citas canceladas · cerrado',
     savingClosedDays: 'Guardando…',
     ownerPhone: 'Teléfono del negocio',
     ownerPhoneHelp: 'Número para el acceso negocio.',
@@ -412,6 +418,12 @@ const messages = {
     cannotCloseBookedDayTitle: 'Cancel the appointments first',
     cannotCloseBookedDayBody:
       'There are appointments on that day (or that weekday). Cancel them from Schedule before marking it closed.',
+    forceCancelAndClose: 'Cancel appointments and close',
+    confirmCancelClosedDayTitle: 'Cancel the appointments?',
+    confirmCancelClosedDayBody:
+      '{n} appointments will be cancelled and the closure will be applied. Continue?',
+    confirmCancelClosedDayAction: 'Yes, cancel',
+    closedDayForceCanceled: 'Appointments cancelled · closed',
     savingClosedDays: 'Saving…',
     ownerPhone: 'Business phone',
     ownerPhoneHelp: 'Phone used to sign in as the business.',
