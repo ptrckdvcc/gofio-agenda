@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  deleteAppointment,
   getMyClosedDates,
   listAppointments,
   saveMyClosedDates,
@@ -22,6 +23,7 @@ import {
 } from '../lib/bookingHorizon'
 import { useLocale } from '../lib/i18n'
 import type { Appointment } from '../lib/types'
+import { Toast } from './Toast'
 
 type Props = {
   onSaved?: () => void
@@ -132,18 +134,26 @@ function policyOf(state: ClosedState) {
   }
 }
 
+function appointmentsNewlyClosed(
+  prev: ClosedState,
+  next: ClosedState,
+  appointments: Appointment[],
+): Appointment[] {
+  const prevPolicy = policyOf(prev)
+  const nextPolicy = policyOf(next)
+  return appointments.filter((apt) => {
+    const wasClosed = isClosedDate(apt.date, prevPolicy)
+    const willBeClosed = isClosedDate(apt.date, nextPolicy)
+    return !wasClosed && willBeClosed
+  })
+}
+
 function wouldNewlyCloseBookedDay(
   prev: ClosedState,
   next: ClosedState,
   appointments: Appointment[],
 ): boolean {
-  const prevPolicy = policyOf(prev)
-  const nextPolicy = policyOf(next)
-  return appointments.some((apt) => {
-    const wasClosed = isClosedDate(apt.date, prevPolicy)
-    const willBeClosed = isClosedDate(apt.date, nextPolicy)
-    return !wasClosed && willBeClosed
-  })
+  return appointmentsNewlyClosed(prev, next, appointments).length > 0
 }
 
 export function ClosedDaysEditor({ onSaved }: Props) {
@@ -158,6 +168,10 @@ export function ClosedDaysEditor({ onSaved }: Props) {
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [blockSheetOpen, setBlockSheetOpen] = useState(false)
+  const [confirmForceOpen, setConfirmForceOpen] = useState(false)
+  const [forceBusy, setForceBusy] = useState(false)
+  const [pendingClose, setPendingClose] = useState<ClosedState | null>(null)
+  const [toast, setToast] = useState('')
   const [dragging, setDragging] = useState(false)
   const dragRef = useRef<{
     active: boolean
@@ -166,6 +180,7 @@ export function ClosedDaysEditor({ onSaved }: Props) {
     base: ClosedState
   } | null>(null)
   const saveTimer = useRef<number | null>(null)
+  const toastTimer = useRef<number | null>(null)
   const lastPainted = useRef<string | null>(null)
   /** Latest intended selection — source of truth while editing. */
   const latestRef = useRef<ClosedState>({
@@ -206,8 +221,27 @@ export function ClosedDaysEditor({ onSaved }: Props) {
   useEffect(() => {
     return () => {
       if (saveTimer.current) window.clearTimeout(saveTimer.current)
+      if (toastTimer.current) window.clearTimeout(toastTimer.current)
     }
   }, [])
+
+  function showToast(message: string) {
+    setToast(message)
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(''), 2800)
+  }
+
+  function openBlockSheet(next: ClosedState) {
+    setPendingClose(cloneState(next))
+    setConfirmForceOpen(false)
+    setBlockSheetOpen(true)
+  }
+
+  function dismissBlockSheet() {
+    setBlockSheetOpen(false)
+    setConfirmForceOpen(false)
+    setPendingClose(null)
+  }
 
   function commitLocal(next: ClosedState) {
     latestRef.current = next
@@ -249,7 +283,7 @@ export function ClosedDaysEditor({ onSaved }: Props) {
         } catch (err) {
           const message = err instanceof Error ? err.message : ''
           if (message === 'Appointments on closed day') {
-            setBlockSheetOpen(true)
+            openBlockSheet(payload)
           }
           try {
             const result = await getMyClosedDates()
@@ -282,7 +316,7 @@ export function ClosedDaysEditor({ onSaved }: Props) {
 
   function tryApply(prev: ClosedState, next: ClosedState): boolean {
     if (wouldNewlyCloseBookedDay(prev, next, appointments)) {
-      setBlockSheetOpen(true)
+      openBlockSheet(next)
       return false
     }
     commitLocal(next)
@@ -300,13 +334,64 @@ export function ClosedDaysEditor({ onSaved }: Props) {
       next = applyDayClosed(next, key, drag.mode === 'add')
     }
     if (wouldNewlyCloseBookedDay(drag.base, next, appointments)) {
-      setBlockSheetOpen(true)
+      openBlockSheet(next)
       commitLocal(cloneState(drag.base))
       endDrag()
       return
     }
     commitLocal(next)
     persist()
+  }
+
+  function getBlockingAppointments(target: ClosedState | null = pendingClose) {
+    if (!target) return []
+    return appointmentsNewlyClosed(latestRef.current, target, appointments)
+  }
+
+  function requestForceCancelAndClose() {
+    if (!pendingClose || getBlockingAppointments().length === 0) return
+    setBlockSheetOpen(false)
+    setConfirmForceOpen(true)
+  }
+
+  async function confirmForceCancelAndClose() {
+    if (!pendingClose || forceBusy) return
+    const target = cloneState(pendingClose)
+    const toCancel = appointmentsNewlyClosed(
+      latestRef.current,
+      target,
+      appointments,
+    )
+    if (toCancel.length === 0) {
+      dismissBlockSheet()
+      commitLocal(target)
+      persist()
+      return
+    }
+
+    setForceBusy(true)
+    try {
+      await Promise.all(toCancel.map((apt) => deleteAppointment(apt.id)))
+      const remaining = await listAppointments()
+      setAppointments(remaining.appointments)
+      setConfirmForceOpen(false)
+      setPendingClose(null)
+      commitLocal(target)
+      persist()
+      showToast(t('closedDayForceCanceled'))
+    } catch {
+      try {
+        const remaining = await listAppointments()
+        setAppointments(remaining.appointments)
+      } catch {
+        /* keep cached list */
+      }
+      setConfirmForceOpen(false)
+      setBlockSheetOpen(true)
+      showToast(t('apiUnavailable'))
+    } finally {
+      setForceBusy(false)
+    }
   }
 
   function beginDrag(key: string) {
@@ -460,10 +545,7 @@ export function ClosedDaysEditor({ onSaved }: Props) {
       {saving ? <p className="muted">{t('savingClosedDays')}</p> : null}
 
       {blockSheetOpen ? (
-        <div
-          className="sheet-backdrop"
-          onClick={() => setBlockSheetOpen(false)}
-        >
+        <div className="sheet-backdrop" onClick={dismissBlockSheet}>
           <div
             className="sheet"
             role="dialog"
@@ -473,16 +555,73 @@ export function ClosedDaysEditor({ onSaved }: Props) {
             <div className="sheet__handle" />
             <h3>{t('cannotCloseBookedDayTitle')}</h3>
             <p>{t('cannotCloseBookedDayBody')}</p>
+            {getBlockingAppointments().length > 0 ? (
+              <button
+                type="button"
+                className="btn btn--danger"
+                disabled={forceBusy}
+                onClick={requestForceCancelAndClose}
+              >
+                {t('forceCancelAndClose')}
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn btn--primary"
-              onClick={() => setBlockSheetOpen(false)}
+              onClick={dismissBlockSheet}
             >
               {t('gotIt')}
             </button>
           </div>
         </div>
       ) : null}
+
+      {confirmForceOpen && pendingClose ? (
+        <div
+          className="sheet-backdrop"
+          onClick={() => {
+            if (forceBusy) return
+            setConfirmForceOpen(false)
+            setBlockSheetOpen(true)
+          }}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('confirmCancelClosedDayTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('confirmCancelClosedDayTitle')}</h3>
+            <p>
+              {t('confirmCancelClosedDayBody', {
+                n: String(getBlockingAppointments().length),
+              })}
+            </p>
+            <button
+              type="button"
+              className="btn btn--danger"
+              disabled={forceBusy}
+              onClick={() => void confirmForceCancelAndClose()}
+            >
+              {t('confirmCancelClosedDayAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={forceBusy}
+              onClick={() => {
+                setConfirmForceOpen(false)
+                setBlockSheetOpen(true)
+              }}
+            >
+              {t('notNow')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {toast ? <Toast message={toast} /> : null}
     </section>
   )
 }
