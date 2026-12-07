@@ -24,6 +24,8 @@ export type AppointmentType = {
   id: string
   title: string
   durationMinutes: number
+  /** Optional price in euro cents (EUR). */
+  priceCents?: number | null
   sortOrder: number
 }
 

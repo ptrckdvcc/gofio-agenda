@@ -27,6 +27,8 @@ model Business {
   closedWeekdays Int[] @default([])
   /// Dates open despite a closed weekday (YYYY-MM-DD exceptions).
   openDates     String[] @default([])
+  /// Default booking price in euro cents when no appointment types exist.
+  defaultPriceCents Int?
   phone         String   @unique
   passwordHash  String
   createdAt     DateTime @default(now())
@@ -69,6 +71,8 @@ model AppointmentType {
   businessId      String
   title           String
   durationMinutes Int
+  /// Optional price in euro cents (EUR).
+  priceCents      Int?
   sortOrder       Int      @default(0)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
