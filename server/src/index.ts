@@ -28,8 +28,11 @@ import {
 } from './openingHours.js'
 import {
   DEFAULT_DURATION_MINUTES,
+  DEFAULT_SLOT_START_INTERVAL_MINUTES,
   isAllowedDuration,
-  isStartWithinWindows,
+  isSlotStartInterval,
+  isValidSlotStart,
+  normalizeSlotStartInterval,
   overlapsBusy,
 } from './slots.js'
 import {
@@ -188,6 +191,7 @@ function publicBusiness(
     availability?: unknown
     maxUpcomingAppointments?: number | null
     defaultPriceCents?: number | null
+    slotStartIntervalMinutes?: number | null
     closedDates?: unknown
     closedWeekdays?: unknown
     openDates?: unknown
@@ -216,6 +220,9 @@ function publicBusiness(
     ),
     defaultPriceCents:
       business.defaultPriceCents == null ? null : business.defaultPriceCents,
+    slotStartIntervalMinutes: normalizeSlotStartInterval(
+      business.slotStartIntervalMinutes,
+    ),
     ...publicClosedDays(business),
   }
 }
@@ -260,6 +267,7 @@ app.get('/api/business/public', async (_req, res) => {
       specialists: [],
       maxUpcomingAppointments: MIN_UPCOMING_APPOINTMENTS,
       defaultPriceCents: null,
+      slotStartIntervalMinutes: DEFAULT_SLOT_START_INTERVAL_MINUTES,
       ...publicClosedDays(null),
     })
   }
@@ -298,10 +306,18 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
         .max(MAX_UPCOMING_APPOINTMENTS)
         .optional(),
       defaultPriceCents: optionalPriceCents,
+      slotStartIntervalMinutes: z.number().int().optional(),
     })
     .safeParse(req.body)
   if (!body.success) {
     res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  if (
+    body.data.slotStartIntervalMinutes !== undefined &&
+    !isSlotStartInterval(body.data.slotStartIntervalMinutes)
+  ) {
+    res.status(400).json({ error: 'Invalid slot start interval' })
     return
   }
   const current = await prisma.business.findUnique({
@@ -321,6 +337,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
     openingHours?: OpeningHours
     maxUpcomingAppointments?: number
     defaultPriceCents?: number | null
+    slotStartIntervalMinutes?: number
   } = {}
   if (body.data.phone) data.phone = digits(body.data.phone, prefix)
   if (body.data.callingPrefix) data.callingPrefix = body.data.callingPrefix
@@ -336,6 +353,9 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
   }
   if (body.data.defaultPriceCents !== undefined) {
     data.defaultPriceCents = body.data.defaultPriceCents
+  }
+  if (body.data.slotStartIntervalMinutes !== undefined) {
+    data.slotStartIntervalMinutes = body.data.slotStartIntervalMinutes
   }
   try {
     const business = await prisma.business.update({
@@ -1120,12 +1140,16 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
       closedDates: true,
       closedWeekdays: true,
       openDates: true,
+      slotStartIntervalMinutes: true,
     },
   })
   if (!studio) {
     res.status(404).json({ error: 'Business not found' })
     return
   }
+  const slotStartIntervalMinutes = normalizeSlotStartInterval(
+    studio.slotStartIntervalMinutes,
+  )
 
   const prefix = studio.callingPrefix || DEFAULT_CALLING_PREFIX
   const rawPhone = (body.data.customerPhone || '').trim()
@@ -1238,7 +1262,14 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
     resolved.template,
     body.data.date,
   )
-  if (!isStartWithinWindows(body.data.time, durationMinutes, dayWindows)) {
+  if (
+    !isValidSlotStart(
+      body.data.time,
+      durationMinutes,
+      dayWindows,
+      slotStartIntervalMinutes,
+    )
+  ) {
     res.status(400).json({ error: 'Outside business hours' })
     return
   }
@@ -1347,12 +1378,16 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
       closedDates: true,
       closedWeekdays: true,
       openDates: true,
+      slotStartIntervalMinutes: true,
     },
   })
   if (!studio) {
     res.status(404).json({ error: 'Business not found' })
     return
   }
+  const slotStartIntervalMinutes = normalizeSlotStartInterval(
+    studio.slotStartIntervalMinutes,
+  )
   if (isClosedDate(body.data.date, closedPolicyFromBusiness(studio))) {
     res.status(400).json({ error: 'Business closed that day' })
     return
@@ -1408,7 +1443,14 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
     resolved.template,
     body.data.date,
   )
-  if (!isStartWithinWindows(body.data.time, durationMinutes, dayWindows)) {
+  if (
+    !isValidSlotStart(
+      body.data.time,
+      durationMinutes,
+      dayWindows,
+      slotStartIntervalMinutes,
+    )
+  ) {
     res.status(400).json({ error: 'Outside business hours' })
     return
   }
@@ -1486,8 +1528,12 @@ app.patch('/api/appointments/:id', requireBusiness, async (req, res) => {
       closedDates: true,
       closedWeekdays: true,
       openDates: true,
+      slotStartIntervalMinutes: true,
     },
   })
+  const slotStartIntervalMinutes = normalizeSlotStartInterval(
+    studio?.slotStartIntervalMinutes,
+  )
   if (isClosedDate(body.data.date, closedPolicyFromBusiness(studio))) {
     res.status(400).json({ error: 'Business closed that day' })
     return
@@ -1532,7 +1578,14 @@ app.patch('/api/appointments/:id', requireBusiness, async (req, res) => {
     resolved.template,
     body.data.date,
   )
-  if (!isStartWithinWindows(body.data.time, durationMinutes, dayWindows)) {
+  if (
+    !isValidSlotStart(
+      body.data.time,
+      durationMinutes,
+      dayWindows,
+      slotStartIntervalMinutes,
+    )
+  ) {
     res.status(400).json({ error: 'Outside business hours' })
     return
   }

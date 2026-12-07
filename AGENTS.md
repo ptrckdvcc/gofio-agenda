@@ -41,6 +41,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Conseguenza: una PR con nuova migrazione non si prova del tutto sull'anteprima finché non è unita
 - Ogni migrazione nuova deve funzionare su DB vuoto e su DB già aggiornato
 - Seed: crea attività dimostrativa "Studio Teal"
+- `Business.slotStartIntervalMinutes` (15|30|60, default 60): cadenza di inizio citas su booking + agenda; indipendente dalla durata dei tipi
 
 ## Flusso di lavoro
 

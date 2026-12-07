@@ -46,11 +46,12 @@ import {
 } from '../lib/openingHours'
 import {
   DEFAULT_DURATION_MINUTES,
-  SLOT_STEP_MINUTES,
+  DEFAULT_SLOT_START_INTERVAL_MINUTES,
   TIMELINE_PX_PER_MINUTE,
   candidateStartTimes,
   formatDurationLabel,
   minutesToTime,
+  normalizeSlotStartInterval,
   overlapsBusy,
   timeToMinutes,
   type BusyInterval,
@@ -252,13 +253,27 @@ export function BookingCalendar({
     [dayWindows],
   )
   const dayClosed = dayWindows.length === 0
+  const slotStartIntervalMinutes = normalizeSlotStartInterval(
+    business.slotStartIntervalMinutes ?? DEFAULT_SLOT_START_INTERVAL_MINUTES,
+  )
 
   const availableStarts = useMemo(() => {
     if (dayClosed) return [] as string[]
-    return candidateStartTimes(durationMinutes, dayWindows).filter(
+    return candidateStartTimes(
+      durationMinutes,
+      dayWindows,
+      slotStartIntervalMinutes,
+    ).filter(
       (time) => !overlapsBusy(time, durationMinutes, dayBusy, selectedKey),
     )
-  }, [durationMinutes, dayBusy, selectedKey, dayWindows, dayClosed])
+  }, [
+    durationMinutes,
+    dayBusy,
+    selectedKey,
+    dayWindows,
+    dayClosed,
+    slotStartIntervalMinutes,
+  ])
 
   const timelineStart = dayClosed
     ? timeToMinutes('09:00')
@@ -918,9 +933,9 @@ export function BookingCalendar({
             ? availableStarts.map((time) => {
                 const top =
                   (timeToMinutes(time) - timelineStart) * TIMELINE_PX_PER_MINUTE
-                // Compact start chips (one per 15-min step) so they never stack.
+                // Compact start chips (one per cadence step) so they never stack.
                 const height = Math.max(
-                  SLOT_STEP_MINUTES * TIMELINE_PX_PER_MINUTE - 2,
+                  slotStartIntervalMinutes * TIMELINE_PX_PER_MINUTE - 2,
                   16,
                 )
                 const active = selectedTime === time

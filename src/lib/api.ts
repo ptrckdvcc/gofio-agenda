@@ -24,6 +24,8 @@ export type PublicBusiness = {
   maxUpcomingAppointments: number
   /** Default booking price in euro cents when no appointment types exist. */
   defaultPriceCents?: number | null
+  /** Start-time cadence for booking + owner agenda grids (15 | 30 | 60). */
+  slotStartIntervalMinutes?: number
   closedDates: string[]
   closedWeekdays: number[]
   openDates: string[]
@@ -389,6 +391,7 @@ export function updateBusinessProfile(input: {
   openingHours?: OpeningHours
   maxUpcomingAppointments?: number
   defaultPriceCents?: number | null
+  slotStartIntervalMinutes?: number
 }) {
   return request<{
     token: string

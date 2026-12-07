@@ -29,6 +29,8 @@ model Business {
   openDates     String[] @default([])
   /// Default booking price in euro cents when no appointment types exist.
   defaultPriceCents Int?
+  /// Calendar start-time cadence (minutes): clients may only book starts on this grid.
+  slotStartIntervalMinutes Int @default(60)
   phone         String   @unique
   passwordHash  String
   createdAt     DateTime @default(now())

@@ -8,7 +8,15 @@ export const DURATION_OPTIONS = [30, 45, 60, 90, 120] as const
 export type DurationMinutes = (typeof DURATION_OPTIONS)[number]
 
 export const DEFAULT_DURATION_MINUTES: DurationMinutes = 60
+
+/** Atomic availability grid (editor / free-window expansion). */
 export const SLOT_STEP_MINUTES = 15
+
+/** Owner-chosen start cadence for booking + agenda day grids. */
+export const SLOT_START_INTERVAL_OPTIONS = [15, 30, 60] as const
+export type SlotStartIntervalMinutes =
+  (typeof SLOT_START_INTERVAL_OPTIONS)[number]
+export const DEFAULT_SLOT_START_INTERVAL_MINUTES: SlotStartIntervalMinutes = 60
 
 /** Fallback working windows when business hours are missing. */
 export const DAY_WINDOWS: TimeWindow[] = DEFAULT_DAY_HOURS.windows.map((w) => ({
@@ -17,6 +25,19 @@ export const DAY_WINDOWS: TimeWindow[] = DEFAULT_DAY_HOURS.windows.map((w) => ({
 
 export function isAllowedDuration(value: number): value is DurationMinutes {
   return (DURATION_OPTIONS as readonly number[]).includes(value)
+}
+
+export function isSlotStartInterval(
+  value: number,
+): value is SlotStartIntervalMinutes {
+  return (SLOT_START_INTERVAL_OPTIONS as readonly number[]).includes(value)
+}
+
+export function normalizeSlotStartInterval(
+  value: unknown,
+): SlotStartIntervalMinutes {
+  const n = Number(value)
+  return isSlotStartInterval(n) ? n : DEFAULT_SLOT_START_INTERVAL_MINUTES
 }
 
 export function timeToMinutes(time: string): number {
@@ -70,7 +91,9 @@ export function overlapsBusy(
 export function candidateStartTimes(
   durationMinutes: number,
   windows: TimeWindow[] = DAY_WINDOWS,
+  stepMinutes: number = DEFAULT_SLOT_START_INTERVAL_MINUTES,
 ): string[] {
+  const step = Math.max(1, Math.trunc(stepMinutes) || DEFAULT_SLOT_START_INTERVAL_MINUTES)
   const starts: string[] = []
   for (const window of windows) {
     const windowStart = timeToMinutes(window.start)
@@ -78,7 +101,7 @@ export function candidateStartTimes(
     for (
       let t = windowStart;
       t + durationMinutes <= windowEnd;
-      t += SLOT_STEP_MINUTES
+      t += step
     ) {
       starts.push(minutesToTime(t))
     }
@@ -98,4 +121,16 @@ export function isStartWithinWindows(
     const windowEnd = timeToMinutes(window.end)
     return start >= windowStart && end <= windowEnd
   })
+}
+
+/** True when start is on the business cadence and fits the windows. */
+export function isValidSlotStart(
+  time: string,
+  durationMinutes: number,
+  windows: TimeWindow[],
+  stepMinutes: number = DEFAULT_SLOT_START_INTERVAL_MINUTES,
+) {
+  return candidateStartTimes(durationMinutes, windows, stepMinutes).includes(
+    time,
+  )
 }

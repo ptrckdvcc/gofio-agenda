@@ -50,10 +50,12 @@ import {
 } from '../lib/phone'
 import {
   DEFAULT_DURATION_MINUTES,
+  DEFAULT_SLOT_START_INTERVAL_MINUTES,
   SLOT_STEP_MINUTES,
   candidateStartTimes,
   formatDurationLabel,
   minutesToTime,
+  normalizeSlotStartInterval,
   overlapsBusy,
   timeToMinutes,
   type BusyInterval,
@@ -112,6 +114,9 @@ export function OwnerAgendaCalendar({
 }: Props) {
   const { locale, t } = useLocale()
   const callingPrefix = business.callingPrefix || '34'
+  const slotStartIntervalMinutes = normalizeSlotStartInterval(
+    business.slotStartIntervalMinutes ?? DEFAULT_SLOT_START_INTERVAL_MINUTES,
+  )
   const initialClosedPolicy = {
     dates: normalizeClosedDates(business.closedDates),
     weekdays: normalizeClosedWeekdays(business.closedWeekdays),
@@ -386,7 +391,11 @@ export function OwnerAgendaCalendar({
       )
       if (windows.length === 0) continue
       const busy = busyForSpecialist(item.id)
-      for (const time of candidateStartTimes(durationMinutes, windows)) {
+      for (const time of candidateStartTimes(
+        durationMinutes,
+        windows,
+        slotStartIntervalMinutes,
+      )) {
         if (overlapsBusy(time, durationMinutes, busy, selectedKey)) continue
         const list = map.get(time) ?? []
         list.push(item.id)
@@ -406,6 +415,7 @@ export function OwnerAgendaCalendar({
     durationMinutes,
     appointments,
     selectedKey,
+    slotStartIntervalMinutes,
   ])
 
   /** Shared-grid: booked blocks that Libre chips must not cover. */
@@ -430,7 +440,11 @@ export function OwnerAgendaCalendar({
       return [...freeSpecialistsByTime.keys()].filter(notOverBooked).sort()
     }
     if (hasSpecialists && !activeSpecialistId) return [] as string[]
-    return candidateStartTimes(durationMinutes, dayWindows)
+    return candidateStartTimes(
+      durationMinutes,
+      dayWindows,
+      slotStartIntervalMinutes,
+    )
       .filter(
         (time) =>
           !overlapsBusy(time, durationMinutes, busyForSlots, selectedKey),
@@ -448,6 +462,7 @@ export function OwnerAgendaCalendar({
     dayWindows,
     busyForSlots,
     selectedKey,
+    slotStartIntervalMinutes,
   ])
 
   const specialistColorById = useMemo(() => {
@@ -633,7 +648,11 @@ export function OwnerAgendaCalendar({
     if (isClosedDate(day, closedPolicy) || !isBookableDay(day)) return false
     const windows = windowsForAvailabilityDate(template, day)
     if (windows.length === 0) return false
-    const starts = candidateStartTimes(durationMinutes, windows)
+    const starts = candidateStartTimes(
+      durationMinutes,
+      windows,
+      slotStartIntervalMinutes,
+    )
     if (!starts.includes(time)) return false
     const busy: BusyInterval[] = appointments
       .filter((a) => {
@@ -697,7 +716,11 @@ export function OwnerAgendaCalendar({
         templateOf(specialistId),
         parseDateKey(dateKey),
       )
-      const starts = candidateStartTimes(durationMinutes, windows)
+      const starts = candidateStartTimes(
+        durationMinutes,
+        windows,
+        slotStartIntervalMinutes,
+      )
       if (!starts.includes(time)) return false
       return !overlapsBusy(
         time,
@@ -706,7 +729,11 @@ export function OwnerAgendaCalendar({
         dateKey,
       )
     }
-    const starts = candidateStartTimes(durationMinutes, dayWindows)
+    const starts = candidateStartTimes(
+      durationMinutes,
+      dayWindows,
+      slotStartIntervalMinutes,
+    )
     if (!starts.includes(time)) return false
     return !overlapsBusy(time, durationMinutes, busyForSlots, dateKey)
   }
@@ -1215,7 +1242,10 @@ export function OwnerAgendaCalendar({
 
             {availableStarts.map((time) => {
               const top = (timeToMinutes(time) - timelineStart) * pxPerMin
-              const height = Math.max(SLOT_STEP_MINUTES * pxPerMin - 2, 16)
+              const height = Math.max(
+                slotStartIntervalMinutes * pxPerMin - 2,
+                16,
+              )
               return (
                 <button
                   key={time}
