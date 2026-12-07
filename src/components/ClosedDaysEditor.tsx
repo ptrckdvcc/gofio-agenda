@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  deleteAppointment,
   getMyClosedDates,
   listAppointments,
   saveMyClosedDates,
@@ -22,6 +23,7 @@ import {
 } from '../lib/bookingHorizon'
 import { useLocale } from '../lib/i18n'
 import type { Appointment } from '../lib/types'
+import { Toast } from './Toast'
 
 type Props = {
   onSaved?: () => void
@@ -60,6 +62,26 @@ function cloneState(state: ClosedState): ClosedState {
     weekdays: new Set(state.weekdays),
     openDates: new Set(state.openDates),
   }
+}
+
+function stateFromPayload(result: {
+  closedDates: string[]
+  closedWeekdays: number[]
+  openDates: string[]
+}): ClosedState {
+  return {
+    dates: new Set(normalizeClosedDates(result.closedDates)),
+    weekdays: new Set(normalizeClosedWeekdays(result.closedWeekdays)),
+    openDates: new Set(normalizeOpenDates(result.openDates)),
+  }
+}
+
+function serializeState(state: ClosedState): string {
+  return JSON.stringify({
+    closedDates: [...state.dates].sort(),
+    closedWeekdays: [...state.weekdays].sort((a, b) => a - b),
+    openDates: [...state.openDates].sort(),
+  })
 }
 
 function applyDayClosed(
@@ -112,18 +134,26 @@ function policyOf(state: ClosedState) {
   }
 }
 
+function appointmentsNewlyClosed(
+  prev: ClosedState,
+  next: ClosedState,
+  appointments: Appointment[],
+): Appointment[] {
+  const prevPolicy = policyOf(prev)
+  const nextPolicy = policyOf(next)
+  return appointments.filter((apt) => {
+    const wasClosed = isClosedDate(apt.date, prevPolicy)
+    const willBeClosed = isClosedDate(apt.date, nextPolicy)
+    return !wasClosed && willBeClosed
+  })
+}
+
 function wouldNewlyCloseBookedDay(
   prev: ClosedState,
   next: ClosedState,
   appointments: Appointment[],
 ): boolean {
-  const prevPolicy = policyOf(prev)
-  const nextPolicy = policyOf(next)
-  return appointments.some((apt) => {
-    const wasClosed = isClosedDate(apt.date, prevPolicy)
-    const willBeClosed = isClosedDate(apt.date, nextPolicy)
-    return !wasClosed && willBeClosed
-  })
+  return appointmentsNewlyClosed(prev, next, appointments).length > 0
 }
 
 export function ClosedDaysEditor({ onSaved }: Props) {
@@ -138,6 +168,10 @@ export function ClosedDaysEditor({ onSaved }: Props) {
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [blockSheetOpen, setBlockSheetOpen] = useState(false)
+  const [confirmForceOpen, setConfirmForceOpen] = useState(false)
+  const [forceBusy, setForceBusy] = useState(false)
+  const [pendingClose, setPendingClose] = useState<ClosedState | null>(null)
+  const [toast, setToast] = useState('')
   const [dragging, setDragging] = useState(false)
   const dragRef = useRef<{
     active: boolean
@@ -146,21 +180,33 @@ export function ClosedDaysEditor({ onSaved }: Props) {
     base: ClosedState
   } | null>(null)
   const saveTimer = useRef<number | null>(null)
+  const toastTimer = useRef<number | null>(null)
   const lastPainted = useRef<string | null>(null)
+  /** Latest intended selection — source of truth while editing. */
+  const latestRef = useRef<ClosedState>({
+    dates: new Set(),
+    weekdays: new Set(),
+    openDates: new Set(),
+  })
+  const saveInFlight = useRef(false)
+  const saveQueued = useRef(false)
+  const onSavedRef = useRef(onSaved)
 
   const grid = useMemo(() => buildMonthGrid(month), [month])
   const weekdayLabels = weekdays(locale)
+
+  useEffect(() => {
+    onSavedRef.current = onSaved
+  }, [onSaved])
 
   useEffect(() => {
     let cancelled = false
     void Promise.all([getMyClosedDates(), listAppointments()])
       .then(([result, apts]) => {
         if (cancelled) return
-        setState({
-          dates: new Set(normalizeClosedDates(result.closedDates)),
-          weekdays: new Set(normalizeClosedWeekdays(result.closedWeekdays)),
-          openDates: new Set(normalizeOpenDates(result.openDates)),
-        })
+        const next = stateFromPayload(result)
+        latestRef.current = next
+        setState(next)
         setAppointments(apts.appointments)
         setLoaded(true)
       })
@@ -175,56 +221,106 @@ export function ClosedDaysEditor({ onSaved }: Props) {
   useEffect(() => {
     return () => {
       if (saveTimer.current) window.clearTimeout(saveTimer.current)
+      if (toastTimer.current) window.clearTimeout(toastTimer.current)
     }
   }, [])
 
-  function persist(next: ClosedState) {
-    if (saveTimer.current) window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => {
-      setSaving(true)
-      void saveMyClosedDates({
-        closedDates: [...next.dates].sort(),
-        closedWeekdays: [...next.weekdays].sort((a, b) => a - b),
-        openDates: [...next.openDates].sort(),
-      })
-        .then((result) => {
-          setState({
-            dates: new Set(normalizeClosedDates(result.closedDates)),
-            weekdays: new Set(normalizeClosedWeekdays(result.closedWeekdays)),
-            openDates: new Set(normalizeOpenDates(result.openDates)),
+  function showToast(message: string) {
+    setToast(message)
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(''), 2800)
+  }
+
+  function openBlockSheet(next: ClosedState) {
+    setPendingClose(cloneState(next))
+    setConfirmForceOpen(false)
+    setBlockSheetOpen(true)
+  }
+
+  function dismissBlockSheet() {
+    setBlockSheetOpen(false)
+    setConfirmForceOpen(false)
+    setPendingClose(null)
+  }
+
+  function commitLocal(next: ClosedState) {
+    latestRef.current = next
+    setState(next)
+  }
+
+  async function flushSave() {
+    if (saveInFlight.current) {
+      saveQueued.current = true
+      return
+    }
+
+    saveInFlight.current = true
+    setSaving(true)
+
+    try {
+      do {
+        saveQueued.current = false
+        const payload = cloneState(latestRef.current)
+        const fingerprint = serializeState(payload)
+
+        try {
+          const result = await saveMyClosedDates({
+            closedDates: [...payload.dates].sort(),
+            closedWeekdays: [...payload.weekdays].sort((a, b) => a - b),
+            openDates: [...payload.openDates].sort(),
           })
-          onSaved?.()
-        })
-        .catch((err) => {
+
+          // Stale response: user kept editing — keep optimistic UI and loop.
+          if (serializeState(latestRef.current) !== fingerprint) {
+            saveQueued.current = true
+            continue
+          }
+
+          const synced = stateFromPayload(result)
+          latestRef.current = synced
+          setState(synced)
+          onSavedRef.current?.()
+        } catch (err) {
           const message = err instanceof Error ? err.message : ''
           if (message === 'Appointments on closed day') {
-            setBlockSheetOpen(true)
+            openBlockSheet(payload)
           }
-          void getMyClosedDates()
-            .then((result) => {
-              setState({
-                dates: new Set(normalizeClosedDates(result.closedDates)),
-                weekdays: new Set(
-                  normalizeClosedWeekdays(result.closedWeekdays),
-                ),
-                openDates: new Set(normalizeOpenDates(result.openDates)),
-              })
-            })
-            .catch(() => {
-              /* keep local selection */
-            })
-        })
-        .finally(() => setSaving(false))
+          try {
+            const result = await getMyClosedDates()
+            const reverted = stateFromPayload(result)
+            latestRef.current = reverted
+            setState(reverted)
+          } catch {
+            /* keep local selection */
+          }
+          saveQueued.current = false
+        }
+      } while (saveQueued.current)
+    } finally {
+      saveInFlight.current = false
+      setSaving(false)
+      // A persist() may have queued while we were clearing the flag.
+      if (saveQueued.current) {
+        saveQueued.current = false
+        void flushSave()
+      }
+    }
+  }
+
+  function persist() {
+    if (saveTimer.current) window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => {
+      void flushSave()
     }, 350)
   }
 
   function tryApply(prev: ClosedState, next: ClosedState): boolean {
     if (wouldNewlyCloseBookedDay(prev, next, appointments)) {
-      setBlockSheetOpen(true)
+      openBlockSheet(next)
       return false
     }
-    setState(next)
-    persist(next)
+    commitLocal(next)
+    persist()
     return true
   }
 
@@ -238,24 +334,76 @@ export function ClosedDaysEditor({ onSaved }: Props) {
       next = applyDayClosed(next, key, drag.mode === 'add')
     }
     if (wouldNewlyCloseBookedDay(drag.base, next, appointments)) {
-      setBlockSheetOpen(true)
-      setState(cloneState(drag.base))
+      openBlockSheet(next)
+      commitLocal(cloneState(drag.base))
       endDrag()
       return
     }
-    setState(next)
-    persist(next)
+    commitLocal(next)
+    persist()
+  }
+
+  function getBlockingAppointments(target: ClosedState | null = pendingClose) {
+    if (!target) return []
+    return appointmentsNewlyClosed(latestRef.current, target, appointments)
+  }
+
+  function requestForceCancelAndClose() {
+    if (!pendingClose || getBlockingAppointments().length === 0) return
+    setBlockSheetOpen(false)
+    setConfirmForceOpen(true)
+  }
+
+  async function confirmForceCancelAndClose() {
+    if (!pendingClose || forceBusy) return
+    const target = cloneState(pendingClose)
+    const toCancel = appointmentsNewlyClosed(
+      latestRef.current,
+      target,
+      appointments,
+    )
+    if (toCancel.length === 0) {
+      dismissBlockSheet()
+      commitLocal(target)
+      persist()
+      return
+    }
+
+    setForceBusy(true)
+    try {
+      await Promise.all(toCancel.map((apt) => deleteAppointment(apt.id)))
+      const remaining = await listAppointments()
+      setAppointments(remaining.appointments)
+      setConfirmForceOpen(false)
+      setPendingClose(null)
+      commitLocal(target)
+      persist()
+      showToast(t('closedDayForceCanceled'))
+    } catch {
+      try {
+        const remaining = await listAppointments()
+        setAppointments(remaining.appointments)
+      } catch {
+        /* keep cached list */
+      }
+      setConfirmForceOpen(false)
+      setBlockSheetOpen(true)
+      showToast(t('apiUnavailable'))
+    } finally {
+      setForceBusy(false)
+    }
   }
 
   function beginDrag(key: string) {
-    const mode: 'add' | 'remove' = isClosedDate(key, policyOf(state))
+    const current = latestRef.current
+    const mode: 'add' | 'remove' = isClosedDate(key, policyOf(current))
       ? 'remove'
       : 'add'
     dragRef.current = {
       active: true,
       mode,
       anchor: key,
-      base: cloneState(state),
+      base: cloneState(current),
     }
     lastPainted.current = null
     setDragging(true)
@@ -280,12 +428,13 @@ export function ClosedDaysEditor({ onSaved }: Props) {
 
   function toggleWeekday(weekday: number) {
     if (!loaded) return
+    const current = latestRef.current
     const next = setWeekdayClosed(
-      state,
+      current,
       weekday,
-      !state.weekdays.has(weekday),
+      !current.weekdays.has(weekday),
     )
-    tryApply(state, next)
+    tryApply(current, next)
   }
 
   return (
@@ -304,7 +453,7 @@ export function ClosedDaysEditor({ onSaved }: Props) {
             <button
               key={weekday}
               type="button"
-              className={`chip closed-days__weekday ${active ? 'is-active' : ''}`}
+              className={`chip closed-days__weekday ${active ? 'is-closed' : ''}`}
               aria-pressed={active}
               disabled={!loaded}
               onClick={() => toggleWeekday(weekday)}
@@ -367,7 +516,7 @@ export function ClosedDaysEditor({ onSaved }: Props) {
               return <span key={`empty-${idx}`} className="day-cell is-empty" />
             }
             const key = toDateKey(day)
-            const selected = isClosedDate(key, policyOf(state))
+            const closed = isClosedDate(key, policyOf(state))
             const today = isSameDay(day, new Date())
             return (
               <button
@@ -376,12 +525,12 @@ export function ClosedDaysEditor({ onSaved }: Props) {
                 data-date-key={key}
                 className={[
                   'day-cell',
-                  selected ? 'is-selected is-closed-mark' : '',
+                  closed ? 'is-closed-mark' : '',
                   today ? 'is-today' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                aria-pressed={selected}
+                aria-pressed={closed}
                 aria-label={key}
                 disabled={!loaded}
                 tabIndex={-1}
@@ -396,10 +545,7 @@ export function ClosedDaysEditor({ onSaved }: Props) {
       {saving ? <p className="muted">{t('savingClosedDays')}</p> : null}
 
       {blockSheetOpen ? (
-        <div
-          className="sheet-backdrop"
-          onClick={() => setBlockSheetOpen(false)}
-        >
+        <div className="sheet-backdrop" onClick={dismissBlockSheet}>
           <div
             className="sheet"
             role="dialog"
@@ -409,16 +555,73 @@ export function ClosedDaysEditor({ onSaved }: Props) {
             <div className="sheet__handle" />
             <h3>{t('cannotCloseBookedDayTitle')}</h3>
             <p>{t('cannotCloseBookedDayBody')}</p>
+            {getBlockingAppointments().length > 0 ? (
+              <button
+                type="button"
+                className="btn btn--danger"
+                disabled={forceBusy}
+                onClick={requestForceCancelAndClose}
+              >
+                {t('forceCancelAndClose')}
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn btn--primary"
-              onClick={() => setBlockSheetOpen(false)}
+              onClick={dismissBlockSheet}
             >
               {t('gotIt')}
             </button>
           </div>
         </div>
       ) : null}
+
+      {confirmForceOpen && pendingClose ? (
+        <div
+          className="sheet-backdrop"
+          onClick={() => {
+            if (forceBusy) return
+            setConfirmForceOpen(false)
+            setBlockSheetOpen(true)
+          }}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('confirmCancelClosedDayTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('confirmCancelClosedDayTitle')}</h3>
+            <p>
+              {t('confirmCancelClosedDayBody', {
+                n: String(getBlockingAppointments().length),
+              })}
+            </p>
+            <button
+              type="button"
+              className="btn btn--danger"
+              disabled={forceBusy}
+              onClick={() => void confirmForceCancelAndClose()}
+            >
+              {t('confirmCancelClosedDayAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={forceBusy}
+              onClick={() => {
+                setConfirmForceOpen(false)
+                setBlockSheetOpen(true)
+              }}
+            >
+              {t('notNow')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {toast ? <Toast message={toast} /> : null}
     </section>
   )
 }
