@@ -1047,11 +1047,16 @@ a.eyebrow--link:focus-visible {
   min-height: 0;
 }
 
+.owner-agenda__cita-sheet .owner-agenda__change-specialist {
+  margin-top: 4px;
+}
+
 .owner-agenda__apt-wrap {
   position: absolute;
   left: 56px;
   right: 10px;
-  z-index: 2;
+  /* Above Libre chips so booked citas never paint underneath free slots. */
+  z-index: 4;
   display: flex;
   align-items: stretch;
   gap: 6px;
@@ -1073,6 +1078,8 @@ a.eyebrow--link:focus-visible {
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
+  /* Opaque enough that Libre chips behind cannot ghost through. */
+  background: #fff;
 }
 
 .owner-agenda__apt.is-active {
@@ -1505,6 +1512,39 @@ a.eyebrow--link:focus-visible {
   flex-wrap: wrap;
   gap: 8px 12px;
   margin-bottom: 12px;
+}
+
+.owner-agenda__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0 4px 10px;
+}
+
+.availability-editor__apt {
+  position: absolute;
+  left: 56px;
+  right: 10px;
+  z-index: 4;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  border: 1.5px solid;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.availability-editor__apt strong {
+  font-size: 0.78rem;
+  line-height: 1.15;
+}
+
+.availability-editor__apt span {
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.1;
 }
 
 .availability-legend__item {
