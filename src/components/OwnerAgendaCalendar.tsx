@@ -1019,10 +1019,6 @@ export function OwnerAgendaCalendar({
 
   return (
     <section className="owner-agenda slide-up">
-      <div className="panel">
-        <h2>{t('manageAppointments')}</h2>
-      </div>
-
       <section className="calendar__month">
         <div className="month-nav">
           <button
