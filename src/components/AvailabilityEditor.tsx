@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  buildRollingFourteenGrid,
+  buildRollingAvailabilityGrid,
   dayHoursForDate,
   freeSlotsFromDayHours,
   normalizeAvailabilityTemplate,
@@ -200,7 +200,7 @@ export function AvailabilityEditor({
   const multi = specialists.length > 0
   const [today] = useState(() => new Date())
   const grid = useMemo(
-    () => buildRollingFourteenGrid(today, closedPolicy),
+    () => buildRollingAvailabilityGrid(today, closedPolicy),
     [today, closedPolicy],
   )
   const weekdayLabels = weekdays(locale)
