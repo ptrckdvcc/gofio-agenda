@@ -13,6 +13,11 @@ import {
 import { useLocale } from '../lib/i18n'
 import { CALLING_PREFIXES } from '../lib/phone'
 import {
+  parsePriceInput,
+  priceCentsToInput,
+  formatPriceCents,
+} from '../lib/price'
+import {
   DURATION_OPTIONS,
   DEFAULT_DURATION_MINUTES,
   formatDurationLabel,
@@ -67,9 +72,11 @@ export function BusinessSettings({
   const [typeDuration, setTypeDuration] = useState<number>(
     DEFAULT_DURATION_MINUTES,
   )
+  const [typePrice, setTypePrice] = useState('')
   const [typeError, setTypeError] = useState('')
   const [renamingTypeId, setRenamingTypeId] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
+  const [renamePriceDraft, setRenamePriceDraft] = useState('')
   const [renameError, setRenameError] = useState('')
   const [profileName, setProfileName] = useState(business.name || '')
   const [profileAddress, setProfileAddress] = useState(
@@ -80,6 +87,10 @@ export function BusinessSettings({
     () => business.maxUpcomingAppointments || 1,
   )
   const [maxUpcomingError, setMaxUpcomingError] = useState('')
+  const [defaultPrice, setDefaultPrice] = useState(() =>
+    priceCentsToInput(business.defaultPriceCents),
+  )
+  const [defaultPriceError, setDefaultPriceError] = useState('')
 
   function showSavedTokenMask() {
     setAccessToken(ACCESS_TOKEN_MASK)
@@ -205,6 +216,26 @@ export function BusinessSettings({
     }
   }
 
+  async function handleSaveDefaultPrice(e: FormEvent) {
+    e.preventDefault()
+    const parsed = parsePriceInput(defaultPrice)
+    if (!parsed.ok) {
+      setDefaultPriceError(t('typePriceInvalid'))
+      return
+    }
+    try {
+      const result = await updateBusinessProfile({
+        defaultPriceCents: parsed.cents,
+      })
+      setDefaultPrice(priceCentsToInput(result.business.defaultPriceCents))
+      setDefaultPriceError('')
+      onBusinessUpdated(result.token, result.session, result.business)
+      flashSaved()
+    } catch {
+      setDefaultPriceError(t('typePriceInvalid'))
+    }
+  }
+
   async function handleAddType(e: FormEvent) {
     e.preventDefault()
     const title = typeTitle.trim()
@@ -212,14 +243,21 @@ export function BusinessSettings({
       setTypeError(t('typeTitleRequired'))
       return
     }
+    const parsed = parsePriceInput(typePrice)
+    if (!parsed.ok) {
+      setTypeError(t('typePriceInvalid'))
+      return
+    }
     try {
       const result = await createAppointmentType({
         title,
         durationMinutes: typeDuration,
+        priceCents: parsed.cents,
       })
       setTypes((prev) => [...prev, result.type])
       setTypeTitle('')
       setTypeDuration(DEFAULT_DURATION_MINUTES)
+      setTypePrice('')
       setTypeError('')
       flashSaved()
     } catch {
@@ -230,12 +268,14 @@ export function BusinessSettings({
   function startRenameType(item: AppointmentType) {
     setRenamingTypeId(item.id)
     setRenameDraft(item.title)
+    setRenamePriceDraft(priceCentsToInput(item.priceCents))
     setRenameError('')
   }
 
   function cancelRenameType() {
     setRenamingTypeId(null)
     setRenameDraft('')
+    setRenamePriceDraft('')
     setRenameError('')
   }
 
@@ -247,8 +287,16 @@ export function BusinessSettings({
       setRenameError(t('typeTitleRequired'))
       return
     }
+    const parsed = parsePriceInput(renamePriceDraft)
+    if (!parsed.ok) {
+      setRenameError(t('typePriceInvalid'))
+      return
+    }
     try {
-      const result = await updateAppointmentType(renamingTypeId, { title })
+      const result = await updateAppointmentType(renamingTypeId, {
+        title,
+        priceCents: parsed.cents,
+      })
       setTypes((prev) =>
         prev.map((item) => (item.id === result.type.id ? result.type : item)),
       )
@@ -257,6 +305,12 @@ export function BusinessSettings({
     } catch {
       setRenameError(t('typeTitleRequired'))
     }
+  }
+
+  function typeMetaLabel(item: AppointmentType) {
+    const duration = formatDurationLabel(item.durationMinutes, locale)
+    if (item.priceCents == null) return duration
+    return `${duration} · ${formatPriceCents(item.priceCents, locale)}`
   }
 
   async function handleDeleteType(id: string) {
@@ -412,6 +466,19 @@ export function BusinessSettings({
                         }}
                       />
                     </label>
+                    <label className="field">
+                      <span>{t('typePrice')}</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        value={renamePriceDraft}
+                        onChange={(e) => {
+                          setRenamePriceDraft(e.target.value)
+                          setRenameError('')
+                        }}
+                      />
+                    </label>
                     {renameError ? (
                       <p className="form-error">{renameError}</p>
                     ) : null}
@@ -432,9 +499,7 @@ export function BusinessSettings({
                   <>
                     <div>
                       <strong>{item.title}</strong>
-                      <span>
-                        {formatDurationLabel(item.durationMinutes, locale)}
-                      </span>
+                      <span>{typeMetaLabel(item)}</span>
                     </div>
                     <div className="type-admin-actions">
                       <button
@@ -484,9 +549,51 @@ export function BusinessSettings({
               ))}
             </select>
           </label>
+          <label className="field">
+            <span>{t('typePrice')}</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={typePrice}
+              onChange={(e) => {
+                setTypePrice(e.target.value)
+                setTypeError('')
+              }}
+            />
+          </label>
           {typeError ? <p className="form-error">{typeError}</p> : null}
           <button type="submit" className="btn btn--primary">
             {t('addType')}
+          </button>
+        </form>
+      </section>
+
+      <section className="panel slide-up delay-1">
+        <h2>{t('defaultPrice')}</h2>
+        <p className="muted">{t('defaultPriceHelp')}</p>
+        <form
+          className="type-admin-form"
+          onSubmit={(e) => void handleSaveDefaultPrice(e)}
+        >
+          <label className="field">
+            <span>{t('typePrice')}</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={defaultPrice}
+              onChange={(e) => {
+                setDefaultPrice(e.target.value)
+                setDefaultPriceError('')
+              }}
+            />
+          </label>
+          {defaultPriceError ? (
+            <p className="form-error">{defaultPriceError}</p>
+          ) : null}
+          <button type="submit" className="btn btn--primary">
+            {t('saveDefaultPrice')}
           </button>
         </form>
       </section>

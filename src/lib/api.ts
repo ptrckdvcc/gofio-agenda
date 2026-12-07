@@ -22,6 +22,8 @@ export type PublicBusiness = {
   availability?: AvailabilityTemplate
   specialists: Specialist[]
   maxUpcomingAppointments: number
+  /** Default booking price in euro cents when no appointment types exist. */
+  defaultPriceCents?: number | null
   closedDates: string[]
   closedWeekdays: number[]
   openDates: string[]
@@ -281,6 +283,7 @@ export function listMyAppointmentTypes() {
 export function createAppointmentType(input: {
   title: string
   durationMinutes: number
+  priceCents?: number | null
 }) {
   return request<{ type: AppointmentType }>(
     '/api/business/me/appointment-types',
@@ -293,7 +296,11 @@ export function createAppointmentType(input: {
 
 export function updateAppointmentType(
   id: string,
-  input: { title?: string; durationMinutes?: number },
+  input: {
+    title?: string
+    durationMinutes?: number
+    priceCents?: number | null
+  },
 ) {
   return request<{ type: AppointmentType }>(
     `/api/business/me/appointment-types/${id}`,
@@ -381,6 +388,7 @@ export function updateBusinessProfile(input: {
   address?: string
   openingHours?: OpeningHours
   maxUpcomingAppointments?: number
+  defaultPriceCents?: number | null
 }) {
   return request<{
     token: string

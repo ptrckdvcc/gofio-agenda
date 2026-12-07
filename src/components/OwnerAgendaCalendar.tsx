@@ -42,6 +42,7 @@ import {
   type TimeWindow,
 } from '../lib/openingHours'
 import { translateService, useLocale } from '../lib/i18n'
+import { formatPriceCents } from '../lib/price'
 import {
   isValidPhoneForPrefix,
   normalizePhoneForPrefix,
@@ -188,6 +189,12 @@ export function OwnerAgendaCalendar({
   const createDurationMinutes =
     selectedType?.durationMinutes || DEFAULT_DURATION_MINUTES
   const createService = selectedType?.title || 'appointment'
+
+  function typeChipMeta(item: AppointmentType) {
+    const duration = formatDurationLabel(item.durationMinutes, locale)
+    if (item.priceCents == null) return duration
+    return `${duration} · ${formatPriceCents(item.priceCents, locale)}`
+  }
 
   function goToDay(next: Date) {
     setSelectedDate(next)
@@ -939,9 +946,7 @@ export function OwnerAgendaCalendar({
                 onClick={() => setSelectedTypeId(item.id)}
               >
                 <span className="chip__title">{item.title}</span>
-                <span className="chip__meta">
-                  {formatDurationLabel(item.durationMinutes, locale)}
-                </span>
+                <span className="chip__meta">{typeChipMeta(item)}</span>
               </button>
             ))}
           </div>
@@ -1237,9 +1242,7 @@ export function OwnerAgendaCalendar({
                       onClick={() => chooseCreateType(item)}
                     >
                       <span className="chip__title">{item.title}</span>
-                      <span className="chip__meta">
-                        {formatDurationLabel(item.durationMinutes, locale)}
-                      </span>
+                      <span className="chip__meta">{typeChipMeta(item)}</span>
                     </button>
                   ))}
                 </div>

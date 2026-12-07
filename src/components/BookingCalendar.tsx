@@ -32,6 +32,7 @@ import {
 } from '../lib/calendar'
 import { DayHeadingNav } from './DayHeadingNav'
 import { translateService, useLocale } from '../lib/i18n'
+import { formatPriceCents } from '../lib/price'
 import {
   normalizeAvailabilityTemplate,
   windowsForAvailabilityDate,
@@ -152,7 +153,20 @@ export function BookingCalendar({
     specialists.find((item) => item.id === selectedSpecialistId) ?? null
   const durationMinutes = selectedType?.durationMinutes ?? DEFAULT_DURATION_MINUTES
   const serviceLabel = selectedType?.title ?? business.services[0] ?? 'appointment'
+  const displayPriceCents = hasTypes
+    ? (selectedType?.priceCents ?? null)
+    : (business.defaultPriceCents ?? null)
   const needsSpecialist = hasSpecialists && !selectedSpecialist
+
+  function durationWithPriceLabel(mins: number, priceCents: number | null) {
+    const duration = formatDurationLabel(mins, locale)
+    if (priceCents == null) return duration
+    return `${duration} · ${formatPriceCents(priceCents, locale)}`
+  }
+
+  function typeChipMeta(item: AppointmentType) {
+    return durationWithPriceLabel(item.durationMinutes, item.priceCents ?? null)
+  }
 
   const dayBusy = useMemo(
     () => busySlots.filter((slot) => slot.date === selectedKey),
@@ -724,9 +738,7 @@ export function BookingCalendar({
                 }}
               >
                 <span className="chip__title">{item.title}</span>
-                <span className="chip__meta">
-                  {formatDurationLabel(item.durationMinutes, locale)}
-                </span>
+                <span className="chip__meta">{typeChipMeta(item)}</span>
               </button>
             ))}
           </div>
@@ -748,7 +760,7 @@ export function BookingCalendar({
           <p className="muted">
             {atAppointmentLimit
               ? limitMessage()
-              : `${t('pickTime')} · ${formatDurationLabel(durationMinutes, locale)}`}
+              : `${t('pickTime')} · ${durationWithPriceLabel(durationMinutes, displayPriceCents)}`}
           </p>
         </DayHeadingNav>
 
@@ -891,7 +903,7 @@ export function BookingCalendar({
                     <strong>{formatTimeLabel(time, locale)}</strong>
                     <span>
                       {t('freeStart')} ·{' '}
-                      {formatDurationLabel(durationMinutes, locale)}
+                      {durationWithPriceLabel(durationMinutes, displayPriceCents)}
                     </span>
                   </button>
                 )
@@ -933,7 +945,7 @@ export function BookingCalendar({
               {' – '}
               {endTimeLabel(selectedTime, durationMinutes, locale)}
               {' · '}
-              {formatDurationLabel(durationMinutes, locale)}
+              {durationWithPriceLabel(durationMinutes, displayPriceCents)}
             </p>
             <button
               type="button"

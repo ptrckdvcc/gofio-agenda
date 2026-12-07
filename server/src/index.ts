@@ -140,6 +140,16 @@ function digits(phone: string, prefix = DEFAULT_CALLING_PREFIX) {
 
 const MIN_UPCOMING_APPOINTMENTS = 1
 const MAX_UPCOMING_APPOINTMENTS = 20
+/** Max stored price: €10_000.00 */
+const MAX_PRICE_CENTS = 1_000_000
+
+const optionalPriceCents = z
+  .number()
+  .int()
+  .min(0)
+  .max(MAX_PRICE_CENTS)
+  .nullable()
+  .optional()
 
 function clampMaxUpcoming(value: number) {
   if (!Number.isFinite(value)) return MIN_UPCOMING_APPOINTMENTS
@@ -147,6 +157,22 @@ function clampMaxUpcoming(value: number) {
     MAX_UPCOMING_APPOINTMENTS,
     Math.max(MIN_UPCOMING_APPOINTMENTS, Math.trunc(value)),
   )
+}
+
+function publicAppointmentType(item: {
+  id: string
+  title: string
+  durationMinutes: number
+  priceCents: number | null
+  sortOrder: number
+}) {
+  return {
+    id: item.id,
+    title: item.title,
+    durationMinutes: item.durationMinutes,
+    priceCents: item.priceCents,
+    sortOrder: item.sortOrder,
+  }
 }
 
 function publicBusiness(
@@ -161,6 +187,7 @@ function publicBusiness(
     openingHours?: unknown
     availability?: unknown
     maxUpcomingAppointments?: number | null
+    defaultPriceCents?: number | null
     closedDates?: unknown
     closedWeekdays?: unknown
     openDates?: unknown
@@ -187,6 +214,8 @@ function publicBusiness(
     maxUpcomingAppointments: clampMaxUpcoming(
       business.maxUpcomingAppointments ?? MIN_UPCOMING_APPOINTMENTS,
     ),
+    defaultPriceCents:
+      business.defaultPriceCents == null ? null : business.defaultPriceCents,
     ...publicClosedDays(business),
   }
 }
@@ -230,6 +259,7 @@ app.get('/api/business/public', async (_req, res) => {
       availability: template,
       specialists: [],
       maxUpcomingAppointments: MIN_UPCOMING_APPOINTMENTS,
+      defaultPriceCents: null,
       ...publicClosedDays(null),
     })
   }
@@ -267,6 +297,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
         .min(MIN_UPCOMING_APPOINTMENTS)
         .max(MAX_UPCOMING_APPOINTMENTS)
         .optional(),
+      defaultPriceCents: optionalPriceCents,
     })
     .safeParse(req.body)
   if (!body.success) {
@@ -289,6 +320,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
     address?: string
     openingHours?: OpeningHours
     maxUpcomingAppointments?: number
+    defaultPriceCents?: number | null
   } = {}
   if (body.data.phone) data.phone = digits(body.data.phone, prefix)
   if (body.data.callingPrefix) data.callingPrefix = body.data.callingPrefix
@@ -301,6 +333,9 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
     data.maxUpcomingAppointments = clampMaxUpcoming(
       body.data.maxUpcomingAppointments,
     )
+  }
+  if (body.data.defaultPriceCents !== undefined) {
+    data.defaultPriceCents = body.data.defaultPriceCents
   }
   try {
     const business = await prisma.business.update({
@@ -400,12 +435,7 @@ app.get('/api/business/me/appointment-types', requireBusiness, async (req, res) 
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
   })
   res.json({
-    types: types.map((item) => ({
-      id: item.id,
-      title: item.title,
-      durationMinutes: item.durationMinutes,
-      sortOrder: item.sortOrder,
-    })),
+    types: types.map(publicAppointmentType),
   })
 })
 
@@ -418,6 +448,7 @@ app.post('/api/business/me/appointment-types', requireBusiness, async (req, res)
     .object({
       title: z.string().min(1).max(80),
       durationMinutes: z.number().int(),
+      priceCents: optionalPriceCents,
     })
     .safeParse(req.body)
   if (!body.success || !isAllowedDuration(body.data.durationMinutes)) {
@@ -432,16 +463,12 @@ app.post('/api/business/me/appointment-types', requireBusiness, async (req, res)
       businessId: req.user.businessId,
       title: body.data.title.trim(),
       durationMinutes: body.data.durationMinutes,
+      priceCents: body.data.priceCents ?? null,
       sortOrder: count,
     },
   })
   res.status(201).json({
-    type: {
-      id: created.id,
-      title: created.title,
-      durationMinutes: created.durationMinutes,
-      sortOrder: created.sortOrder,
-    },
+    type: publicAppointmentType(created),
   })
 })
 
@@ -457,6 +484,7 @@ app.patch(
       .object({
         title: z.string().min(1).max(80).optional(),
         durationMinutes: z.number().int().optional(),
+        priceCents: optionalPriceCents,
       })
       .safeParse(req.body)
     if (!body.success) {
@@ -482,15 +510,13 @@ app.patch(
       data: {
         title: body.data.title?.trim() ?? undefined,
         durationMinutes: body.data.durationMinutes,
+        ...(body.data.priceCents !== undefined
+          ? { priceCents: body.data.priceCents }
+          : {}),
       },
     })
     res.json({
-      type: {
-        id: updated.id,
-        title: updated.title,
-        durationMinutes: updated.durationMinutes,
-        sortOrder: updated.sortOrder,
-      },
+      type: publicAppointmentType(updated),
     })
   },
 )
@@ -890,12 +916,7 @@ app.get('/api/business/:id/appointment-types', async (req, res) => {
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     })
     res.json({
-      types: types.map((item) => ({
-        id: item.id,
-        title: item.title,
-        durationMinutes: item.durationMinutes,
-        sortOrder: item.sortOrder,
-      })),
+      types: types.map(publicAppointmentType),
     })
   } catch (err) {
     console.error('appointment-types failed', err)
