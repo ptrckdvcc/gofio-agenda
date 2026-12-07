@@ -1095,25 +1095,6 @@ export function OwnerAgendaCalendar({
         </div>
       </section>
 
-      {!moving && appointmentTypes.length > 0 ? (
-        <section className="type-picker" aria-label={t('pickType')}>
-          <div className="service-row" role="list">
-            {appointmentTypes.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="listitem"
-                className={`chip ${selectedTypeId === item.id ? 'is-active' : ''}`}
-                onClick={() => setSelectedTypeId(item.id)}
-              >
-                <span className="chip__title">{item.title}</span>
-                <span className="chip__meta">{typeChipMeta(item)}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
       {hasSpecialists && !moving ? (
         <div className="owner-agenda__legend" aria-label={t('specialists')}>
           {specialists.map((item, index) => (
