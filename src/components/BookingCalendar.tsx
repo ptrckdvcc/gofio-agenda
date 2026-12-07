@@ -16,6 +16,7 @@ import {
   bookingHorizonEnd,
   dayLabel,
   findAdjacentSelectableDay,
+  findFirstSelectableDay,
   formatTimeLabel,
   isBeyondBookingHorizon,
   isBookableDay,
@@ -100,17 +101,28 @@ export function BookingCalendar({
   onAccountDeleted,
 }: Props) {
   const { locale, t } = useLocale()
-  const [month, setMonth] = useState(() => startOfMonth(new Date()))
-  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
+  const initialClosedPolicy = {
+    dates: normalizeClosedDates(business.closedDates),
+    weekdays: normalizeClosedWeekdays(business.closedWeekdays),
+    openDates: normalizeOpenDates(business.openDates),
+  }
+  const [month, setMonth] = useState(() => {
+    const first =
+      findFirstSelectableDay(new Date(), initialClosedPolicy) ?? new Date()
+    return startOfMonth(first)
+  })
+  const [selectedDate, setSelectedDate] = useState<Date>(
+    () => findFirstSelectableDay(new Date(), initialClosedPolicy) ?? new Date(),
+  )
   const [selectedTime, setSelectedTime] = useState<string | null>(null)
-  const [closedDates, setClosedDates] = useState<string[]>(() =>
-    normalizeClosedDates(business.closedDates),
+  const [closedDates, setClosedDates] = useState<string[]>(
+    () => initialClosedPolicy.dates,
   )
-  const [closedWeekdays, setClosedWeekdays] = useState<number[]>(() =>
-    normalizeClosedWeekdays(business.closedWeekdays),
+  const [closedWeekdays, setClosedWeekdays] = useState<number[]>(
+    () => initialClosedPolicy.weekdays,
   )
-  const [openDates, setOpenDates] = useState<string[]>(() =>
-    normalizeOpenDates(business.openDates),
+  const [openDates, setOpenDates] = useState<string[]>(
+    () => initialClosedPolicy.openDates,
   )
   const [appointmentTypes, setAppointmentTypes] = useState<AppointmentType[]>(
     [],
@@ -365,6 +377,27 @@ export function BookingCalendar({
     if (dayClosed || !selectedTime) return
     if (!availableStarts.includes(selectedTime)) setSelectedTime(null)
   }, [dayClosed, availableStarts, selectedTime])
+
+  useEffect(() => {
+    // Keep selection off closed / vacation days when the policy loads or changes.
+    if (pendingBooking) return
+    if (atAppointmentLimit && existingAppointment) return
+    if (isBookableDay(selectedDate) && !isClosedDate(selectedDate, closedPolicy)) {
+      return
+    }
+    const next = findFirstSelectableDay(new Date(), closedPolicy)
+    if (!next || isSameDay(next, selectedDate)) return
+    setSelectedDate(next)
+    setMonth(startOfMonth(next))
+    setSelectedTime(null)
+    setConfirming(false)
+  }, [
+    closedPolicy,
+    selectedDate,
+    pendingBooking,
+    atAppointmentLimit,
+    existingAppointment,
+  ])
 
   useEffect(() => {
     if (!atAppointmentLimit || !existingAppointment || selectedTime) return
@@ -662,7 +695,7 @@ export function BookingCalendar({
             const holiday = isClosedDate(day, closedPolicy)
             const beyond = isBeyondBookingHorizon(day)
             const disabled = !isBookableDay(day) || holiday
-            const selected = isSameDay(day, selectedDate)
+            const selected = !holiday && isSameDay(day, selectedDate)
             const today = isSameDay(day, new Date())
             const hasBooking = appointments.some((a) => a.date === toDateKey(day))
             return (
@@ -674,13 +707,14 @@ export function BookingCalendar({
                   selected ? 'is-selected' : '',
                   today ? 'is-today' : '',
                   hasBooking ? 'has-dot' : '',
-                  holiday ? 'is-closed-day' : '',
+                  holiday ? 'is-closed-mark' : '',
                   disabled ? 'is-disabled' : '',
                   beyond ? 'is-beyond-horizon' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
                 disabled={disabled}
+                aria-disabled={disabled}
                 onClick={() => {
                   if (disabled) return
                   setSelectedDate(day)

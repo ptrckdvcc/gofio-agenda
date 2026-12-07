@@ -16,6 +16,7 @@ import {
   buildMonthGrid,
   dayLabel,
   findAdjacentSelectableDay,
+  findFirstSelectableDay,
   formatTimeLabel,
   isBeyondBookingHorizon,
   isBookableDay,
@@ -111,16 +112,27 @@ export function OwnerAgendaCalendar({
 }: Props) {
   const { locale, t } = useLocale()
   const callingPrefix = business.callingPrefix || '34'
-  const [month, setMonth] = useState(() => startOfMonth(new Date()))
-  const [selectedDate, setSelectedDate] = useState(() => new Date())
-  const [closedDates, setClosedDates] = useState<string[]>(() =>
-    normalizeClosedDates(business.closedDates),
+  const initialClosedPolicy = {
+    dates: normalizeClosedDates(business.closedDates),
+    weekdays: normalizeClosedWeekdays(business.closedWeekdays),
+    openDates: normalizeOpenDates(business.openDates),
+  }
+  const [month, setMonth] = useState(() => {
+    const first =
+      findFirstSelectableDay(new Date(), initialClosedPolicy) ?? new Date()
+    return startOfMonth(first)
+  })
+  const [selectedDate, setSelectedDate] = useState(
+    () => findFirstSelectableDay(new Date(), initialClosedPolicy) ?? new Date(),
   )
-  const [closedWeekdays, setClosedWeekdays] = useState<number[]>(() =>
-    normalizeClosedWeekdays(business.closedWeekdays),
+  const [closedDates, setClosedDates] = useState<string[]>(
+    () => initialClosedPolicy.dates,
   )
-  const [openDates, setOpenDates] = useState<string[]>(() =>
-    normalizeOpenDates(business.openDates),
+  const [closedWeekdays, setClosedWeekdays] = useState<number[]>(
+    () => initialClosedPolicy.weekdays,
+  )
+  const [openDates, setOpenDates] = useState<string[]>(
+    () => initialClosedPolicy.openDates,
   )
   const [specialists, setSpecialists] = useState<Specialist[]>(
     () => business.specialists || [],
@@ -205,6 +217,16 @@ export function OwnerAgendaCalendar({
     setSelectedDate(next)
     setMonth(startOfMonth(next))
   }
+
+  useEffect(() => {
+    if (isBookableDay(selectedDate) && !isClosedDate(selectedDate, closedPolicy)) {
+      return
+    }
+    const next = findFirstSelectableDay(new Date(), closedPolicy)
+    if (!next || isSameDay(next, selectedDate)) return
+    setSelectedDate(next)
+    setMonth(startOfMonth(next))
+  }, [closedPolicy, selectedDate])
 
   useEffect(() => {
     let cancelled = false
@@ -991,7 +1013,7 @@ export function OwnerAgendaCalendar({
             const holiday = isClosedDate(day, closedPolicy)
             const beyond = isBeyondBookingHorizon(day)
             const disabled = !isBookableDay(day) || holiday
-            const selected = isSameDay(day, selectedDate)
+            const selected = !holiday && isSameDay(day, selectedDate)
             const today = isSameDay(day, new Date())
             const hasBooking = appointments.some((a) => a.date === key)
             return (
@@ -1003,13 +1025,14 @@ export function OwnerAgendaCalendar({
                   selected ? 'is-selected' : '',
                   today ? 'is-today' : '',
                   hasBooking ? 'has-dot' : '',
-                  holiday ? 'is-closed-day' : '',
+                  holiday ? 'is-closed-mark' : '',
                   disabled ? 'is-disabled' : '',
                   beyond ? 'is-beyond-horizon' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
                 disabled={disabled}
+                aria-disabled={disabled}
                 onClick={() => {
                   if (disabled) return
                   setSelectedDate(day)

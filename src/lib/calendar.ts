@@ -56,6 +56,7 @@ export {
   bookingHorizonEnd,
   bookingHorizonEndKey,
   findAdjacentSelectableDay,
+  findFirstSelectableDay,
   isBeyondBookingHorizon,
   isBookableDay,
   isClosedDate,
