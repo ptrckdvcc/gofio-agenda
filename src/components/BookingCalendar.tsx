@@ -54,8 +54,8 @@ import {
   minutesToTime,
   normalizeSlotStartInterval,
   overlapsBusy,
-  slotStartDensity,
   timeToMinutes,
+  timelinePxPerMinute,
   type BusyInterval,
 } from '../lib/slots'
 import type {
@@ -258,9 +258,11 @@ export function BookingCalendar({
   const slotStartIntervalMinutes = normalizeSlotStartInterval(
     business.slotStartIntervalMinutes ?? DEFAULT_SLOT_START_INTERVAL_MINUTES,
   )
-  // Coarser start grids stay compact (≈ one 15-min cell per start), not tall empty blocks.
-  const pxPerMin =
-    TIMELINE_PX_PER_MINUTE * slotStartDensity(slotStartIntervalMinutes)
+  // Coarser start grids stay compact; floor keeps cita/Libre/PAUSA readable.
+  const pxPerMin = timelinePxPerMinute(
+    TIMELINE_PX_PER_MINUTE,
+    slotStartIntervalMinutes,
+  )
 
   const availableStarts = useMemo(() => {
     if (dayClosed) return [] as string[]
