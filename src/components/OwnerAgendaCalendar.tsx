@@ -381,21 +381,41 @@ export function OwnerAgendaCalendar({
     selectedKey,
   ])
 
+  /** Shared-grid: booked blocks that Libre chips must not cover. */
+  const dayBusyVisual: BusyInterval[] = useMemo(
+    () =>
+      dayAppointments
+        .filter((a) => !moving || a.id !== moving.id)
+        .map((a) => ({
+          date: a.date,
+          time: a.time,
+          durationMinutes: a.durationMinutes || DEFAULT_DURATION_MINUTES,
+        })),
+    [dayAppointments, moving],
+  )
+
   const availableStarts = useMemo(() => {
     if (dayClosed || selectedIsHoliday) return [] as string[]
+    const notOverBooked = (time: string) =>
+      !overlapsBusy(time, SLOT_STEP_MINUTES, dayBusyVisual, selectedKey)
     if (hasSpecialists && !moving) {
-      return [...freeSpecialistsByTime.keys()].sort()
+      // Shared timeline: never paint Libre chips over a booked cita block.
+      return [...freeSpecialistsByTime.keys()].filter(notOverBooked).sort()
     }
     if (hasSpecialists && !activeSpecialistId) return [] as string[]
-    return candidateStartTimes(durationMinutes, dayWindows).filter(
-      (time) => !overlapsBusy(time, durationMinutes, busyForSlots, selectedKey),
-    )
+    return candidateStartTimes(durationMinutes, dayWindows)
+      .filter(
+        (time) =>
+          !overlapsBusy(time, durationMinutes, busyForSlots, selectedKey),
+      )
+      .filter((time) => (hasSpecialists ? notOverBooked(time) : true))
   }, [
     dayClosed,
     selectedIsHoliday,
     hasSpecialists,
     moving,
     freeSpecialistsByTime,
+    dayBusyVisual,
     activeSpecialistId,
     durationMinutes,
     dayWindows,
@@ -463,6 +483,12 @@ export function OwnerAgendaCalendar({
     setPendingMove(null)
     setMoving(apt)
     setTargetSpecialistId(apt.specialistId ?? specialists[0]?.id ?? null)
+    if (apt.appointmentTypeId) {
+      setSelectedTypeId(apt.appointmentTypeId)
+    } else {
+      const byTitle = appointmentTypes.find((item) => item.title === apt.service)
+      if (byTitle) setSelectedTypeId(byTitle.id)
+    }
     const day = parseDateKey(apt.date)
     setSelectedDate(day)
     setMonth(startOfMonth(day))
@@ -934,42 +960,62 @@ export function OwnerAgendaCalendar({
         </div>
       </section>
 
-      {!moving && appointmentTypes.length > 0 ? (
-        <section className="type-picker" aria-label={t('pickType')}>
-          <div className="service-row" role="list">
-            {appointmentTypes.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="listitem"
-                className={`chip ${selectedTypeId === item.id ? 'is-active' : ''}`}
-                onClick={() => setSelectedTypeId(item.id)}
-              >
-                <span className="chip__title">{item.title}</span>
-                <span className="chip__meta">{typeChipMeta(item)}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      {appointmentTypes.length > 0 || (hasSpecialists && moving) ? (
+        <div
+          className={`owner-agenda__pickers ${moving ? 'is-selected' : ''}`}
+        >
+          {appointmentTypes.length > 0 ? (
+            <section className="type-picker" aria-label={t('pickType')}>
+              <div className="service-row" role="list">
+                {appointmentTypes.map((item) => {
+                  const active = moving
+                    ? moving.appointmentTypeId
+                      ? moving.appointmentTypeId === item.id
+                      : selectedTypeId === item.id
+                    : selectedTypeId === item.id
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="listitem"
+                      className={`chip ${active ? 'is-active' : ''}`}
+                      disabled={Boolean(moving) || busy}
+                      onClick={() => {
+                        if (moving) return
+                        setSelectedTypeId(item.id)
+                      }}
+                    >
+                      <span className="chip__title">{item.title}</span>
+                      <span className="chip__meta">{typeChipMeta(item)}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          ) : null}
 
-      {hasSpecialists && moving ? (
-        <section className="type-picker" aria-label={t('pickSpecialist')}>
-          <div className="service-row" role="list">
-            {specialists.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="listitem"
-                className={`chip ${specialistPickerId === item.id ? 'is-active' : ''}`}
-                disabled={busy}
-                onClick={() => chooseMoveSpecialist(item.id)}
-              >
-                <span className="chip__title">{item.name}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+          {hasSpecialists && moving ? (
+            <section
+              className="type-picker owner-agenda__specialist-picker"
+              aria-label={t('pickSpecialist')}
+            >
+              <div className="service-row" role="list">
+                {specialists.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="listitem"
+                    className={`chip ${specialistPickerId === item.id ? 'is-active' : ''}`}
+                    disabled={busy}
+                    onClick={() => chooseMoveSpecialist(item.id)}
+                  >
+                    <span className="chip__title">{item.name}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </div>
       ) : null}
 
       {hasSpecialists && !moving ? (

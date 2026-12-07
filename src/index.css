@@ -1047,11 +1047,26 @@ a.eyebrow--link:focus-visible {
   min-height: 0;
 }
 
+.owner-agenda__pickers {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.owner-agenda__pickers .type-picker {
+  margin-bottom: 0;
+}
+
+.owner-agenda__pickers.is-selected .owner-agenda__specialist-picker {
+  margin-top: 2px;
+}
+
 .owner-agenda__apt-wrap {
   position: absolute;
   left: 56px;
   right: 10px;
-  z-index: 2;
+  /* Above Libre chips so booked citas never paint underneath free slots. */
+  z-index: 4;
   display: flex;
   align-items: stretch;
   gap: 6px;
@@ -1073,6 +1088,8 @@ a.eyebrow--link:focus-visible {
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
+  /* Opaque enough that Libre chips behind cannot ghost through. */
+  background: #fff;
 }
 
 .owner-agenda__apt.is-active {
