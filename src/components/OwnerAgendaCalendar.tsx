@@ -68,6 +68,7 @@ import {
 } from '../lib/slots'
 import { specialistColorAt } from '../lib/specialistColors'
 import type { Appointment, AppointmentType, Specialist } from '../lib/types'
+import { BottomSheet } from './BottomSheet'
 import { Toast } from './Toast'
 
 function mergeTimeWindows(windows: TimeWindow[]): TimeWindow[] {
@@ -1309,15 +1310,14 @@ export function OwnerAgendaCalendar({
         )}
       </section>
 
-      {viewing && !specialistSheetOpen ? (
-        <div className="sheet-backdrop" onClick={closeViewing}>
-          <div
-            className="sheet owner-agenda__cita-sheet"
-            role="dialog"
-            aria-label={t('appointmentDetailsTitle')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet__handle" />
+      <BottomSheet
+        open={Boolean(viewing && !specialistSheetOpen)}
+        onDismiss={closeViewing}
+        ariaLabel={t('appointmentDetailsTitle')}
+        sheetClassName="owner-agenda__cita-sheet"
+      >
+        {viewing ? (
+          <>
             <h3>{viewing.customerName}</h3>
             <p className="sheet__when">
               {`${dayLabel(parseDateKey(viewing.date), locale)} · ${formatTimeLabel(viewing.time, locale)}`}
@@ -1389,51 +1389,40 @@ export function OwnerAgendaCalendar({
             >
               {t('notNow')}
             </button>
-          </div>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </BottomSheet>
 
-      {pendingCancel ? (
-        <div
-          className="sheet-backdrop"
+      <BottomSheet
+        open={Boolean(pendingCancel)}
+        onDismiss={() => setPendingCancel(null)}
+        ariaLabel={t('confirmCancelTitle')}
+      >
+        <h3>{t('confirmCancelTitle')}</h3>
+        <p>{t('confirmCancelBody')}</p>
+        <button
+          type="button"
+          className="btn btn--danger"
+          onClick={() => void confirmCancelAppointment()}
+        >
+          {t('confirmCancelAction')}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost"
           onClick={() => setPendingCancel(null)}
         >
-          <div
-            className="sheet"
-            role="dialog"
-            aria-label={t('confirmCancelTitle')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet__handle" />
-            <h3>{t('confirmCancelTitle')}</h3>
-            <p>{t('confirmCancelBody')}</p>
-            <button
-              type="button"
-              className="btn btn--danger"
-              onClick={() => void confirmCancelAppointment()}
-            >
-              {t('confirmCancelAction')}
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => setPendingCancel(null)}
-            >
-              {t('notNow')}
-            </button>
-          </div>
-        </div>
-      ) : null}
+          {t('notNow')}
+        </button>
+      </BottomSheet>
 
-      {specialistSheetOpen && viewing && hasSpecialists ? (
-        <div className="sheet-backdrop" onClick={closeSpecialistSheet}>
-          <div
-            className="sheet"
-            role="dialog"
-            aria-label={t('changeSpecialist')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet__handle" />
+      <BottomSheet
+        open={Boolean(specialistSheetOpen && viewing && hasSpecialists)}
+        onDismiss={closeSpecialistSheet}
+        ariaLabel={t('changeSpecialist')}
+      >
+        {viewing ? (
+          <>
             <h3>{t('changeSpecialist')}</h3>
             <p className="sheet__when">
               {`${dayLabel(parseDateKey(viewing.date), locale)} · ${formatTimeLabel(viewing.time, locale)} · ${viewing.customerName}`}
@@ -1482,19 +1471,17 @@ export function OwnerAgendaCalendar({
             >
               {t('notNow')}
             </button>
-          </div>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </BottomSheet>
 
-      {pendingMove && moving ? (
-        <div className="sheet-backdrop" onClick={dismissMoveConfirm}>
-          <div
-            className="sheet"
-            role="dialog"
-            aria-label={t('confirmMoveTitle')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet__handle" />
+      <BottomSheet
+        open={Boolean(pendingMove && moving)}
+        onDismiss={dismissMoveConfirm}
+        ariaLabel={t('confirmMoveTitle')}
+      >
+        {pendingMove && moving ? (
+          <>
             <h3>{t('confirmMoveTitle')}</h3>
             <p>
               {pendingMoveSpecialistChanged
@@ -1526,19 +1513,18 @@ export function OwnerAgendaCalendar({
             >
               {t('notNow')}
             </button>
-          </div>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </BottomSheet>
 
-      {pendingCreate ? (
-        <div className="sheet-backdrop" onClick={closeCreateSheet}>
-          <div
-            className="sheet owner-agenda__create-sheet"
-            role="dialog"
-            aria-label={t('createAppointmentTitle')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet__handle" />
+      <BottomSheet
+        open={Boolean(pendingCreate)}
+        onDismiss={closeCreateSheet}
+        ariaLabel={t('createAppointmentTitle')}
+        sheetClassName="owner-agenda__create-sheet"
+      >
+        {pendingCreate ? (
+          <>
             <h3>{t('createAppointmentTitle')}</h3>
             <p className="sheet__when">
               {t('createAppointmentWhen', {
@@ -1710,9 +1696,9 @@ export function OwnerAgendaCalendar({
             >
               {t('cancel')}
             </button>
-          </div>
-        </div>
-      ) : null}
+          </>
+        ) : null}
+      </BottomSheet>
 
       {toast ? <Toast message={toast} /> : null}
     </section>
