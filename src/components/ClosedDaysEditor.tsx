@@ -62,6 +62,26 @@ function cloneState(state: ClosedState): ClosedState {
   }
 }
 
+function stateFromPayload(result: {
+  closedDates: string[]
+  closedWeekdays: number[]
+  openDates: string[]
+}): ClosedState {
+  return {
+    dates: new Set(normalizeClosedDates(result.closedDates)),
+    weekdays: new Set(normalizeClosedWeekdays(result.closedWeekdays)),
+    openDates: new Set(normalizeOpenDates(result.openDates)),
+  }
+}
+
+function serializeState(state: ClosedState): string {
+  return JSON.stringify({
+    closedDates: [...state.dates].sort(),
+    closedWeekdays: [...state.weekdays].sort((a, b) => a - b),
+    openDates: [...state.openDates].sort(),
+  })
+}
+
 function applyDayClosed(
   state: ClosedState,
   key: string,
@@ -147,20 +167,31 @@ export function ClosedDaysEditor({ onSaved }: Props) {
   } | null>(null)
   const saveTimer = useRef<number | null>(null)
   const lastPainted = useRef<string | null>(null)
+  /** Latest intended selection — source of truth while editing. */
+  const latestRef = useRef<ClosedState>({
+    dates: new Set(),
+    weekdays: new Set(),
+    openDates: new Set(),
+  })
+  const saveInFlight = useRef(false)
+  const saveQueued = useRef(false)
+  const onSavedRef = useRef(onSaved)
 
   const grid = useMemo(() => buildMonthGrid(month), [month])
   const weekdayLabels = weekdays(locale)
+
+  useEffect(() => {
+    onSavedRef.current = onSaved
+  }, [onSaved])
 
   useEffect(() => {
     let cancelled = false
     void Promise.all([getMyClosedDates(), listAppointments()])
       .then(([result, apts]) => {
         if (cancelled) return
-        setState({
-          dates: new Set(normalizeClosedDates(result.closedDates)),
-          weekdays: new Set(normalizeClosedWeekdays(result.closedWeekdays)),
-          openDates: new Set(normalizeOpenDates(result.openDates)),
-        })
+        const next = stateFromPayload(result)
+        latestRef.current = next
+        setState(next)
         setAppointments(apts.appointments)
         setLoaded(true)
       })
@@ -178,43 +209,74 @@ export function ClosedDaysEditor({ onSaved }: Props) {
     }
   }, [])
 
-  function persist(next: ClosedState) {
-    if (saveTimer.current) window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => {
-      setSaving(true)
-      void saveMyClosedDates({
-        closedDates: [...next.dates].sort(),
-        closedWeekdays: [...next.weekdays].sort((a, b) => a - b),
-        openDates: [...next.openDates].sort(),
-      })
-        .then((result) => {
-          setState({
-            dates: new Set(normalizeClosedDates(result.closedDates)),
-            weekdays: new Set(normalizeClosedWeekdays(result.closedWeekdays)),
-            openDates: new Set(normalizeOpenDates(result.openDates)),
+  function commitLocal(next: ClosedState) {
+    latestRef.current = next
+    setState(next)
+  }
+
+  async function flushSave() {
+    if (saveInFlight.current) {
+      saveQueued.current = true
+      return
+    }
+
+    saveInFlight.current = true
+    setSaving(true)
+
+    try {
+      do {
+        saveQueued.current = false
+        const payload = cloneState(latestRef.current)
+        const fingerprint = serializeState(payload)
+
+        try {
+          const result = await saveMyClosedDates({
+            closedDates: [...payload.dates].sort(),
+            closedWeekdays: [...payload.weekdays].sort((a, b) => a - b),
+            openDates: [...payload.openDates].sort(),
           })
-          onSaved?.()
-        })
-        .catch((err) => {
+
+          // Stale response: user kept editing — keep optimistic UI and loop.
+          if (serializeState(latestRef.current) !== fingerprint) {
+            saveQueued.current = true
+            continue
+          }
+
+          const synced = stateFromPayload(result)
+          latestRef.current = synced
+          setState(synced)
+          onSavedRef.current?.()
+        } catch (err) {
           const message = err instanceof Error ? err.message : ''
           if (message === 'Appointments on closed day') {
             setBlockSheetOpen(true)
           }
-          void getMyClosedDates()
-            .then((result) => {
-              setState({
-                dates: new Set(normalizeClosedDates(result.closedDates)),
-                weekdays: new Set(
-                  normalizeClosedWeekdays(result.closedWeekdays),
-                ),
-                openDates: new Set(normalizeOpenDates(result.openDates)),
-              })
-            })
-            .catch(() => {
-              /* keep local selection */
-            })
-        })
-        .finally(() => setSaving(false))
+          try {
+            const result = await getMyClosedDates()
+            const reverted = stateFromPayload(result)
+            latestRef.current = reverted
+            setState(reverted)
+          } catch {
+            /* keep local selection */
+          }
+          saveQueued.current = false
+        }
+      } while (saveQueued.current)
+    } finally {
+      saveInFlight.current = false
+      setSaving(false)
+      // A persist() may have queued while we were clearing the flag.
+      if (saveQueued.current) {
+        saveQueued.current = false
+        void flushSave()
+      }
+    }
+  }
+
+  function persist() {
+    if (saveTimer.current) window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => {
+      void flushSave()
     }, 350)
   }
 
@@ -223,8 +285,8 @@ export function ClosedDaysEditor({ onSaved }: Props) {
       setBlockSheetOpen(true)
       return false
     }
-    setState(next)
-    persist(next)
+    commitLocal(next)
+    persist()
     return true
   }
 
@@ -239,23 +301,24 @@ export function ClosedDaysEditor({ onSaved }: Props) {
     }
     if (wouldNewlyCloseBookedDay(drag.base, next, appointments)) {
       setBlockSheetOpen(true)
-      setState(cloneState(drag.base))
+      commitLocal(cloneState(drag.base))
       endDrag()
       return
     }
-    setState(next)
-    persist(next)
+    commitLocal(next)
+    persist()
   }
 
   function beginDrag(key: string) {
-    const mode: 'add' | 'remove' = isClosedDate(key, policyOf(state))
+    const current = latestRef.current
+    const mode: 'add' | 'remove' = isClosedDate(key, policyOf(current))
       ? 'remove'
       : 'add'
     dragRef.current = {
       active: true,
       mode,
       anchor: key,
-      base: cloneState(state),
+      base: cloneState(current),
     }
     lastPainted.current = null
     setDragging(true)
@@ -280,12 +343,13 @@ export function ClosedDaysEditor({ onSaved }: Props) {
 
   function toggleWeekday(weekday: number) {
     if (!loaded) return
+    const current = latestRef.current
     const next = setWeekdayClosed(
-      state,
+      current,
       weekday,
-      !state.weekdays.has(weekday),
+      !current.weekdays.has(weekday),
     )
-    tryApply(state, next)
+    tryApply(current, next)
   }
 
   return (
@@ -304,7 +368,7 @@ export function ClosedDaysEditor({ onSaved }: Props) {
             <button
               key={weekday}
               type="button"
-              className={`chip closed-days__weekday ${active ? 'is-active' : ''}`}
+              className={`chip closed-days__weekday ${active ? 'is-closed' : ''}`}
               aria-pressed={active}
               disabled={!loaded}
               onClick={() => toggleWeekday(weekday)}
@@ -367,7 +431,7 @@ export function ClosedDaysEditor({ onSaved }: Props) {
               return <span key={`empty-${idx}`} className="day-cell is-empty" />
             }
             const key = toDateKey(day)
-            const selected = isClosedDate(key, policyOf(state))
+            const closed = isClosedDate(key, policyOf(state))
             const today = isSameDay(day, new Date())
             return (
               <button
@@ -376,12 +440,12 @@ export function ClosedDaysEditor({ onSaved }: Props) {
                 data-date-key={key}
                 className={[
                   'day-cell',
-                  selected ? 'is-selected is-closed-mark' : '',
+                  closed ? 'is-closed-mark' : '',
                   today ? 'is-today' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                aria-pressed={selected}
+                aria-pressed={closed}
                 aria-label={key}
                 disabled={!loaded}
                 tabIndex={-1}

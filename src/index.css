@@ -1450,9 +1450,24 @@ a.eyebrow--link:focus-visible {
   touch-action: none;
 }
 
+/* Closed days look disabled — muted / struck — not stronger than open days. */
 .closed-days__grid .day-cell.is-closed-mark {
-  background: var(--brand-fill);
-  color: var(--brand-on);
+  background: color-mix(in srgb, var(--muted) 12%, white);
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--brand-dark) 45%, transparent);
+  text-decoration-thickness: 1.5px;
+  opacity: 0.72;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-secondary) 22%, transparent);
+}
+
+.closed-days__weekday.is-closed {
+  background: color-mix(in srgb, var(--muted) 10%, white);
+  border-color: color-mix(in srgb, var(--brand-dark) 16%, transparent);
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  opacity: 0.78;
 }
 
 .closed-days .muted {
