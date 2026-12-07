@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   createOwnerAppointment,
+  deleteAppointment,
   getMyAvailability,
   getMyClosedDates,
   listBusinessCustomers,
@@ -159,6 +160,7 @@ export function OwnerAgendaCalendar({
   )
   const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null)
   const [viewing, setViewing] = useState<Appointment | null>(null)
+  const [pendingCancel, setPendingCancel] = useState<Appointment | null>(null)
   const [moving, setMoving] = useState<Appointment | null>(null)
   const [targetSpecialistId, setTargetSpecialistId] = useState<string | null>(
     null,
@@ -531,6 +533,7 @@ export function OwnerAgendaCalendar({
   function openViewing(apt: Appointment) {
     setPendingCreate(null)
     setPendingMove(null)
+    setPendingCancel(null)
     setSpecialistSheetOpen(false)
     setSheetSpecialistId(null)
     setMoving(null)
@@ -564,6 +567,23 @@ export function OwnerAgendaCalendar({
   function beginMoveFromViewing() {
     if (!viewing || busy) return
     startMove(viewing)
+  }
+
+  function requestCancelFromViewing() {
+    if (!viewing || busy) return
+    setPendingCancel(viewing)
+    setSpecialistSheetOpen(false)
+    setSheetSpecialistId(null)
+    setViewing(null)
+  }
+
+  async function confirmCancelAppointment() {
+    if (!pendingCancel) return
+    const id = pendingCancel.id
+    setPendingCancel(null)
+    await deleteAppointment(id)
+    await onChanged()
+    showToast(t('canceled'))
   }
 
   function cancelMove() {
@@ -1346,9 +1366,49 @@ export function OwnerAgendaCalendar({
             </button>
             <button
               type="button"
+              className="btn"
+              disabled={busy}
+              onClick={requestCancelFromViewing}
+            >
+              {t('cancel')}
+            </button>
+            <button
+              type="button"
               className="btn btn--ghost"
               disabled={busy}
               onClick={closeViewing}
+            >
+              {t('notNow')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {pendingCancel ? (
+        <div
+          className="sheet-backdrop"
+          onClick={() => setPendingCancel(null)}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('confirmCancelTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('confirmCancelTitle')}</h3>
+            <p>{t('confirmCancelBody')}</p>
+            <button
+              type="button"
+              className="btn btn--danger"
+              onClick={() => void confirmCancelAppointment()}
+            >
+              {t('confirmCancelAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setPendingCancel(null)}
             >
               {t('notNow')}
             </button>
