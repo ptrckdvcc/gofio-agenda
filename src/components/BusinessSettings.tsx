@@ -5,6 +5,7 @@ import {
   deleteAppointmentType,
   getWhatsAppSettings,
   listMyAppointmentTypes,
+  listMySpecialists,
   saveWhatsAppSettings,
   updateAppointmentType,
   updateBusinessProfile,
@@ -31,7 +32,7 @@ import {
   getCallingPrefix,
   setCallingPrefix,
 } from '../lib/storage'
-import type { AppointmentType, Session } from '../lib/types'
+import type { AppointmentType, Session, Specialist } from '../lib/types'
 import { ClosedDaysEditor } from './ClosedDaysEditor'
 import { SpecialistsAvailabilityPanel } from './SpecialistsAvailabilityPanel'
 import { SpecialistsManager } from './SpecialistsManager'
@@ -72,15 +73,18 @@ export function BusinessSettings({
   const [whatsappEditing, setWhatsappEditing] = useState(true)
   const [saved, setSaved] = useState(false)
   const [types, setTypes] = useState<AppointmentType[]>([])
+  const [specialists, setSpecialists] = useState<Specialist[]>([])
   const [typeTitle, setTypeTitle] = useState('')
   const [typeDuration, setTypeDuration] = useState<number>(
     DEFAULT_DURATION_MINUTES,
   )
   const [typePrice, setTypePrice] = useState('')
+  const [typeSpecialistIds, setTypeSpecialistIds] = useState<string[]>([])
   const [typeError, setTypeError] = useState('')
   const [renamingTypeId, setRenamingTypeId] = useState<string | null>(null)
   const [renameDraft, setRenameDraft] = useState('')
   const [renamePriceDraft, setRenamePriceDraft] = useState('')
+  const [renameSpecialistIds, setRenameSpecialistIds] = useState<string[]>([])
   const [renameError, setRenameError] = useState('')
   const [profileName, setProfileName] = useState(business.name || '')
   const [profileAddress, setProfileAddress] = useState(
@@ -127,6 +131,9 @@ export function BusinessSettings({
     void listMyAppointmentTypes()
       .then((result) => setTypes(result.types))
       .catch(() => setTypes([]))
+    void listMySpecialists()
+      .then((result) => setSpecialists(result.specialists))
+      .catch(() => setSpecialists([]))
   }, [])
 
   useEffect(() => {
@@ -298,11 +305,13 @@ export function BusinessSettings({
         title,
         durationMinutes: typeDuration,
         priceCents: parsed.cents,
+        specialistIds: typeSpecialistIds,
       })
       setTypes((prev) => [...prev, result.type])
       setTypeTitle('')
       setTypeDuration(DEFAULT_DURATION_MINUTES)
       setTypePrice('')
+      setTypeSpecialistIds([])
       setTypeError('')
       flashSaved()
     } catch {
@@ -314,6 +323,7 @@ export function BusinessSettings({
     setRenamingTypeId(item.id)
     setRenameDraft(item.title)
     setRenamePriceDraft(priceCentsToInput(item.priceCents))
+    setRenameSpecialistIds([...(item.specialistIds || [])])
     setRenameError('')
   }
 
@@ -321,6 +331,7 @@ export function BusinessSettings({
     setRenamingTypeId(null)
     setRenameDraft('')
     setRenamePriceDraft('')
+    setRenameSpecialistIds([])
     setRenameError('')
   }
 
@@ -341,6 +352,7 @@ export function BusinessSettings({
       const result = await updateAppointmentType(renamingTypeId, {
         title,
         priceCents: parsed.cents,
+        specialistIds: renameSpecialistIds,
       })
       setTypes((prev) =>
         prev.map((item) => (item.id === result.type.id ? result.type : item)),
@@ -352,10 +364,63 @@ export function BusinessSettings({
     }
   }
 
+  function toggleId(ids: string[], id: string) {
+    return ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]
+  }
+
+  function typeSpecialistsLabel(item: AppointmentType) {
+    const ids = item.specialistIds || []
+    if (ids.length === 0 || specialists.length === 0) {
+      return t('typeSpecialistsAll')
+    }
+    const names = specialists
+      .filter((row) => ids.includes(row.id))
+      .map((row) => row.name)
+    if (names.length === 0) return t('typeSpecialistsAll')
+    return names.join(', ')
+  }
+
   function typeMetaLabel(item: AppointmentType) {
     const duration = formatDurationLabel(item.durationMinutes, locale)
-    if (item.priceCents == null) return duration
-    return `${duration} · ${formatPriceCents(item.priceCents, locale)}`
+    const price =
+      item.priceCents == null
+        ? duration
+        : `${duration} · ${formatPriceCents(item.priceCents, locale)}`
+    if (specialists.length === 0) return price
+    return `${price} · ${typeSpecialistsLabel(item)}`
+  }
+
+  function renderTypeSpecialistPicker(
+    selectedIds: string[],
+    onChange: (next: string[]) => void,
+  ) {
+    if (specialists.length === 0) return null
+    return (
+      <div className="type-specialist-picker field">
+        <span>{t('typeSpecialists')}</span>
+        <p className="muted">{t('typeSpecialistsHelp')}</p>
+        <div
+          className="service-row"
+          role="group"
+          aria-label={t('typeSpecialists')}
+        >
+          {specialists.map((item) => {
+            const active = selectedIds.includes(item.id)
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`chip ${active ? 'is-active' : ''}`}
+                aria-pressed={active}
+                onClick={() => onChange(toggleId(selectedIds, item.id))}
+              >
+                <span className="chip__title">{item.name}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
   }
 
   async function handleDeleteType(id: string) {
@@ -556,6 +621,10 @@ export function BusinessSettings({
                         }}
                       />
                     </label>
+                    {renderTypeSpecialistPicker(
+                      renameSpecialistIds,
+                      setRenameSpecialistIds,
+                    )}
                     {renameError ? (
                       <p className="form-error">{renameError}</p>
                     ) : null}
@@ -639,6 +708,7 @@ export function BusinessSettings({
               }}
             />
           </label>
+          {renderTypeSpecialistPicker(typeSpecialistIds, setTypeSpecialistIds)}
           {typeError ? <p className="form-error">{typeError}</p> : null}
           <button type="submit" className="btn btn--primary">
             {t('addType')}
