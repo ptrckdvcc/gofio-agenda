@@ -1507,6 +1507,39 @@ a.eyebrow--link:focus-visible {
   margin-bottom: 12px;
 }
 
+.owner-agenda__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0 4px 10px;
+}
+
+.availability-editor__apt {
+  position: absolute;
+  left: 56px;
+  right: 10px;
+  z-index: 4;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  border: 1.5px solid;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.availability-editor__apt strong {
+  font-size: 0.78rem;
+  line-height: 1.15;
+}
+
+.availability-editor__apt span {
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.1;
+}
+
 .availability-legend__item {
   display: inline-flex;
   align-items: center;

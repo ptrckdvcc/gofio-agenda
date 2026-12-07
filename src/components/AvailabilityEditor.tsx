@@ -246,6 +246,20 @@ export function AvailabilityEditor({
     return times
   }, [stepMinutes])
 
+  const dayAppointments = useMemo(
+    () =>
+      appointments
+        .filter((apt) => apt.date === selectedKey)
+        .sort((a, b) => a.time.localeCompare(b.time)),
+    [appointments, selectedKey],
+  )
+
+  const specialistColorById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of specialists) map.set(item.id, item.color)
+    return map
+  }, [specialists])
+
   function chooseStep(next: AvailabilityStepMinutes) {
     setStepMinutes(next)
     setAvailabilityStepMinutes(next)
@@ -508,6 +522,43 @@ export function AvailabilityEditor({
               <span>{formatTimeLabel(minutesToTime(mark), locale)}</span>
             </div>
           ))}
+
+          {dayAppointments.map((apt) => {
+            const top = (timeToMinutes(apt.time) - EDITOR_START) * pxPerMin
+            const height = Math.max(
+              (apt.durationMinutes || DEFAULT_DURATION_MINUTES) * pxPerMin,
+              28,
+            )
+            const color =
+              (apt.specialistId &&
+                specialistColorById.get(apt.specialistId)) ||
+              'var(--brand)'
+            const specialistLabel = multi
+              ? specialists.find((s) => s.id === apt.specialistId)?.name
+              : null
+            return (
+              <div
+                key={apt.id}
+                className="availability-editor__apt"
+                style={{
+                  top,
+                  height,
+                  borderColor: color,
+                  background: `color-mix(in srgb, ${color} 22%, white)`,
+                }}
+                title={
+                  specialistLabel
+                    ? `${apt.customerName} · ${specialistLabel}`
+                    : apt.customerName
+                }
+              >
+                <strong>
+                  {formatTimeLabel(apt.time, locale)} · {apt.customerName}
+                </strong>
+                {specialistLabel ? <span>{specialistLabel}</span> : null}
+              </div>
+            )
+          })}
 
           {slotTimes.map((time) => {
             const top = (timeToMinutes(time) - EDITOR_START) * pxPerMin

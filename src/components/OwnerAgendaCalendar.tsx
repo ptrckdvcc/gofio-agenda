@@ -56,8 +56,27 @@ import {
   timeToMinutes,
   type BusyInterval,
 } from '../lib/slots'
+import { specialistColorAt } from '../lib/specialistColors'
 import type { Appointment, AppointmentType, Specialist } from '../lib/types'
 import { Toast } from './Toast'
+
+function mergeTimeWindows(windows: TimeWindow[]): TimeWindow[] {
+  const sorted = [...windows].sort(
+    (a, b) => timeToMinutes(a.start) - timeToMinutes(b.start),
+  )
+  const out: TimeWindow[] = []
+  for (const window of sorted) {
+    const prev = out[out.length - 1]
+    if (!prev || timeToMinutes(window.start) > timeToMinutes(prev.end)) {
+      out.push({ ...window })
+      continue
+    }
+    if (timeToMinutes(window.end) > timeToMinutes(prev.end)) {
+      prev.end = window.end
+    }
+  }
+  return out
+}
 
 /** Compact browse mode (~42px/hour). Move/create denser for 15-min chips. */
 const OWNER_VIEW_PX_PER_MIN = 0.7
@@ -119,9 +138,6 @@ export function OwnerAgendaCalendar({
     [],
   )
   const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null)
-  const [browseSpecialistId, setBrowseSpecialistId] = useState<string | null>(
-    () => business.specialists?.[0]?.id ?? null,
-  )
   const [moving, setMoving] = useState<Appointment | null>(null)
   const [targetSpecialistId, setTargetSpecialistId] = useState<string | null>(
     null,
@@ -204,12 +220,6 @@ export function OwnerAgendaCalendar({
           )
         }
         setSpecialistTemplates(map)
-        setBrowseSpecialistId((current) => {
-          if (current && mine.specialists.some((s) => s.id === current)) {
-            return current
-          }
-          return mine.specialists[0]?.id ?? null
-        })
         setBusinessTemplate(
           normalizeAvailabilityTemplate(
             avail.availability,
@@ -245,35 +255,48 @@ export function OwnerAgendaCalendar({
     ? targetSpecialistId ?? moving.specialistId ?? specialists[0]?.id ?? null
     : null
 
-  const activeSpecialistId = moving
-    ? rescheduleSpecialistId
-    : hasSpecialists
-      ? browseSpecialistId
-      : null
+  /** Specialist used for free-slot math while moving; browse shows everyone. */
+  const activeSpecialistId = moving ? rescheduleSpecialistId : null
+
+  const templateOf = (specialistId: string | null | undefined) => {
+    if (specialistId) {
+      const found = specialistTemplates.get(specialistId)
+      if (found) return found
+    }
+    return businessTemplate
+  }
 
   const dayWindows = useMemo(() => {
     if (selectedIsHoliday || !isBookableDay(selectedDate)) {
       return [] as TimeWindow[]
     }
-    const templateOf = (specialistId: string | null | undefined) => {
-      if (specialistId) {
-        const found = specialistTemplates.get(specialistId)
-        if (found) return found
+    if (hasSpecialists) {
+      if (moving) {
+        if (!activeSpecialistId) return [] as TimeWindow[]
+        return windowsForAvailabilityDate(
+          templateOf(activeSpecialistId),
+          selectedDate,
+        )
       }
-      return businessTemplate
+      // Browse: shared envelope of every specialist's windows that day.
+      const merged: TimeWindow[] = []
+      for (const item of specialists) {
+        merged.push(
+          ...windowsForAvailabilityDate(templateOf(item.id), selectedDate),
+        )
+      }
+      return mergeTimeWindows(merged)
     }
-    if (hasSpecialists && !activeSpecialistId) return [] as TimeWindow[]
-    return windowsForAvailabilityDate(
-      templateOf(activeSpecialistId),
-      selectedDate,
-    )
+    return windowsForAvailabilityDate(businessTemplate, selectedDate)
   }, [
     selectedIsHoliday,
     selectedDate,
     hasSpecialists,
+    moving,
     activeSpecialistId,
     businessTemplate,
     specialistTemplates,
+    specialists,
   ])
 
   const dayBreaks = useMemo(
@@ -286,20 +309,30 @@ export function OwnerAgendaCalendar({
     ? moving.durationMinutes || DEFAULT_DURATION_MINUTES
     : createDurationMinutes
 
+  function busyForSpecialist(
+    specialistId: string | null,
+    ignoreId?: string,
+  ): BusyInterval[] {
+    return appointments
+      .filter((a) => {
+        if (a.date !== selectedKey) return false
+        if (ignoreId && a.id === ignoreId) return false
+        if (hasSpecialists) return a.specialistId === specialistId
+        return true
+      })
+      .map((a) => ({
+        date: a.date,
+        time: a.time,
+        durationMinutes: a.durationMinutes || DEFAULT_DURATION_MINUTES,
+      }))
+  }
+
   const busyForSlots: BusyInterval[] = useMemo(() => {
-    const list = appointments.filter((a) => {
-      if (a.date !== selectedKey) return false
-      if (moving && a.id === moving.id) return false
-      if (hasSpecialists) {
-        return a.specialistId === activeSpecialistId
-      }
-      return true
-    })
-    return list.map((a) => ({
-      date: a.date,
-      time: a.time,
-      durationMinutes: a.durationMinutes || DEFAULT_DURATION_MINUTES,
-    }))
+    if (hasSpecialists && moving) {
+      return busyForSpecialist(activeSpecialistId, moving.id)
+    }
+    if (hasSpecialists) return []
+    return busyForSpecialist(null, moving?.id)
   }, [
     appointments,
     selectedKey,
@@ -308,8 +341,44 @@ export function OwnerAgendaCalendar({
     activeSpecialistId,
   ])
 
+  /** Browse (multi): times free for ≥1 specialist → map time → free specialist ids. */
+  const freeSpecialistsByTime = useMemo(() => {
+    const map = new Map<string, string[]>()
+    if (!hasSpecialists || moving || dayClosed || selectedIsHoliday) return map
+    for (const item of specialists) {
+      const windows = windowsForAvailabilityDate(
+        templateOf(item.id),
+        selectedDate,
+      )
+      if (windows.length === 0) continue
+      const busy = busyForSpecialist(item.id)
+      for (const time of candidateStartTimes(durationMinutes, windows)) {
+        if (overlapsBusy(time, durationMinutes, busy, selectedKey)) continue
+        const list = map.get(time) ?? []
+        list.push(item.id)
+        map.set(time, list)
+      }
+    }
+    return map
+  }, [
+    hasSpecialists,
+    moving,
+    dayClosed,
+    selectedIsHoliday,
+    specialists,
+    specialistTemplates,
+    businessTemplate,
+    selectedDate,
+    durationMinutes,
+    appointments,
+    selectedKey,
+  ])
+
   const availableStarts = useMemo(() => {
     if (dayClosed || selectedIsHoliday) return [] as string[]
+    if (hasSpecialists && !moving) {
+      return [...freeSpecialistsByTime.keys()].sort()
+    }
     if (hasSpecialists && !activeSpecialistId) return [] as string[]
     return candidateStartTimes(durationMinutes, dayWindows).filter(
       (time) => !overlapsBusy(time, durationMinutes, busyForSlots, selectedKey),
@@ -318,12 +387,22 @@ export function OwnerAgendaCalendar({
     dayClosed,
     selectedIsHoliday,
     hasSpecialists,
+    moving,
+    freeSpecialistsByTime,
     activeSpecialistId,
     durationMinutes,
     dayWindows,
     busyForSlots,
     selectedKey,
   ])
+
+  const specialistColorById = useMemo(() => {
+    const map = new Map<string, string>()
+    specialists.forEach((item, index) => {
+      map.set(item.id, specialistColorAt(index))
+    })
+    return map
+  }, [specialists])
 
   const showFreeSlots = availableStarts.length > 0
   const timelineBounds = useMemo(() => {
@@ -392,6 +471,69 @@ export function OwnerAgendaCalendar({
     setPendingMove(null)
   }
 
+  function slotFreeForSpecialist(
+    specialistId: string | null,
+    dateKey: string,
+    time: string,
+    durationMinutes: number,
+    ignoreAppointmentId?: string,
+  ) {
+    if (hasSpecialists && !specialistId) return false
+    const template =
+      (specialistId && specialistTemplates.get(specialistId)) ||
+      businessTemplate
+    const day = parseDateKey(dateKey)
+    if (isClosedDate(day, closedPolicy) || !isBookableDay(day)) return false
+    const windows = windowsForAvailabilityDate(template, day)
+    if (windows.length === 0) return false
+    const starts = candidateStartTimes(durationMinutes, windows)
+    if (!starts.includes(time)) return false
+    const busy: BusyInterval[] = appointments
+      .filter((a) => {
+        if (a.date !== dateKey) return false
+        if (ignoreAppointmentId && a.id === ignoreAppointmentId) return false
+        if (hasSpecialists) return a.specialistId === specialistId
+        return true
+      })
+      .map((a) => ({
+        date: a.date,
+        time: a.time,
+        durationMinutes: a.durationMinutes || DEFAULT_DURATION_MINUTES,
+      }))
+    return !overlapsBusy(time, durationMinutes, busy, dateKey)
+  }
+
+  function chooseMoveSpecialist(specialistId: string) {
+    if (!moving || busy) return
+    setTargetSpecialistId(specialistId)
+    const duration = moving.durationMinutes || DEFAULT_DURATION_MINUTES
+    const sameSpecialist =
+      specialistId === (moving.specialistId ?? specialists[0]?.id ?? null)
+    if (sameSpecialist) {
+      setPendingMove(null)
+      return
+    }
+    goToDay(parseDateKey(moving.date))
+    if (
+      slotFreeForSpecialist(
+        specialistId,
+        moving.date,
+        moving.time,
+        duration,
+        moving.id,
+      )
+    ) {
+      setPendingMove({
+        date: moving.date,
+        time: moving.time,
+        specialistId,
+      })
+    } else {
+      // Same slot isn’t free — stay in move mode so owner can pick another time.
+      setPendingMove(null)
+    }
+  }
+
   useEffect(() => {
     if (!moving) return
     function onPointerDown(event: PointerEvent) {
@@ -432,7 +574,23 @@ export function OwnerAgendaCalendar({
     time: string,
     durationMinutes: number,
     dateKey: string,
+    specialistId: string | null,
   ) {
+    if (hasSpecialists) {
+      if (!specialistId) return false
+      const windows = windowsForAvailabilityDate(
+        templateOf(specialistId),
+        parseDateKey(dateKey),
+      )
+      const starts = candidateStartTimes(durationMinutes, windows)
+      if (!starts.includes(time)) return false
+      return !overlapsBusy(
+        time,
+        durationMinutes,
+        busyForSpecialist(specialistId),
+        dateKey,
+      )
+    }
     const starts = candidateStartTimes(durationMinutes, dayWindows)
     if (!starts.includes(time)) return false
     return !overlapsBusy(time, durationMinutes, busyForSlots, dateKey)
@@ -440,16 +598,39 @@ export function OwnerAgendaCalendar({
 
   function chooseCreateType(type: AppointmentType) {
     setSelectedTypeId(type.id)
-    setPendingCreate((prev) =>
-      prev
-        ? {
-            ...prev,
-            appointmentTypeId: type.id,
-            durationMinutes: type.durationMinutes,
-            service: type.title,
-          }
-        : prev,
-    )
+    setPendingCreate((prev) => {
+      if (!prev) return prev
+      const nextDuration = type.durationMinutes
+      let specialistId = prev.specialistId
+      if (hasSpecialists) {
+        const stillFits =
+          specialistId &&
+          durationFitsCreateSlot(
+            prev.time,
+            nextDuration,
+            prev.date,
+            specialistId,
+          )
+        if (!stillFits) {
+          specialistId =
+            specialists.find((item) =>
+              durationFitsCreateSlot(
+                prev.time,
+                nextDuration,
+                prev.date,
+                item.id,
+              ),
+            )?.id ?? null
+        }
+      }
+      return {
+        ...prev,
+        appointmentTypeId: type.id,
+        durationMinutes: nextDuration,
+        service: type.title,
+        specialistId,
+      }
+    })
   }
 
   function openCreate(time: string) {
@@ -458,11 +639,14 @@ export function OwnerAgendaCalendar({
       showToast(t('holidayClosedDay'))
       return
     }
-    if (hasSpecialists && !browseSpecialistId) {
-      showToast(t('pickSpecialistFirst'))
+    if (!availableStarts.includes(time)) {
+      showToast(t('slotUnavailable'))
       return
     }
-    if (!availableStarts.includes(time)) {
+    const freeIds = hasSpecialists
+      ? freeSpecialistsByTime.get(time) ?? []
+      : []
+    if (hasSpecialists && freeIds.length === 0) {
       showToast(t('slotUnavailable'))
       return
     }
@@ -477,7 +661,7 @@ export function OwnerAgendaCalendar({
       durationMinutes: createDurationMinutes,
       service: createService,
       appointmentTypeId: selectedType?.id,
-      specialistId: hasSpecialists ? browseSpecialistId : null,
+      specialistId: hasSpecialists ? freeIds[0] ?? null : null,
     })
   }
 
@@ -486,8 +670,29 @@ export function OwnerAgendaCalendar({
         pendingCreate.time,
         pendingCreate.durationMinutes,
         pendingCreate.date,
+        pendingCreate.specialistId,
       )
     : true
+
+  const createSpecialistOptions = useMemo(() => {
+    if (!pendingCreate || !hasSpecialists) return [] as Specialist[]
+    return specialists.filter((item) =>
+      durationFitsCreateSlot(
+        pendingCreate.time,
+        pendingCreate.durationMinutes,
+        pendingCreate.date,
+        item.id,
+      ),
+    )
+  }, [
+    pendingCreate,
+    hasSpecialists,
+    specialists,
+    specialistTemplates,
+    businessTemplate,
+    appointments,
+    selectedKey,
+  ])
 
   function proposeMove(time: string) {
     if (!moving || busy) return
@@ -515,9 +720,15 @@ export function OwnerAgendaCalendar({
         time: pendingMove.time,
         specialistId: pendingMove.specialistId,
       })
+      const specialistOnly =
+        pendingMove.date === moving.date &&
+        pendingMove.time === moving.time &&
+        pendingMove.specialistId !== (moving.specialistId ?? null)
       cancelMove()
       await onChanged()
-      showToast(t('rescheduleSaved'))
+      showToast(
+        specialistOnly ? t('specialistChanged') : t('rescheduleSaved'),
+      )
     } catch (err) {
       showToast(createErrorMessage(err, 'rescheduleFailed'))
     } finally {
@@ -528,6 +739,20 @@ export function OwnerAgendaCalendar({
   function formatMoveWhen(dateKey: string, time: string) {
     return `${dayLabel(parseDateKey(dateKey), locale)} · ${formatTimeLabel(time, locale)}`
   }
+
+  const pendingMoveSpecialistOnly = Boolean(
+    moving &&
+      pendingMove &&
+      pendingMove.date === moving.date &&
+      pendingMove.time === moving.time &&
+      pendingMove.specialistId !== (moving.specialistId ?? null),
+  )
+  const pendingMoveSpecialistChanged = Boolean(
+    moving &&
+      pendingMove &&
+      hasSpecialists &&
+      pendingMove.specialistId !== (moving.specialistId ?? null),
+  )
 
   function createErrorMessage(
     err: unknown,
@@ -552,9 +777,14 @@ export function OwnerAgendaCalendar({
         pendingCreate.time,
         pendingCreate.durationMinutes,
         pendingCreate.date,
+        pendingCreate.specialistId,
       )
     ) {
       showToast(t('createTypeDoesNotFit'))
+      return
+    }
+    if (hasSpecialists && !pendingCreate.specialistId) {
+      showToast(t('pickSpecialistFirst'))
       return
     }
 
@@ -614,9 +844,7 @@ export function OwnerAgendaCalendar({
     return specialists.find((s) => s.id === id)?.name ?? ''
   }
 
-  const specialistPickerId = moving
-    ? rescheduleSpecialistId
-    : browseSpecialistId
+  const specialistPickerId = moving ? rescheduleSpecialistId : null
 
   return (
     <section className="owner-agenda slide-up">
@@ -720,7 +948,7 @@ export function OwnerAgendaCalendar({
         </section>
       ) : null}
 
-      {hasSpecialists ? (
+      {hasSpecialists && moving ? (
         <section className="type-picker" aria-label={t('pickSpecialist')}>
           <div className="service-row" role="list">
             {specialists.map((item) => (
@@ -729,16 +957,29 @@ export function OwnerAgendaCalendar({
                 type="button"
                 role="listitem"
                 className={`chip ${specialistPickerId === item.id ? 'is-active' : ''}`}
-                onClick={() => {
-                  if (moving) setTargetSpecialistId(item.id)
-                  else setBrowseSpecialistId(item.id)
-                }}
+                disabled={busy}
+                onClick={() => chooseMoveSpecialist(item.id)}
               >
                 <span className="chip__title">{item.name}</span>
               </button>
             ))}
           </div>
         </section>
+      ) : null}
+
+      {hasSpecialists && !moving ? (
+        <div className="owner-agenda__legend" aria-label={t('specialists')}>
+          {specialists.map((item, index) => (
+            <span key={item.id} className="availability-legend__item">
+              <span
+                className="availability-legend__swatch"
+                style={{ background: specialistColorAt(index) }}
+                aria-hidden
+              />
+              {item.name}
+            </span>
+          ))}
+        </div>
       ) : null}
 
       <section className="calendar__day">
@@ -766,7 +1007,7 @@ export function OwnerAgendaCalendar({
           <p className="muted empty-state">{t('closedDay')}</p>
         ) : selectedIsHoliday && moving ? (
           <p className="muted empty-state">{t('holidayClosedDay')}</p>
-        ) : hasSpecialists && !activeSpecialistId ? (
+        ) : hasSpecialists && moving && !activeSpecialistId ? (
           <p className="muted empty-state">{t('pickSpecialistFirst')}</p>
         ) : (
           <div
@@ -815,6 +1056,10 @@ export function OwnerAgendaCalendar({
                 (apt.durationMinutes || DEFAULT_DURATION_MINUTES) * pxPerMin
               const active = moving?.id === apt.id
               const blockHeight = Math.max(height, active ? 52 : 28)
+              const color =
+                (apt.specialistId &&
+                  specialistColorById.get(apt.specialistId)) ||
+                undefined
               return (
                 <div
                   key={apt.id}
@@ -824,6 +1069,16 @@ export function OwnerAgendaCalendar({
                   <button
                     type="button"
                     className={`day-timeline__busy is-mine owner-agenda__apt ${active ? 'is-active' : ''}`}
+                    style={
+                      color
+                        ? {
+                            borderColor: color,
+                            background: active
+                              ? `color-mix(in srgb, ${color} 34%, white)`
+                              : `color-mix(in srgb, ${color} 18%, white)`,
+                          }
+                        : undefined
+                    }
                     aria-pressed={active}
                     onClick={() => {
                       if (active) cancelMove()
@@ -888,16 +1143,41 @@ export function OwnerAgendaCalendar({
           <div
             className="sheet"
             role="dialog"
-            aria-label={t('confirmMoveTitle')}
+            aria-label={
+              pendingMoveSpecialistOnly
+                ? t('confirmChangeSpecialistTitle')
+                : t('confirmMoveTitle')
+            }
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sheet__handle" />
-            <h3>{t('confirmMoveTitle')}</h3>
+            <h3>
+              {pendingMoveSpecialistOnly
+                ? t('confirmChangeSpecialistTitle')
+                : t('confirmMoveTitle')}
+            </h3>
             <p>
-              {t('confirmMoveBody', {
-                from: formatMoveWhen(moving.date, moving.time),
-                to: formatMoveWhen(pendingMove.date, pendingMove.time),
-              })}
+              {pendingMoveSpecialistOnly
+                ? t('confirmChangeSpecialistBody', {
+                    from:
+                      specialistName(moving.specialistId) ||
+                      t('unassignedSpecialist'),
+                    to:
+                      specialistName(pendingMove.specialistId) ||
+                      t('unassignedSpecialist'),
+                  })
+                : pendingMoveSpecialistChanged
+                  ? t('confirmMoveWithSpecialistBody', {
+                      from: formatMoveWhen(moving.date, moving.time),
+                      to: formatMoveWhen(pendingMove.date, pendingMove.time),
+                      specialist:
+                        specialistName(pendingMove.specialistId) ||
+                        t('unassignedSpecialist'),
+                    })
+                  : t('confirmMoveBody', {
+                      from: formatMoveWhen(moving.date, moving.time),
+                      to: formatMoveWhen(pendingMove.date, pendingMove.time),
+                    })}
             </p>
             <button
               type="button"
@@ -905,7 +1185,9 @@ export function OwnerAgendaCalendar({
               disabled={busy}
               onClick={() => void confirmMove()}
             >
-              {t('confirmMoveAction')}
+              {pendingMoveSpecialistOnly
+                ? t('confirmChangeSpecialistAction')
+                : t('confirmMoveAction')}
             </button>
             <button
               type="button"
@@ -966,6 +1248,47 @@ export function OwnerAgendaCalendar({
                     {t('createTypeDoesNotFit')}
                   </p>
                 ) : null}
+              </section>
+            ) : null}
+
+            {hasSpecialists ? (
+              <section
+                className="type-picker"
+                aria-label={t('pickSpecialist')}
+              >
+                <div className="service-row" role="list">
+                  {(createSpecialistOptions.length > 0
+                    ? createSpecialistOptions
+                    : specialists
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="listitem"
+                      className={`chip ${
+                        pendingCreate.specialistId === item.id
+                          ? 'is-active'
+                          : ''
+                      }`}
+                      disabled={
+                        busy ||
+                        !durationFitsCreateSlot(
+                          pendingCreate.time,
+                          pendingCreate.durationMinutes,
+                          pendingCreate.date,
+                          item.id,
+                        )
+                      }
+                      onClick={() =>
+                        setPendingCreate((prev) =>
+                          prev ? { ...prev, specialistId: item.id } : prev,
+                        )
+                      }
+                    >
+                      <span className="chip__title">{item.name}</span>
+                    </button>
+                  ))}
+                </div>
               </section>
             ) : null}
 
