@@ -1,14 +1,20 @@
 :root {
-  --brand: #14b8a6;
-  --brand-dark: #0f766e;
-  --brand-soft: #ccfbf1;
-  --ink: #134e4a;
-  --muted: #5f7a76;
-  --line: #e5eeec;
+  /* Brand: primary gold, secondary bowl blue, outline/dark text */
+  --brand: #de9234;
+  /* Solid fills with white text — #DE9234 + white fails AA (~2.5:1) */
+  --brand-fill: #a8641a;
+  --brand-secondary: #297ac9;
+  --brand-dark: #173a6b;
+  --brand-soft: #f6e4c8;
+  --brand-on: #ffffff;
+  --brand-hover: #8f5314;
+  --ink: #173a6b;
+  --muted: #5a6b7d;
+  --line: #e4e9f0;
   --bg: #ffffff;
-  --bg-wash: #f4fbfa;
+  --bg-wash: #f8f5f0;
   --danger: #dc2626;
-  --shadow: 0 18px 40px rgba(15, 118, 110, 0.08);
+  --shadow: 0 18px 40px rgba(23, 58, 107, 0.08);
   --radius: 22px;
   --font: 'Outfit', 'Segoe UI', sans-serif;
   --display: 'Fraunces', Georgia, serif;
@@ -34,7 +40,7 @@ body,
 
 body {
   background:
-    radial-gradient(120% 80% at 50% -10%, rgba(20, 184, 166, 0.16), transparent 55%),
+    radial-gradient(120% 80% at 50% -10%, rgba(222, 146, 52, 0.16), transparent 55%),
     linear-gradient(180deg, #ffffff 0%, var(--bg-wash) 100%);
 }
 
@@ -77,7 +83,7 @@ img {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid var(--line);
-  box-shadow: 0 8px 20px rgba(15, 118, 110, 0.1);
+  box-shadow: 0 8px 20px rgba(23, 58, 107, 0.1);
   backdrop-filter: blur(8px);
 }
 
@@ -94,8 +100,8 @@ img {
 }
 
 .lang-switcher__btn.is-active {
-  background: var(--brand);
-  color: white;
+  background: var(--brand-fill);
+  color: var(--brand-on);
 }
 
 .splash {
@@ -188,7 +194,7 @@ img {
 
 .field input:focus {
   border-color: var(--brand);
-  box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.15);
+  box-shadow: 0 0 0 4px rgba(222, 146, 52, 0.22);
 }
 
 .btn {
@@ -204,12 +210,13 @@ img {
 }
 
 .btn--primary {
-  background: var(--brand);
-  color: white;
+  background: var(--brand-fill);
+  color: var(--brand-on);
 }
 
 .btn--primary:hover {
-  background: var(--brand-dark);
+  background: var(--brand-hover);
+  color: var(--brand-on);
 }
 
 .btn--ghost {
@@ -563,8 +570,8 @@ a.eyebrow--link:focus-visible {
 }
 
 .day-cell.is-selected {
-  background: var(--brand);
-  color: white;
+  background: var(--brand-fill);
+  color: var(--brand-on);
 }
 
 .day-cell.is-disabled {
@@ -585,7 +592,8 @@ a.eyebrow--link:focus-visible {
 }
 
 .day-cell.is-selected.has-dot::after {
-  background: white;
+  background: var(--brand-on);
+  opacity: 0.95;
 }
 
 .day-heading {
@@ -678,7 +686,7 @@ a.eyebrow--link:focus-visible {
   border: 1px solid var(--line);
   border-radius: 18px;
   background:
-    linear-gradient(180deg, rgba(20, 184, 166, 0.04), transparent 40%),
+    linear-gradient(180deg, rgba(222, 146, 52, 0.06), transparent 40%),
     white;
   overflow: hidden;
 }
@@ -687,7 +695,7 @@ a.eyebrow--link:focus-visible {
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 1px dashed rgba(15, 118, 110, 0.12);
+  border-top: 1px dashed rgba(23, 58, 107, 0.12);
   pointer-events: none;
 }
 
@@ -741,8 +749,8 @@ a.eyebrow--link:focus-visible {
   justify-content: center;
   gap: 2px;
   padding: 6px 10px;
-  background: rgba(15, 118, 110, 0.12);
-  border: 1px solid rgba(15, 118, 110, 0.16);
+  background: rgba(23, 58, 107, 0.1);
+  border: 1px solid rgba(23, 58, 107, 0.14);
   color: var(--ink);
   pointer-events: none;
 }
@@ -769,8 +777,8 @@ a.eyebrow--link:focus-visible {
 .day-timeline__preview {
   z-index: 1;
   pointer-events: none;
-  background: rgba(20, 184, 166, 0.14);
-  border: 1px solid rgba(20, 184, 166, 0.28);
+  background: rgba(222, 146, 52, 0.16);
+  border: 1px solid rgba(222, 146, 52, 0.32);
 }
 
 .day-timeline__slot {
@@ -780,7 +788,7 @@ a.eyebrow--link:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 0 10px;
-  border: 1px dashed rgba(20, 184, 166, 0.45);
+  border: 1px dashed rgba(222, 146, 52, 0.5);
   background: rgba(255, 255, 255, 0.94);
   color: var(--ink);
   transition:
@@ -800,10 +808,10 @@ a.eyebrow--link:focus-visible {
 }
 
 .day-timeline__slot.is-active {
-  background: var(--brand);
-  border-color: var(--brand);
+  background: var(--brand-fill);
+  border-color: var(--brand-fill);
   border-style: solid;
-  color: white;
+  color: var(--brand-on);
 }
 
 .day-timeline__slot.is-active span {
@@ -898,8 +906,8 @@ a.eyebrow--link:focus-visible {
 
 .hours-mode__btn.is-active {
   border-color: var(--brand);
-  background: rgba(20, 184, 166, 0.1);
-  color: var(--brand-ink, #0f766e);
+  background: color-mix(in srgb, var(--brand) 12%, white);
+  color: var(--brand-dark);
 }
 
 .hours-days {
@@ -1153,7 +1161,7 @@ a.eyebrow--link:focus-visible {
 .sheet-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 61, 56, 0.35);
+  background: rgba(23, 58, 107, 0.35);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1176,7 +1184,7 @@ a.eyebrow--link:focus-visible {
   width: 42px;
   height: 4px;
   border-radius: 999px;
-  background: #d7e5e2;
+  background: #d5dce8;
   margin: 4px auto 8px;
 }
 
@@ -1336,16 +1344,16 @@ a.eyebrow--link:focus-visible {
 @media (min-width: 860px) {
   body {
     background:
-      radial-gradient(60% 50% at 50% 0%, rgba(20, 184, 166, 0.18), transparent 60%),
-      #ecf8f6;
+      radial-gradient(60% 50% at 50% 0%, rgba(222, 146, 52, 0.18), transparent 60%),
+      #f3f7fb;
   }
 
   .app-shell {
     min-height: 100dvh;
-    border-left: 1px solid rgba(20, 184, 166, 0.12);
-    border-right: 1px solid rgba(20, 184, 166, 0.12);
+    border-left: 1px solid rgba(41, 122, 201, 0.14);
+    border-right: 1px solid rgba(41, 122, 201, 0.14);
     background: linear-gradient(180deg, #ffffff 0%, var(--bg-wash) 100%);
-    box-shadow: 0 0 80px rgba(15, 118, 110, 0.08);
+    box-shadow: 0 0 80px rgba(23, 58, 107, 0.08);
   }
 }
 
@@ -1369,7 +1377,7 @@ a.eyebrow--link:focus-visible {
 }
 
 .type-admin-list li.is-selected-specialist {
-  background: rgba(20, 184, 166, 0.08);
+  background: color-mix(in srgb, var(--brand) 10%, white);
 }
 
 .availability-editor {
@@ -1436,8 +1444,8 @@ a.eyebrow--link:focus-visible {
 }
 
 .closed-days__grid .day-cell.is-closed-mark {
-  background: var(--brand);
-  color: white;
+  background: var(--brand-fill);
+  color: var(--brand-on);
 }
 
 .closed-days .muted {
@@ -1454,7 +1462,7 @@ a.eyebrow--link:focus-visible {
 
 .day-timeline--editor .day-timeline__slot.is-free {
   border-style: dashed;
-  border-color: rgba(20, 184, 166, 0.45);
+  border-color: rgba(222, 146, 52, 0.5);
   background: rgba(255, 255, 255, 0.94);
 }
 
@@ -1636,9 +1644,9 @@ a.eyebrow--link:focus-visible {
 }
 
 .day-full-toggle--business.is-on {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: white;
+  background: var(--brand-fill);
+  border-color: var(--brand-fill);
+  color: var(--brand-on);
 }
 
 .day-full-toggle--business.is-off {
