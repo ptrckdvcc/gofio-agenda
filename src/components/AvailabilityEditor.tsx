@@ -28,6 +28,7 @@ import {
   intervalsOverlap,
   minutesToTime,
   timeToMinutes,
+  timelinePxPerMinute,
 } from '../lib/slots'
 import {
   AVAILABILITY_STEP_OPTIONS,
@@ -244,14 +245,11 @@ export function AvailabilityEditor({
         30 + Math.ceil(specialists.length / 2) * 26,
       )
     : SPECIALIST_ROW_PX
-  // 15-min keeps full density; 30/60 compress so the day stays compact
-  // (coarser rows ≈ one 15-min row tall, not 2×/4×).
+  // 15-min keeps full density; 30/60 compress with a readable hour floor.
   const basePxPerMin = multi
     ? specialistRowPx / SLOT_STEP_MINUTES
     : BUSINESS_PX_PER_MIN
-  const stepDensity =
-    stepMinutes === 15 ? 1 : stepMinutes === 30 ? 0.5 : 15 / 60
-  const pxPerMin = basePxPerMin * stepDensity
+  const pxPerMin = timelinePxPerMinute(basePxPerMin, stepMinutes)
   const timelineHeight =
     (EDITOR_END - EDITOR_START) * pxPerMin + TIMELINE_BOTTOM_PAD_PX
   const slotRowMinPx = multi ? Math.round(specialistRowPx * 0.9) : 16

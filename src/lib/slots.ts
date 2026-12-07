@@ -124,6 +124,14 @@ export function formatDurationLabel(
 export const TIMELINE_PX_PER_MINUTE = 1.8
 
 /**
+ * Floor for day timelines so 60-min start cadences stay compact but readable.
+ * Matches owner browse density (~42px/hour): cita / Libre / PAUSA text must
+ * not crush or overlap. Still far below uncompressed 15-min scale (~108px/h).
+ */
+export const TIMELINE_MIN_PX_PER_HOUR = 42
+export const TIMELINE_MIN_PX_PER_MINUTE = TIMELINE_MIN_PX_PER_HOUR / 60
+
+/**
  * Compress timeline density for coarser start cadences so each start row
  * stays roughly one compact cell tall (not tall empty hour/half-hour blocks).
  */
@@ -132,6 +140,17 @@ export function slotStartDensity(stepMinutes: number): number {
   if (step === 15) return 1
   if (step === 30) return 0.5
   return SLOT_STEP_MINUTES / 60
+}
+
+/** Base scale × start-cadence density, never below the readable hour floor. */
+export function timelinePxPerMinute(
+  basePxPerMin: number,
+  stepMinutes: number,
+): number {
+  return Math.max(
+    basePxPerMin * slotStartDensity(stepMinutes),
+    TIMELINE_MIN_PX_PER_MINUTE,
+  )
 }
 
 export function compactSlotChipHeight(

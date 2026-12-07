@@ -58,8 +58,8 @@ import {
   minutesToTime,
   normalizeSlotStartInterval,
   overlapsBusy,
-  slotStartDensity,
   timeToMinutes,
+  timelinePxPerMinute,
   type BusyInterval,
 } from '../lib/slots'
 import { specialistColorAt } from '../lib/specialistColors'
@@ -496,12 +496,11 @@ export function OwnerAgendaCalendar({
   const timelineEnd = timelineBounds.end
   const basePxPerMin =
     moving || showFreeSlots ? OWNER_MOVE_PX_PER_MIN : OWNER_VIEW_PX_PER_MIN
-  // Coarser start grids stay compact (≈ one 15-min cell per start).
+  // Coarser start grids stay compact; floor keeps cita/Libre/PAUSA readable.
   const pxPerMin =
-    basePxPerMin *
-    (moving || showFreeSlots
-      ? slotStartDensity(slotStartIntervalMinutes)
-      : 1)
+    moving || showFreeSlots
+      ? timelinePxPerMinute(basePxPerMin, slotStartIntervalMinutes)
+      : basePxPerMin
   const timelineHeight = Math.max(
     (timelineEnd - timelineStart) * pxPerMin,
     64,
