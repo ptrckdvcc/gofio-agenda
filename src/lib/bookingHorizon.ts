@@ -51,6 +51,21 @@ export function findAdjacentSelectableDay(
   return null
 }
 
+/**
+ * First selectable day on/after `from` within the booking window.
+ * Prefer today when open; otherwise the next non-closed bookable day.
+ */
+export function findFirstSelectableDay(
+  from: Date = new Date(),
+  policy?: Iterable<string> | ClosedDaysPolicy,
+): Date | null {
+  const today = startOfDay(from)
+  if (isBookableDay(today, today) && !(policy && isClosedDate(today, policy))) {
+    return today
+  }
+  return findAdjacentSelectableDay(today, 1, policy)
+}
+
 /** Last bookable calendar day (inclusive), measured from `from`. */
 export function bookingHorizonEnd(from: Date = new Date()): Date {
   const start = startOfDay(from)
