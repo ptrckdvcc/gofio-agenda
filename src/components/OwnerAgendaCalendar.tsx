@@ -143,6 +143,10 @@ export function OwnerAgendaCalendar({
   const [targetSpecialistId, setTargetSpecialistId] = useState<string | null>(
     null,
   )
+  const [specialistSheetOpen, setSpecialistSheetOpen] = useState(false)
+  const [sheetSpecialistId, setSheetSpecialistId] = useState<string | null>(
+    null,
+  )
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
   const [pendingCreate, setPendingCreate] = useState<PendingCreate | null>(null)
   const [customerMode, setCustomerMode] = useState<'existing' | 'new'>(
@@ -481,14 +485,10 @@ export function OwnerAgendaCalendar({
   function startMove(apt: Appointment) {
     setPendingCreate(null)
     setPendingMove(null)
+    setSpecialistSheetOpen(false)
+    setSheetSpecialistId(null)
     setMoving(apt)
     setTargetSpecialistId(apt.specialistId ?? specialists[0]?.id ?? null)
-    if (apt.appointmentTypeId) {
-      setSelectedTypeId(apt.appointmentTypeId)
-    } else {
-      const byTitle = appointmentTypes.find((item) => item.title === apt.service)
-      if (byTitle) setSelectedTypeId(byTitle.id)
-    }
     const day = parseDateKey(apt.date)
     setSelectedDate(day)
     setMonth(startOfMonth(day))
@@ -496,12 +496,70 @@ export function OwnerAgendaCalendar({
 
   function cancelMove() {
     setPendingMove(null)
+    setSpecialistSheetOpen(false)
+    setSheetSpecialistId(null)
     setMoving(null)
     setTargetSpecialistId(null)
   }
 
   function dismissMoveConfirm() {
     setPendingMove(null)
+  }
+
+  function openSpecialistSheet() {
+    if (!moving || !hasSpecialists || busy) return
+    setSheetSpecialistId(
+      targetSpecialistId ?? moving.specialistId ?? specialists[0]?.id ?? null,
+    )
+    setSpecialistSheetOpen(true)
+  }
+
+  function closeSpecialistSheet() {
+    if (busy) return
+    setSpecialistSheetOpen(false)
+    setSheetSpecialistId(null)
+  }
+
+  async function confirmSpecialistSheet() {
+    if (!moving || !sheetSpecialistId || busy) return
+    const fromId = moving.specialistId ?? null
+    if (sheetSpecialistId === fromId) {
+      closeSpecialistSheet()
+      return
+    }
+    const duration = moving.durationMinutes || DEFAULT_DURATION_MINUTES
+    goToDay(parseDateKey(moving.date))
+    if (
+      !slotFreeForSpecialist(
+        sheetSpecialistId,
+        moving.date,
+        moving.time,
+        duration,
+        moving.id,
+      )
+    ) {
+      setTargetSpecialistId(sheetSpecialistId)
+      setPendingMove(null)
+      setSpecialistSheetOpen(false)
+      setSheetSpecialistId(null)
+      showToast(t('slotUnavailable'))
+      return
+    }
+    setBusy(true)
+    try {
+      await rescheduleAppointment(moving.id, {
+        date: moving.date,
+        time: moving.time,
+        specialistId: sheetSpecialistId,
+      })
+      cancelMove()
+      await onChanged()
+      showToast(t('specialistChanged'))
+    } catch (err) {
+      showToast(createErrorMessage(err, 'rescheduleFailed'))
+    } finally {
+      setBusy(false)
+    }
   }
 
   function slotFreeForSpecialist(
@@ -536,45 +594,13 @@ export function OwnerAgendaCalendar({
     return !overlapsBusy(time, durationMinutes, busy, dateKey)
   }
 
-  function chooseMoveSpecialist(specialistId: string) {
-    if (!moving || busy) return
-    setTargetSpecialistId(specialistId)
-    const duration = moving.durationMinutes || DEFAULT_DURATION_MINUTES
-    const sameSpecialist =
-      specialistId === (moving.specialistId ?? specialists[0]?.id ?? null)
-    if (sameSpecialist) {
-      setPendingMove(null)
-      return
-    }
-    goToDay(parseDateKey(moving.date))
-    if (
-      slotFreeForSpecialist(
-        specialistId,
-        moving.date,
-        moving.time,
-        duration,
-        moving.id,
-      )
-    ) {
-      setPendingMove({
-        date: moving.date,
-        time: moving.time,
-        specialistId,
-      })
-    } else {
-      // Same slot isn’t free — stay in move mode so owner can pick another time.
-      setPendingMove(null)
-    }
-  }
-
   useEffect(() => {
     if (!moving) return
     function onPointerDown(event: PointerEvent) {
       const target = event.target
       if (!(target instanceof Element)) return
-      // Keep move interactions: selected apt, free slots, specialist chips,
-      // month day picker, day arrows, and confirm sheet. Everything else
-      // (page chrome, empty timeline, lists above) clears the selection.
+      // Keep move interactions: selected apt, free slots, day heading
+      // (incl. change-specialist), month day picker, and sheets.
       if (
         target.closest('.owner-agenda__apt-wrap') ||
         target.closest('.day-timeline__slot') ||
@@ -773,13 +799,6 @@ export function OwnerAgendaCalendar({
     return `${dayLabel(parseDateKey(dateKey), locale)} · ${formatTimeLabel(time, locale)}`
   }
 
-  const pendingMoveSpecialistOnly = Boolean(
-    moving &&
-      pendingMove &&
-      pendingMove.date === moving.date &&
-      pendingMove.time === moving.time &&
-      pendingMove.specialistId !== (moving.specialistId ?? null),
-  )
   const pendingMoveSpecialistChanged = Boolean(
     moving &&
       pendingMove &&
@@ -877,7 +896,11 @@ export function OwnerAgendaCalendar({
     return specialists.find((s) => s.id === id)?.name ?? ''
   }
 
-  const specialistPickerId = moving ? rescheduleSpecialistId : null
+  const specialistSheetDirty = Boolean(
+    moving &&
+      sheetSpecialistId &&
+      sheetSpecialistId !== (moving.specialistId ?? null),
+  )
 
   return (
     <section className="owner-agenda slide-up">
@@ -960,62 +983,23 @@ export function OwnerAgendaCalendar({
         </div>
       </section>
 
-      {appointmentTypes.length > 0 || (hasSpecialists && moving) ? (
-        <div
-          className={`owner-agenda__pickers ${moving ? 'is-selected' : ''}`}
-        >
-          {appointmentTypes.length > 0 ? (
-            <section className="type-picker" aria-label={t('pickType')}>
-              <div className="service-row" role="list">
-                {appointmentTypes.map((item) => {
-                  const active = moving
-                    ? moving.appointmentTypeId
-                      ? moving.appointmentTypeId === item.id
-                      : selectedTypeId === item.id
-                    : selectedTypeId === item.id
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="listitem"
-                      className={`chip ${active ? 'is-active' : ''}`}
-                      disabled={Boolean(moving) || busy}
-                      onClick={() => {
-                        if (moving) return
-                        setSelectedTypeId(item.id)
-                      }}
-                    >
-                      <span className="chip__title">{item.title}</span>
-                      <span className="chip__meta">{typeChipMeta(item)}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </section>
-          ) : null}
-
-          {hasSpecialists && moving ? (
-            <section
-              className="type-picker owner-agenda__specialist-picker"
-              aria-label={t('pickSpecialist')}
-            >
-              <div className="service-row" role="list">
-                {specialists.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="listitem"
-                    className={`chip ${specialistPickerId === item.id ? 'is-active' : ''}`}
-                    disabled={busy}
-                    onClick={() => chooseMoveSpecialist(item.id)}
-                  >
-                    <span className="chip__title">{item.name}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          ) : null}
-        </div>
+      {!moving && appointmentTypes.length > 0 ? (
+        <section className="type-picker" aria-label={t('pickType')}>
+          <div className="service-row" role="list">
+            {appointmentTypes.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="listitem"
+                className={`chip ${selectedTypeId === item.id ? 'is-active' : ''}`}
+                onClick={() => setSelectedTypeId(item.id)}
+              >
+                <span className="chip__title">{item.title}</span>
+                <span className="chip__meta">{typeChipMeta(item)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
       ) : null}
 
       {hasSpecialists && !moving ? (
@@ -1045,6 +1029,19 @@ export function OwnerAgendaCalendar({
             if (nextSelectableDay) goToDay(nextSelectableDay)
           }}
         >
+          {hasSpecialists && moving ? (
+            <button
+              type="button"
+              className="linkish owner-agenda__change-specialist"
+              disabled={busy}
+              onClick={openSpecialistSheet}
+            >
+              {t('changeSpecialist')}
+              {specialistName(moving.specialistId)
+                ? ` · ${specialistName(moving.specialistId)}`
+                : ''}
+            </button>
+          ) : null}
           {!moving && showFreeSlots ? (
             <p className="muted">{t('pickCreateSlot')}</p>
           ) : !moving && dayAppointments.length === 0 ? (
@@ -1189,46 +1186,90 @@ export function OwnerAgendaCalendar({
         )}
       </section>
 
+      {specialistSheetOpen && moving && hasSpecialists ? (
+        <div className="sheet-backdrop" onClick={closeSpecialistSheet}>
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('changeSpecialist')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('changeSpecialist')}</h3>
+            <p className="sheet__when">
+              {`${dayLabel(parseDateKey(moving.date), locale)} · ${formatTimeLabel(moving.time, locale)} · ${moving.customerName}`}
+            </p>
+            <section className="type-picker" aria-label={t('pickSpecialist')}>
+              <div className="service-row" role="list">
+                {specialists.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="listitem"
+                    className={`chip ${sheetSpecialistId === item.id ? 'is-active' : ''}`}
+                    disabled={busy}
+                    onClick={() => setSheetSpecialistId(item.id)}
+                  >
+                    <span className="chip__title">{item.name}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+            {specialistSheetDirty ? (
+              <p>
+                {t('confirmChangeSpecialistBody', {
+                  from:
+                    specialistName(moving.specialistId) ||
+                    t('unassignedSpecialist'),
+                  to:
+                    specialistName(sheetSpecialistId) ||
+                    t('unassignedSpecialist'),
+                })}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || !specialistSheetDirty}
+              onClick={() => void confirmSpecialistSheet()}
+            >
+              {t('confirmChangeSpecialistAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={busy}
+              onClick={closeSpecialistSheet}
+            >
+              {t('notNow')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {pendingMove && moving ? (
         <div className="sheet-backdrop" onClick={dismissMoveConfirm}>
           <div
             className="sheet"
             role="dialog"
-            aria-label={
-              pendingMoveSpecialistOnly
-                ? t('confirmChangeSpecialistTitle')
-                : t('confirmMoveTitle')
-            }
+            aria-label={t('confirmMoveTitle')}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sheet__handle" />
-            <h3>
-              {pendingMoveSpecialistOnly
-                ? t('confirmChangeSpecialistTitle')
-                : t('confirmMoveTitle')}
-            </h3>
+            <h3>{t('confirmMoveTitle')}</h3>
             <p>
-              {pendingMoveSpecialistOnly
-                ? t('confirmChangeSpecialistBody', {
-                    from:
-                      specialistName(moving.specialistId) ||
-                      t('unassignedSpecialist'),
-                    to:
+              {pendingMoveSpecialistChanged
+                ? t('confirmMoveWithSpecialistBody', {
+                    from: formatMoveWhen(moving.date, moving.time),
+                    to: formatMoveWhen(pendingMove.date, pendingMove.time),
+                    specialist:
                       specialistName(pendingMove.specialistId) ||
                       t('unassignedSpecialist'),
                   })
-                : pendingMoveSpecialistChanged
-                  ? t('confirmMoveWithSpecialistBody', {
-                      from: formatMoveWhen(moving.date, moving.time),
-                      to: formatMoveWhen(pendingMove.date, pendingMove.time),
-                      specialist:
-                        specialistName(pendingMove.specialistId) ||
-                        t('unassignedSpecialist'),
-                    })
-                  : t('confirmMoveBody', {
-                      from: formatMoveWhen(moving.date, moving.time),
-                      to: formatMoveWhen(pendingMove.date, pendingMove.time),
-                    })}
+                : t('confirmMoveBody', {
+                    from: formatMoveWhen(moving.date, moving.time),
+                    to: formatMoveWhen(pendingMove.date, pendingMove.time),
+                  })}
             </p>
             <button
               type="button"
@@ -1236,9 +1277,7 @@ export function OwnerAgendaCalendar({
               disabled={busy}
               onClick={() => void confirmMove()}
             >
-              {pendingMoveSpecialistOnly
-                ? t('confirmChangeSpecialistAction')
-                : t('confirmMoveAction')}
+              {t('confirmMoveAction')}
             </button>
             <button
               type="button"

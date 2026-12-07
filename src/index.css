@@ -1047,18 +1047,14 @@ a.eyebrow--link:focus-visible {
   min-height: 0;
 }
 
-.owner-agenda__pickers {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.owner-agenda__pickers .type-picker {
-  margin-bottom: 0;
-}
-
-.owner-agenda__pickers.is-selected .owner-agenda__specialist-picker {
-  margin-top: 2px;
+.owner-agenda__change-specialist {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 6px auto 0;
+  padding: 0;
+  text-align: center;
+  font-size: 0.9rem;
 }
 
 .owner-agenda__apt-wrap {

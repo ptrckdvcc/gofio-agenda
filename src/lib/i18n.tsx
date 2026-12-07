@@ -170,7 +170,7 @@ const messages = {
     manageAppointments: 'Agenda',
     pickNewSlot: 'Elige el nuevo horario',
     moveAppointmentHint:
-      'Elige otra hora libre o cambia de especialista',
+      'Elige otra hora libre, o cambia de especialista junto a la fecha',
     confirmMoveTitle: '¿Mover cita?',
     confirmMoveBody: 'De {from} a {to}.',
     confirmMoveWithSpecialistBody:
@@ -398,7 +398,7 @@ const messages = {
     manageAppointments: 'Schedule',
     pickNewSlot: 'Pick the new time',
     moveAppointmentHint:
-      'Pick another free time or change specialist',
+      'Pick another free time, or change specialist next to the date',
     confirmMoveTitle: 'Move appointment?',
     confirmMoveBody: 'From {from} to {to}.',
     confirmMoveWithSpecialistBody:
