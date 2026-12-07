@@ -1025,12 +1025,13 @@ a.eyebrow--link:focus-visible {
   padding: 0;
 }
 
-.apt-list__actions {
+.apt-list li .apt-list__actions {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
   flex-shrink: 0;
+  text-align: right;
 }
 
 .owner-agenda {
