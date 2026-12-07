@@ -4,6 +4,13 @@
  */
 
 import {
+  addDays,
+  isBeyondBookingHorizon,
+  isClosedDate,
+  startOfDay,
+  type ClosedDaysPolicy,
+} from './bookingHorizon'
+import {
   DEFAULT_DAY_HOURS,
   DEFAULT_OPENING_HOURS,
   normalizeOpeningHours,
@@ -12,6 +19,9 @@ import {
   type TimeWindow,
   timeToMinutes,
 } from './openingHours'
+
+/** Open (non-vacation) days shown in the owner Disponibilidad editor. */
+export const AVAILABILITY_OPEN_DAY_WINDOW = 14
 
 export type WeekPhase = 1 | 2
 
@@ -268,26 +278,47 @@ export function openingHoursFromTemplate(
   }
 }
 
-/** Next 14 calendar days starting today (local). */
-export function rollingFourteenDays(from: Date = new Date()): Date[] {
-  const start = new Date(from.getFullYear(), from.getMonth(), from.getDate())
+/**
+ * Rolling Disponibilidad window starting today (local).
+ * Closed / vacation days stay in the list (visible, struck) but do not
+ * count toward the open-day target — the span extends further so the
+ * owner still gets `AVAILABILITY_OPEN_DAY_WINDOW` editable open days.
+ * Stops at the customer booking horizon if there are not enough open days.
+ */
+export function rollingFourteenDays(
+  from: Date = new Date(),
+  closed?: Iterable<string> | ClosedDaysPolicy,
+): Date[] {
+  const start = startOfDay(from)
   const days: Date[] = []
-  for (let i = 0; i < 14; i += 1) {
-    days.push(
-      new Date(start.getFullYear(), start.getMonth(), start.getDate() + i),
-    )
+  let openCount = 0
+  let i = 0
+  // Safety cap beyond the booking horizon (horizon is the real stop).
+  const maxScan = AVAILABILITY_OPEN_DAY_WINDOW + 120
+
+  while (openCount < AVAILABILITY_OPEN_DAY_WINDOW && i < maxScan) {
+    const day = addDays(start, i)
+    if (isBeyondBookingHorizon(day, from)) break
+    days.push(day)
+    if (!closed || !isClosedDate(day, closed)) openCount += 1
+    i += 1
   }
+
   return days
 }
 
 /**
- * Month-style grid covering the rolling 14-day window.
+ * Month-style grid covering the rolling Disponibilidad window.
  * Days outside the window are null placeholders.
  */
-export function buildRollingFourteenGrid(from: Date = new Date()): (Date | null)[] {
-  const window = rollingFourteenDays(from)
+export function buildRollingFourteenGrid(
+  from: Date = new Date(),
+  closed?: Iterable<string> | ClosedDaysPolicy,
+): (Date | null)[] {
+  const window = rollingFourteenDays(from, closed)
+  if (window.length === 0) return []
   const first = window[0]
-  const last = window[13]
+  const last = window[window.length - 1]
   const startPad = first.getDay()
   const cells: (Date | null)[] = []
   for (let i = 0; i < startPad; i += 1) cells.push(null)

@@ -10,6 +10,10 @@ import {
   type AvailabilityTemplate,
 } from '../lib/availability'
 import {
+  isClosedDate,
+  type ClosedDaysPolicy,
+} from '../lib/bookingHorizon'
+import {
   dayLabel,
   formatTimeLabel,
   isSameDay,
@@ -63,6 +67,8 @@ type Props = {
   businessAvailability: AvailabilityTemplate
   specialists: EditorSpecialist[]
   appointments?: Appointment[]
+  /** Vacaciones / always-closed weekdays — visible struck, skipped in open-day count. */
+  closedPolicy?: ClosedDaysPolicy
   onSaveBusiness: (next: AvailabilityTemplate) => Promise<void>
   onSaveSpecialist: (
     id: string,
@@ -168,10 +174,23 @@ function withDayHours(
   )
 }
 
+function firstOpenDay(
+  days: (Date | null)[],
+  closed?: ClosedDaysPolicy,
+): Date | null {
+  for (const day of days) {
+    if (!day) continue
+    if (closed && isClosedDate(day, closed)) continue
+    return day
+  }
+  return null
+}
+
 export function AvailabilityEditor({
   businessAvailability,
   specialists,
   appointments = [],
+  closedPolicy,
   onSaveBusiness,
   onSaveSpecialist,
   saving = false,
@@ -179,10 +198,15 @@ export function AvailabilityEditor({
   const { locale, t } = useLocale()
   const multi = specialists.length > 0
   const [today] = useState(() => new Date())
-  const grid = useMemo(() => buildRollingFourteenGrid(today), [today])
+  const grid = useMemo(
+    () => buildRollingFourteenGrid(today, closedPolicy),
+    [today, closedPolicy],
+  )
   const weekdayLabels = weekdays(locale)
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date())
   const selectedKey = toDateKey(selectedDate)
+  const selectedIsHoliday =
+    Boolean(closedPolicy) && isClosedDate(selectedDate, closedPolicy!)
   const [stepMinutes, setStepMinutes] = useState<AvailabilityStepMinutes>(
     () => getAvailabilityStepMinutes() || DEFAULT_AVAILABILITY_STEP,
   )
@@ -372,8 +396,13 @@ export function AvailabilityEditor({
   useEffect(() => {
     const key = toDateKey(selectedDate)
     const inWindow = grid.some((day) => day && toDateKey(day) === key)
-    if (!inWindow) setSelectedDate(today)
-  }, [grid, selectedDate, today])
+    const holiday =
+      Boolean(closedPolicy) && isClosedDate(selectedDate, closedPolicy!)
+    if (!inWindow || holiday) {
+      const next = firstOpenDay(grid, closedPolicy)
+      if (next && !isSameDay(next, selectedDate)) setSelectedDate(next)
+    }
+  }, [grid, selectedDate, closedPolicy])
 
   const stepLabel = (step: AvailabilityStepMinutes) => {
     if (step === 15) return t('availabilityStep15')
@@ -399,9 +428,11 @@ export function AvailabilityEditor({
               return <span key={`empty-${idx}`} className="day-cell is-empty" />
             }
             const key = toDateKey(day)
-            const selected = isSameDay(day, selectedDate)
+            const holiday =
+              Boolean(closedPolicy) && isClosedDate(day, closedPolicy!)
+            const selected = !holiday && isSameDay(day, selectedDate)
             const isToday = isSameDay(day, today)
-            const closed = dayCellClosed(day)
+            const emptySlots = !holiday && dayCellClosed(day)
             return (
               <button
                 key={key}
@@ -410,11 +441,17 @@ export function AvailabilityEditor({
                   'day-cell',
                   selected ? 'is-selected' : '',
                   isToday ? 'is-today' : '',
-                  closed ? 'is-closed-day' : '',
+                  holiday ? 'is-closed-mark' : '',
+                  emptySlots ? 'is-closed-day' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                onClick={() => setSelectedDate(day)}
+                aria-disabled={holiday}
+                tabIndex={holiday ? -1 : undefined}
+                onClick={() => {
+                  if (holiday) return
+                  setSelectedDate(day)
+                }}
               >
                 {day.getDate()}
               </button>
@@ -429,8 +466,13 @@ export function AvailabilityEditor({
           {saving ? (
             <p className="muted">{t('savingAvailability')}</p>
           ) : null}
+          {selectedIsHoliday ? (
+            <p className="muted">{t('availabilityDayClosed')}</p>
+          ) : null}
         </div>
 
+        {selectedIsHoliday ? null : (
+        <>
         <div
           className="availability-step"
           role="group"
@@ -639,6 +681,8 @@ export function AvailabilityEditor({
             )
           })}
         </div>
+        </>
+        )}
       </section>
 
       {blockSheetOpen ? (

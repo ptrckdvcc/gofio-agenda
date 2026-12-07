@@ -1409,7 +1409,7 @@ a.eyebrow--link:focus-visible {
   flex-wrap: wrap;
 }
 
-.day-cell.is-closed-day:not(.is-selected) {
+.day-cell.is-closed-day:not(.is-selected):not(.is-closed-mark) {
   opacity: 0.45;
   text-decoration: line-through;
   text-decoration-thickness: 1px;
@@ -1417,6 +1417,20 @@ a.eyebrow--link:focus-visible {
 
 .day-cell.is-beyond-horizon {
   opacity: 0.28;
+}
+
+/*
+ * Shared closed / vacation mark — muted + struck.
+ * Used by Vacaciones (ClosedDaysEditor) and Disponibilidad (AvailabilityEditor).
+ */
+.day-cell.is-closed-mark {
+  background: transparent;
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--brand-dark) 40%, var(--muted));
+  text-decoration-thickness: 1.5px;
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .closed-days__weekdays {
@@ -1430,6 +1444,15 @@ a.eyebrow--link:focus-visible {
   min-width: 2.75rem;
   justify-content: center;
   padding-inline: 10px;
+}
+
+.closed-days__weekday.is-closed {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--brand-secondary) 28%, var(--line));
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  opacity: 0.55;
 }
 
 .closed-days__month {
@@ -1450,23 +1473,9 @@ a.eyebrow--link:focus-visible {
   touch-action: none;
 }
 
-/* Closed days look disabled — muted / struck — quieter than open days. */
+/* Vacaciones cells stay clickable; Disponibilidad uses not-allowed via shared rule. */
 .closed-days__grid .day-cell.is-closed-mark {
-  background: transparent;
-  color: var(--muted);
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--brand-dark) 40%, var(--muted));
-  text-decoration-thickness: 1.5px;
-  opacity: 0.42;
-}
-
-.closed-days__weekday.is-closed {
-  background: transparent;
-  border-color: color-mix(in srgb, var(--brand-secondary) 28%, var(--line));
-  color: var(--muted);
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
-  opacity: 0.55;
+  cursor: pointer;
 }
 
 .closed-days .muted {
