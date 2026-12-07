@@ -23,6 +23,7 @@ import {
 } from '../lib/bookingHorizon'
 import { useLocale } from '../lib/i18n'
 import type { Appointment } from '../lib/types'
+import { BottomSheet } from './BottomSheet'
 import { Toast } from './Toast'
 
 type Props = {
@@ -544,82 +545,67 @@ export function ClosedDaysEditor({ onSaved }: Props) {
 
       {saving ? <p className="muted">{t('savingClosedDays')}</p> : null}
 
-      {blockSheetOpen ? (
-        <div className="sheet-backdrop" onClick={dismissBlockSheet}>
-          <div
-            className="sheet"
-            role="dialog"
-            aria-label={t('cannotCloseBookedDayTitle')}
-            onClick={(e) => e.stopPropagation()}
+      <BottomSheet
+        open={blockSheetOpen}
+        onDismiss={dismissBlockSheet}
+        ariaLabel={t('cannotCloseBookedDayTitle')}
+      >
+        <h3>{t('cannotCloseBookedDayTitle')}</h3>
+        <p>{t('cannotCloseBookedDayBody')}</p>
+        {getBlockingAppointments().length > 0 ? (
+          <button
+            type="button"
+            className="btn btn--danger"
+            disabled={forceBusy}
+            onClick={requestForceCancelAndClose}
           >
-            <div className="sheet__handle" />
-            <h3>{t('cannotCloseBookedDayTitle')}</h3>
-            <p>{t('cannotCloseBookedDayBody')}</p>
-            {getBlockingAppointments().length > 0 ? (
-              <button
-                type="button"
-                className="btn btn--danger"
-                disabled={forceBusy}
-                onClick={requestForceCancelAndClose}
-              >
-                {t('forceCancelAndClose')}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={dismissBlockSheet}
-            >
-              {t('gotIt')}
-            </button>
-          </div>
-        </div>
-      ) : null}
+            {t('forceCancelAndClose')}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="btn btn--primary"
+          onClick={dismissBlockSheet}
+        >
+          {t('gotIt')}
+        </button>
+      </BottomSheet>
 
-      {confirmForceOpen && pendingClose ? (
-        <div
-          className="sheet-backdrop"
+      <BottomSheet
+        open={Boolean(confirmForceOpen && pendingClose)}
+        onDismiss={() => {
+          if (forceBusy) return
+          setConfirmForceOpen(false)
+          setBlockSheetOpen(true)
+        }}
+        ariaLabel={t('confirmCancelClosedDayTitle')}
+      >
+        <h3>{t('confirmCancelClosedDayTitle')}</h3>
+        <p>
+          {t('confirmCancelClosedDayBody', {
+            n: String(getBlockingAppointments().length),
+          })}
+        </p>
+        <button
+          type="button"
+          className="btn btn--danger"
+          disabled={forceBusy}
+          onClick={() => void confirmForceCancelAndClose()}
+        >
+          {t('confirmCancelClosedDayAction')}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          disabled={forceBusy}
           onClick={() => {
-            if (forceBusy) return
             setConfirmForceOpen(false)
             setBlockSheetOpen(true)
           }}
         >
-          <div
-            className="sheet"
-            role="dialog"
-            aria-label={t('confirmCancelClosedDayTitle')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet__handle" />
-            <h3>{t('confirmCancelClosedDayTitle')}</h3>
-            <p>
-              {t('confirmCancelClosedDayBody', {
-                n: String(getBlockingAppointments().length),
-              })}
-            </p>
-            <button
-              type="button"
-              className="btn btn--danger"
-              disabled={forceBusy}
-              onClick={() => void confirmForceCancelAndClose()}
-            >
-              {t('confirmCancelClosedDayAction')}
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              disabled={forceBusy}
-              onClick={() => {
-                setConfirmForceOpen(false)
-                setBlockSheetOpen(true)
-              }}
-            >
-              {t('notNow')}
-            </button>
-          </div>
-        </div>
-      ) : null}
+          {t('notNow')}
+        </button>
+      </BottomSheet>
 
       {toast ? <Toast message={toast} /> : null}
     </section>

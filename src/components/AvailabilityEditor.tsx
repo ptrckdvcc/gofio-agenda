@@ -40,6 +40,7 @@ import {
   type AvailabilityStepMinutes,
 } from '../lib/storage'
 import type { Appointment } from '../lib/types'
+import { BottomSheet } from './BottomSheet'
 
 /**
  * Editable day span for the owner timeline.
@@ -759,77 +760,59 @@ export function AvailabilityEditor({
         )}
       </section>
 
-      {blockSheetOpen ? (
-        <div
-          className="sheet-backdrop"
+      <BottomSheet
+        open={blockSheetOpen}
+        onDismiss={() => setBlockSheetOpen(false)}
+        ariaLabel={t('cannotRemoveBookedAvailabilityTitle')}
+      >
+        <h3>{t('cannotRemoveBookedAvailabilityTitle')}</h3>
+        <p>{t('cannotRemoveBookedAvailabilityBody')}</p>
+        <button
+          type="button"
+          className="btn btn--primary"
           onClick={() => setBlockSheetOpen(false)}
         >
-          <div
-            className="sheet"
-            role="dialog"
-            aria-label={t('cannotRemoveBookedAvailabilityTitle')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet__handle" />
-            <h3>{t('cannotRemoveBookedAvailabilityTitle')}</h3>
-            <p>{t('cannotRemoveBookedAvailabilityBody')}</p>
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => setBlockSheetOpen(false)}
-            >
-              {t('gotIt')}
-            </button>
-          </div>
-        </div>
-      ) : null}
+          {t('gotIt')}
+        </button>
+      </BottomSheet>
 
-      {pendingCadence ? (
-        <div
-          className="sheet-backdrop"
+      <BottomSheet
+        open={Boolean(pendingCadence)}
+        onDismiss={() => setPendingCadence(null)}
+        ariaLabel={
+          pendingCadence === 'weekly'
+            ? t('confirmCadenceWeeklyTitle')
+            : t('confirmCadenceBiweeklyTitle')
+        }
+      >
+        <h3>
+          {pendingCadence === 'weekly'
+            ? t('confirmCadenceWeeklyTitle')
+            : t('confirmCadenceBiweeklyTitle')}
+        </h3>
+        <p>
+          {pendingCadence === 'weekly'
+            ? t('confirmCadenceWeeklyBody')
+            : t('confirmCadenceBiweeklyBody')}
+        </p>
+        <button
+          type="button"
+          className="btn btn--primary"
+          disabled={saving}
+          onClick={confirmPendingCadence}
+        >
+          {pendingCadence === 'weekly'
+            ? t('confirmCadenceWeeklyAction')
+            : t('confirmCadenceBiweeklyAction')}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost"
           onClick={() => setPendingCadence(null)}
         >
-          <div
-            className="sheet"
-            role="dialog"
-            aria-label={
-              pendingCadence === 'weekly'
-                ? t('confirmCadenceWeeklyTitle')
-                : t('confirmCadenceBiweeklyTitle')
-            }
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet__handle" />
-            <h3>
-              {pendingCadence === 'weekly'
-                ? t('confirmCadenceWeeklyTitle')
-                : t('confirmCadenceBiweeklyTitle')}
-            </h3>
-            <p>
-              {pendingCadence === 'weekly'
-                ? t('confirmCadenceWeeklyBody')
-                : t('confirmCadenceBiweeklyBody')}
-            </p>
-            <button
-              type="button"
-              className="btn btn--primary"
-              disabled={saving}
-              onClick={confirmPendingCadence}
-            >
-              {pendingCadence === 'weekly'
-                ? t('confirmCadenceWeeklyAction')
-                : t('confirmCadenceBiweeklyAction')}
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => setPendingCadence(null)}
-            >
-              {t('notNow')}
-            </button>
-          </div>
-        </div>
-      ) : null}
+          {t('notNow')}
+        </button>
+      </BottomSheet>
     </div>
   )
 }

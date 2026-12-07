@@ -67,6 +67,7 @@ import type {
   Session,
   Specialist,
 } from '../lib/types'
+import { BottomSheet } from './BottomSheet'
 import { Toast } from './Toast'
 
 type Props = {
@@ -1012,147 +1013,123 @@ export function BookingCalendar({
         <p className="login__tagline brand-footer__tagline">{t('tagline')}</p>
       </footer>
 
-      {confirming && selectedTime ? (
-        <div className="sheet-backdrop" onClick={() => setConfirming(false)}>
-          <div
-            className="sheet"
-            role="dialog"
-            aria-label={t('confirmBooking')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet__handle" />
-            <h3>{t('confirmBooking')}</h3>
-            <p>
-              {t('withStudio', {
-                service: translateService(t, serviceLabel),
-                name: selectedSpecialist?.name || business.name,
-              })}
-            </p>
-            <p className="sheet__when">
-              {dayLabel(selectedDate, locale)} ·{' '}
-              {formatTimeLabel(selectedTime, locale)}
-              {' – '}
-              {endTimeLabel(selectedTime, durationMinutes, locale)}
-              {' · '}
-              {durationWithPriceLabel(durationMinutes, displayPriceCents)}
-            </p>
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => void handleBook()}
-            >
-              {isGuest ? t('signInToBook') : t('bookAppointment')}
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => setConfirming(false)}
-            >
-              {t('notNow')}
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <BottomSheet
+        open={Boolean(confirming && selectedTime)}
+        onDismiss={() => setConfirming(false)}
+        ariaLabel={t('confirmBooking')}
+      >
+        <h3>{t('confirmBooking')}</h3>
+        <p>
+          {t('withStudio', {
+            service: translateService(t, serviceLabel),
+            name: selectedSpecialist?.name || business.name,
+          })}
+        </p>
+        {selectedTime ? (
+          <p className="sheet__when">
+            {dayLabel(selectedDate, locale)} ·{' '}
+            {formatTimeLabel(selectedTime, locale)}
+            {' – '}
+            {endTimeLabel(selectedTime, durationMinutes, locale)}
+            {' · '}
+            {durationWithPriceLabel(durationMinutes, displayPriceCents)}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          className="btn btn--primary"
+          onClick={() => void handleBook()}
+        >
+          {isGuest ? t('signInToBook') : t('bookAppointment')}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          onClick={() => setConfirming(false)}
+        >
+          {t('notNow')}
+        </button>
+      </BottomSheet>
 
-      {editingName ? (
-        <div className="sheet-backdrop" onClick={() => setEditingName(false)}>
-          <form
-            className="sheet"
-            role="dialog"
-            aria-label={t('editNameTitle')}
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => void handleSaveName(e)}
-          >
-            <div className="sheet__handle" />
-            <h3>{t('editNameTitle')}</h3>
-            <label className="field">
-              <span>{t('fullName')}</span>
-              <input
-                type="text"
-                autoComplete="name"
-                autoFocus
-                value={nameDraft}
-                onChange={(e) => {
-                  setNameDraft(e.target.value)
-                  setNameError('')
-                }}
-              />
-            </label>
-            {nameError ? <p className="form-error">{nameError}</p> : null}
-            <button type="submit" className="btn btn--primary">
-              {t('saveName')}
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => setEditingName(false)}
-            >
-              {t('cancel')}
-            </button>
-          </form>
-        </div>
-      ) : null}
+      <BottomSheet
+        open={editingName}
+        onDismiss={() => setEditingName(false)}
+        ariaLabel={t('editNameTitle')}
+        as="form"
+        onSubmit={(e) => void handleSaveName(e)}
+      >
+        <h3>{t('editNameTitle')}</h3>
+        <label className="field">
+          <span>{t('fullName')}</span>
+          <input
+            type="text"
+            autoComplete="name"
+            autoFocus
+            value={nameDraft}
+            onChange={(e) => {
+              setNameDraft(e.target.value)
+              setNameError('')
+            }}
+          />
+        </label>
+        {nameError ? <p className="form-error">{nameError}</p> : null}
+        <button type="submit" className="btn btn--primary">
+          {t('saveName')}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          onClick={() => setEditingName(false)}
+        >
+          {t('cancel')}
+        </button>
+      </BottomSheet>
 
-      {confirmDelete ? (
-        <div className="sheet-backdrop" onClick={() => setConfirmDelete(false)}>
-          <div
-            className="sheet"
-            role="dialog"
-            aria-label={t('deleteTitle')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet__handle" />
-            <h3>{t('deleteTitle')}</h3>
-            <p>{t('deleteWarning')}</p>
-            <button
-              type="button"
-              className="btn btn--danger"
-              onClick={() => void handleDeleteAccount()}
-            >
-              {t('deleteConfirm')}
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => setConfirmDelete(false)}
-            >
-              {t('cancel')}
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <BottomSheet
+        open={confirmDelete}
+        onDismiss={() => setConfirmDelete(false)}
+        ariaLabel={t('deleteTitle')}
+      >
+        <h3>{t('deleteTitle')}</h3>
+        <p>{t('deleteWarning')}</p>
+        <button
+          type="button"
+          className="btn btn--danger"
+          onClick={() => void handleDeleteAccount()}
+        >
+          {t('deleteConfirm')}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost"
+          onClick={() => setConfirmDelete(false)}
+        >
+          {t('cancel')}
+        </button>
+      </BottomSheet>
 
-      {pendingCancel ? (
-        <div
-          className="sheet-backdrop"
+      <BottomSheet
+        open={Boolean(pendingCancel)}
+        onDismiss={() => setPendingCancel(null)}
+        ariaLabel={t('confirmCancelTitle')}
+      >
+        <h3>{t('confirmCancelTitle')}</h3>
+        <p>{t('confirmCancelBody')}</p>
+        <button
+          type="button"
+          className="btn btn--danger"
+          onClick={() => void confirmCancelAppointment()}
+        >
+          {t('confirmCancelAction')}
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost"
           onClick={() => setPendingCancel(null)}
         >
-          <div
-            className="sheet"
-            role="dialog"
-            aria-label={t('confirmCancelTitle')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet__handle" />
-            <h3>{t('confirmCancelTitle')}</h3>
-            <p>{t('confirmCancelBody')}</p>
-            <button
-              type="button"
-              className="btn btn--danger"
-              onClick={() => void confirmCancelAppointment()}
-            >
-              {t('confirmCancelAction')}
-            </button>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => setPendingCancel(null)}
-            >
-              {t('notNow')}
-            </button>
-          </div>
-        </div>
-      ) : null}
+          {t('notNow')}
+        </button>
+      </BottomSheet>
 
       {toast ? <Toast message={toast} /> : null}
     </main>

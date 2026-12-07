@@ -1186,6 +1186,7 @@ a.eyebrow--link:focus-visible {
   background: color-mix(in srgb, var(--brand) 12%, white);
 }
 
+/* Portaled to document.body via BottomSheet — escapes .slide-up transforms. */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -1194,7 +1195,7 @@ a.eyebrow--link:focus-visible {
   align-items: flex-end;
   justify-content: center;
   padding: 16px;
-  z-index: 20;
+  z-index: 70;
   animation: fade-in 180ms ease;
 }
 
