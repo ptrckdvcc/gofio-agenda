@@ -223,9 +223,24 @@ export function AvailabilityEditor({
     () => getAvailabilityStepMinutes() || DEFAULT_AVAILABILITY_STEP,
   )
   const [blockSheetOpen, setBlockSheetOpen] = useState(false)
+  const [pendingCadence, setPendingCadence] =
+    useState<AvailabilityCadence | null>(null)
 
   function showBookedBlockPopup() {
     setBlockSheetOpen(true)
+  }
+
+  function requestCadenceChange(next: AvailabilityCadence) {
+    const resolved = normalizeAvailabilityCadence(next)
+    if (!onCadenceChange || resolved === resolvedCadence || saving) return
+    setPendingCadence(resolved)
+  }
+
+  function confirmPendingCadence() {
+    if (!pendingCadence || !onCadenceChange) return
+    const next = pendingCadence
+    setPendingCadence(null)
+    onCadenceChange(next)
   }
 
   const businessTemplate = useMemo(
@@ -452,7 +467,7 @@ export function AvailabilityEditor({
             className={`chip ${resolvedCadence === 'weekly' ? 'is-active' : ''}`}
             aria-pressed={resolvedCadence === 'weekly'}
             disabled={saving || !onCadenceChange}
-            onClick={() => onCadenceChange?.('weekly')}
+            onClick={() => requestCadenceChange('weekly')}
           >
             <span className="chip__title">{t('availabilityCadenceWeekly')}</span>
           </button>
@@ -461,7 +476,7 @@ export function AvailabilityEditor({
             className={`chip ${resolvedCadence === 'biweekly' ? 'is-active' : ''}`}
             aria-pressed={resolvedCadence === 'biweekly'}
             disabled={saving || !onCadenceChange}
-            onClick={() => onCadenceChange?.('biweekly')}
+            onClick={() => requestCadenceChange('biweekly')}
           >
             <span className="chip__title">
               {t('availabilityCadenceBiweekly')}
@@ -764,6 +779,53 @@ export function AvailabilityEditor({
               onClick={() => setBlockSheetOpen(false)}
             >
               {t('gotIt')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {pendingCadence ? (
+        <div
+          className="sheet-backdrop"
+          onClick={() => setPendingCadence(null)}
+        >
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={
+              pendingCadence === 'weekly'
+                ? t('confirmCadenceWeeklyTitle')
+                : t('confirmCadenceBiweeklyTitle')
+            }
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>
+              {pendingCadence === 'weekly'
+                ? t('confirmCadenceWeeklyTitle')
+                : t('confirmCadenceBiweeklyTitle')}
+            </h3>
+            <p>
+              {pendingCadence === 'weekly'
+                ? t('confirmCadenceWeeklyBody')
+                : t('confirmCadenceBiweeklyBody')}
+            </p>
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={saving}
+              onClick={confirmPendingCadence}
+            >
+              {pendingCadence === 'weekly'
+                ? t('confirmCadenceWeeklyAction')
+                : t('confirmCadenceBiweeklyAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => setPendingCadence(null)}
+            >
+              {t('notNow')}
             </button>
           </div>
         </div>
