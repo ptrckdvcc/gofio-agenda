@@ -53,10 +53,12 @@ import {
   DEFAULT_SLOT_START_INTERVAL_MINUTES,
   SLOT_STEP_MINUTES,
   candidateStartTimes,
+  compactSlotChipHeight,
   formatDurationLabel,
   minutesToTime,
   normalizeSlotStartInterval,
   overlapsBusy,
+  slotStartDensity,
   timeToMinutes,
   type BusyInterval,
 } from '../lib/slots'
@@ -492,8 +494,14 @@ export function OwnerAgendaCalendar({
   }, [dayWindows, dayAppointments])
   const timelineStart = timelineBounds.start
   const timelineEnd = timelineBounds.end
-  const pxPerMin =
+  const basePxPerMin =
     moving || showFreeSlots ? OWNER_MOVE_PX_PER_MIN : OWNER_VIEW_PX_PER_MIN
+  // Coarser start grids stay compact (≈ one 15-min cell per start).
+  const pxPerMin =
+    basePxPerMin *
+    (moving || showFreeSlots
+      ? slotStartDensity(slotStartIntervalMinutes)
+      : 1)
   const timelineHeight = Math.max(
     (timelineEnd - timelineStart) * pxPerMin,
     64,
@@ -1242,9 +1250,9 @@ export function OwnerAgendaCalendar({
 
             {availableStarts.map((time) => {
               const top = (timeToMinutes(time) - timelineStart) * pxPerMin
-              const height = Math.max(
-                slotStartIntervalMinutes * pxPerMin - 2,
-                16,
+              const height = compactSlotChipHeight(
+                pxPerMin,
+                slotStartIntervalMinutes,
               )
               return (
                 <button

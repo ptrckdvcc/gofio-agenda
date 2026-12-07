@@ -49,10 +49,12 @@ import {
   DEFAULT_SLOT_START_INTERVAL_MINUTES,
   TIMELINE_PX_PER_MINUTE,
   candidateStartTimes,
+  compactSlotChipHeight,
   formatDurationLabel,
   minutesToTime,
   normalizeSlotStartInterval,
   overlapsBusy,
+  slotStartDensity,
   timeToMinutes,
   type BusyInterval,
 } from '../lib/slots'
@@ -256,6 +258,9 @@ export function BookingCalendar({
   const slotStartIntervalMinutes = normalizeSlotStartInterval(
     business.slotStartIntervalMinutes ?? DEFAULT_SLOT_START_INTERVAL_MINUTES,
   )
+  // Coarser start grids stay compact (≈ one 15-min cell per start), not tall empty blocks.
+  const pxPerMin =
+    TIMELINE_PX_PER_MINUTE * slotStartDensity(slotStartIntervalMinutes)
 
   const availableStarts = useMemo(() => {
     if (dayClosed) return [] as string[]
@@ -281,10 +286,7 @@ export function BookingCalendar({
   const timelineEnd = dayClosed
     ? timeToMinutes('18:00')
     : timeToMinutes(dayWindows[dayWindows.length - 1].end)
-  const timelineHeight = Math.max(
-    (timelineEnd - timelineStart) * TIMELINE_PX_PER_MINUTE,
-    80,
-  )
+  const timelineHeight = Math.max((timelineEnd - timelineStart) * pxPerMin, 80)
 
   const hourMarks = useMemo(() => {
     const marks: number[] = []
@@ -864,7 +866,7 @@ export function BookingCalendar({
             <div
               key={mark}
               className="day-timeline__hour"
-              style={{ top: (mark - timelineStart) * TIMELINE_PX_PER_MINUTE }}
+              style={{ top: (mark - timelineStart) * pxPerMin }}
             >
               <span>{formatTimeLabel(minutesToTime(mark), locale)}</span>
             </div>
@@ -875,12 +877,10 @@ export function BookingCalendar({
               key={`${gap.start}-${gap.end}`}
               className="day-timeline__break"
               style={{
-                top:
-                  (timeToMinutes(gap.start) - timelineStart) *
-                  TIMELINE_PX_PER_MINUTE,
+                top: (timeToMinutes(gap.start) - timelineStart) * pxPerMin,
                 height:
                   (timeToMinutes(gap.end) - timeToMinutes(gap.start)) *
-                  TIMELINE_PX_PER_MINUTE,
+                  pxPerMin,
               }}
             >
               <span>{t('lunchBreak')}</span>
@@ -888,9 +888,8 @@ export function BookingCalendar({
           ))}
 
           {dayBusy.map((slot) => {
-            const top =
-              (timeToMinutes(slot.time) - timelineStart) * TIMELINE_PX_PER_MINUTE
-            const height = slot.durationMinutes * TIMELINE_PX_PER_MINUTE
+            const top = (timeToMinutes(slot.time) - timelineStart) * pxPerMin
+            const height = slot.durationMinutes * pxPerMin
             const mine = upcomingAppointments.find(
               (apt) =>
                 apt.date === selectedKey &&
@@ -921,22 +920,19 @@ export function BookingCalendar({
               className="day-timeline__preview"
               aria-hidden
               style={{
-                top:
-                  (timeToMinutes(selectedTime) - timelineStart) *
-                  TIMELINE_PX_PER_MINUTE,
-                height: durationMinutes * TIMELINE_PX_PER_MINUTE,
+                top: (timeToMinutes(selectedTime) - timelineStart) * pxPerMin,
+                height: durationMinutes * pxPerMin,
               }}
             />
           ) : null}
 
           {!atAppointmentLimit
             ? availableStarts.map((time) => {
-                const top =
-                  (timeToMinutes(time) - timelineStart) * TIMELINE_PX_PER_MINUTE
-                // Compact start chips (one per cadence step) so they never stack.
-                const height = Math.max(
-                  slotStartIntervalMinutes * TIMELINE_PX_PER_MINUTE - 2,
-                  16,
+                const top = (timeToMinutes(time) - timelineStart) * pxPerMin
+                // Compact start cell ≈ one cadence step after density compress.
+                const height = compactSlotChipHeight(
+                  pxPerMin,
+                  slotStartIntervalMinutes,
                 )
                 const active = selectedTime === time
                 return (

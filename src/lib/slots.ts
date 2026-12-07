@@ -120,5 +120,24 @@ export function formatDurationLabel(
   return `${minutes} min`
 }
 
-/** Pixels per minute for the day timeline graphic. */
+/** Pixels per minute for the day timeline graphic (15-min density). */
 export const TIMELINE_PX_PER_MINUTE = 1.8
+
+/**
+ * Compress timeline density for coarser start cadences so each start row
+ * stays roughly one compact cell tall (not tall empty hour/half-hour blocks).
+ */
+export function slotStartDensity(stepMinutes: number): number {
+  const step = normalizeSlotStartInterval(stepMinutes)
+  if (step === 15) return 1
+  if (step === 30) return 0.5
+  return SLOT_STEP_MINUTES / 60
+}
+
+export function compactSlotChipHeight(
+  pxPerMin: number,
+  stepMinutes: number = SLOT_STEP_MINUTES,
+  minPx = 16,
+): number {
+  return Math.max(Math.trunc(stepMinutes) * pxPerMin - 2, minPx)
+}
