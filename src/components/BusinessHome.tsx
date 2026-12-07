@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   deleteAppointment,
   listAppointments,
+  listMySpecialists,
+  rescheduleAppointment,
   type PublicBusiness,
 } from '../lib/api'
 import {
@@ -18,8 +20,9 @@ import {
   timeToMinutes,
 } from '../lib/slots'
 import { getCustomerWhatsAppUrl } from '../lib/storage'
-import type { Appointment, Session } from '../lib/types'
+import type { Appointment, Session, Specialist } from '../lib/types'
 import { OwnerAgendaCalendar } from './OwnerAgendaCalendar'
+import { Toast } from './Toast'
 
 function rangeLabel(
   time: string,
@@ -51,7 +54,19 @@ export function BusinessHome({
 }: Props) {
   const { locale, t } = useLocale()
   const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [specialists, setSpecialists] = useState<Specialist[]>(
+    () => business.specialists || [],
+  )
   const [pendingCancel, setPendingCancel] = useState<Appointment | null>(null)
+  const [editingSpecialist, setEditingSpecialist] =
+    useState<Appointment | null>(null)
+  const [pickedSpecialistId, setPickedSpecialistId] = useState<string | null>(
+    null,
+  )
+  const [busy, setBusy] = useState(false)
+  const [toast, setToast] = useState('')
+
+  const hasSpecialists = specialists.length > 0
 
   async function refresh() {
     const result = await listAppointments()
@@ -65,6 +80,21 @@ export function BusinessHome({
   useEffect(() => {
     void refresh().catch(() => setAppointments([]))
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    void listMySpecialists()
+      .then((result) => {
+        if (cancelled) return
+        setSpecialists(result.specialists)
+      })
+      .catch(() => {
+        if (!cancelled) setSpecialists(business.specialists || [])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [business.specialists, business.id])
 
   const todayKey = toDateKey(new Date())
   const tomorrowKey = addDaysKey(todayKey, 1)
@@ -81,6 +111,59 @@ export function BusinessHome({
     [appointments, tomorrowKey],
   )
 
+  function showToast(message: string) {
+    setToast(message)
+    window.setTimeout(() => setToast(''), 2200)
+  }
+
+  function specialistName(id: string | null | undefined) {
+    if (!id) return ''
+    return specialists.find((s) => s.id === id)?.name ?? ''
+  }
+
+  function openChangeSpecialist(apt: Appointment) {
+    if (!hasSpecialists) return
+    setEditingSpecialist(apt)
+    setPickedSpecialistId(
+      apt.specialistId ?? specialists[0]?.id ?? null,
+    )
+  }
+
+  function closeChangeSpecialist() {
+    if (busy) return
+    setEditingSpecialist(null)
+    setPickedSpecialistId(null)
+  }
+
+  async function confirmChangeSpecialist() {
+    if (!editingSpecialist || !pickedSpecialistId || busy) return
+    if (pickedSpecialistId === (editingSpecialist.specialistId ?? null)) {
+      closeChangeSpecialist()
+      return
+    }
+    setBusy(true)
+    try {
+      await rescheduleAppointment(editingSpecialist.id, {
+        date: editingSpecialist.date,
+        time: editingSpecialist.time,
+        specialistId: pickedSpecialistId,
+      })
+      setEditingSpecialist(null)
+      setPickedSpecialistId(null)
+      await refresh()
+      showToast(t('specialistChanged'))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      if (message === 'Slot unavailable' || message === 'Outside business hours') {
+        showToast(t('slotUnavailable'))
+      } else {
+        showToast(message || t('specialistChangeFailed'))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function confirmCancelAppointment() {
     if (!pendingCancel) return
     const id = pendingCancel.id
@@ -93,6 +176,15 @@ export function BusinessHome({
     const hasPhone = Boolean(apt.customerPhone?.replace(/\D/g, ''))
     return (
       <div className="apt-list__actions">
+        {hasSpecialists ? (
+          <button
+            type="button"
+            className="linkish"
+            onClick={() => openChangeSpecialist(apt)}
+          >
+            {t('changeSpecialist')}
+          </button>
+        ) : null}
         {hasPhone ? (
           <a
             className="linkish"
@@ -123,33 +215,45 @@ export function BusinessHome({
     }
     return (
       <ul className="apt-list">
-        {items.map((apt) => (
-          <li key={apt.id}>
-            <div>
-              <strong>
-                {opts.showDate
-                  ? `${dayLabel(parseDateKey(apt.date), locale)} · `
-                  : ''}
-                {rangeLabel(
-                  apt.time,
-                  apt.durationMinutes || DEFAULT_DURATION_MINUTES,
-                  locale,
-                )}
-              </strong>
-              <span>
-                {apt.customerName} · {translateService(t, apt.service)} ·{' '}
-                {formatDurationLabel(
-                  apt.durationMinutes || DEFAULT_DURATION_MINUTES,
-                  locale,
-                )}
-              </span>
-            </div>
-            {renderListActions(apt)}
-          </li>
-        ))}
+        {items.map((apt) => {
+          const specialistLabel = hasSpecialists
+            ? specialistName(apt.specialistId) || t('unassignedSpecialist')
+            : ''
+          return (
+            <li key={apt.id}>
+              <div>
+                <strong>
+                  {opts.showDate
+                    ? `${dayLabel(parseDateKey(apt.date), locale)} · `
+                    : ''}
+                  {rangeLabel(
+                    apt.time,
+                    apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                    locale,
+                  )}
+                </strong>
+                <span>
+                  {apt.customerName} · {translateService(t, apt.service)} ·{' '}
+                  {formatDurationLabel(
+                    apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                    locale,
+                  )}
+                  {specialistLabel ? ` · ${specialistLabel}` : ''}
+                </span>
+              </div>
+              {renderListActions(apt)}
+            </li>
+          )
+        })}
       </ul>
     )
   }
+
+  const specialistDirty = Boolean(
+    editingSpecialist &&
+      pickedSpecialistId &&
+      pickedSpecialistId !== (editingSpecialist.specialistId ?? null),
+  )
 
   return (
     <main className="screen business">
@@ -207,6 +311,70 @@ export function BusinessHome({
         onChanged={refresh}
       />
 
+      {editingSpecialist && hasSpecialists ? (
+        <div className="sheet-backdrop" onClick={closeChangeSpecialist}>
+          <div
+            className="sheet"
+            role="dialog"
+            aria-label={t('changeSpecialist')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{t('changeSpecialist')}</h3>
+            <p className="sheet__when">
+              {`${dayLabel(parseDateKey(editingSpecialist.date), locale)} · ${formatTimeLabel(editingSpecialist.time, locale)} · ${editingSpecialist.customerName}`}
+            </p>
+            <section
+              className="type-picker"
+              aria-label={t('pickSpecialist')}
+            >
+              <div className="service-row" role="list">
+                {specialists.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="listitem"
+                    className={`chip ${pickedSpecialistId === item.id ? 'is-active' : ''}`}
+                    disabled={busy}
+                    onClick={() => setPickedSpecialistId(item.id)}
+                  >
+                    <span className="chip__title">{item.name}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+            {specialistDirty ? (
+              <p>
+                {t('confirmChangeSpecialistBody', {
+                  from:
+                    specialistName(editingSpecialist.specialistId) ||
+                    t('unassignedSpecialist'),
+                  to:
+                    specialistName(pickedSpecialistId) ||
+                    t('unassignedSpecialist'),
+                })}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className="btn"
+              disabled={busy || !specialistDirty}
+              onClick={() => void confirmChangeSpecialist()}
+            >
+              {t('confirmChangeSpecialistAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={busy}
+              onClick={closeChangeSpecialist}
+            >
+              {t('notNow')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {pendingCancel ? (
         <div
           className="sheet-backdrop"
@@ -238,6 +406,8 @@ export function BusinessHome({
           </div>
         </div>
       ) : null}
+
+      {toast ? <Toast message={toast} /> : null}
     </main>
   )
 }
