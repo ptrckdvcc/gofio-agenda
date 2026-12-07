@@ -41,6 +41,28 @@ export function normalizeAvailabilityCadence(
   return raw === 'weekly' ? 'weekly' : DEFAULT_AVAILABILITY_CADENCE
 }
 
+/** Read cadence from availability JSON (`cadence` key); default biweekly. */
+export function cadenceFromAvailabilityRaw(raw: unknown): AvailabilityCadence {
+  if (!raw || typeof raw !== 'object') return DEFAULT_AVAILABILITY_CADENCE
+  return normalizeAvailabilityCadence(
+    (raw as { cadence?: unknown }).cadence,
+  )
+}
+
+/**
+ * Persist template + cadence in one JSON blob (no DB column).
+ * `normalizeAvailabilityTemplate` ignores the extra `cadence` key.
+ */
+export function packAvailability(
+  template: AvailabilityTemplate,
+  cadence: AvailabilityCadence = DEFAULT_AVAILABILITY_CADENCE,
+): AvailabilityTemplate & { cadence: AvailabilityCadence } {
+  return {
+    ...normalizeAvailabilityTemplate(template),
+    cadence: normalizeAvailabilityCadence(cadence),
+  }
+}
+
 /** When switching to weekly, mirror phase 1 onto phase 2 so both weeks match. */
 export function syncTemplateToWeekly(
   template: AvailabilityTemplate,

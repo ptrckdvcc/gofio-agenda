@@ -16,9 +16,11 @@ import { encryptSecret } from './crypto.js'
 import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
 import {
+  cadenceFromAvailabilityRaw,
   normalizeAvailabilityCadence,
   normalizeAvailabilityTemplate,
   openingHoursFromTemplate,
+  packAvailability,
   syncTemplateToWeekly,
   windowsForAvailabilityDate,
   type AvailabilityCadence,
@@ -193,7 +195,6 @@ function publicBusiness(
     phone: string
     openingHours?: unknown
     availability?: unknown
-    availabilityCadence?: unknown
     maxUpcomingAppointments?: number | null
     defaultPriceCents?: number | null
     slotStartIntervalMinutes?: number | null
@@ -219,9 +220,7 @@ function publicBusiness(
       business.openingHours ?? openingHoursFromTemplate(template),
     ),
     availability: template,
-    availabilityCadence: normalizeAvailabilityCadence(
-      business.availabilityCadence,
-    ),
+    availabilityCadence: cadenceFromAvailabilityRaw(business.availability),
     specialists: specialists.map(publicSpecialist),
     maxUpcomingAppointments: clampMaxUpcoming(
       business.maxUpcomingAppointments ?? MIN_UPCOMING_APPOINTMENTS,
@@ -345,8 +344,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
     name?: string
     address?: string
     openingHours?: OpeningHours
-    availability?: AvailabilityTemplate
-    availabilityCadence?: AvailabilityCadence
+    availability?: ReturnType<typeof packAvailability>
     maxUpcomingAppointments?: number
     defaultPriceCents?: number | null
     slotStartIntervalMinutes?: number
@@ -369,24 +367,23 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
   if (body.data.slotStartIntervalMinutes !== undefined) {
     data.slotStartIntervalMinutes = body.data.slotStartIntervalMinutes
   }
+  const currentCadence = cadenceFromAvailabilityRaw(current.availability)
   const nextCadence =
     body.data.availabilityCadence !== undefined
       ? normalizeAvailabilityCadence(body.data.availabilityCadence)
       : null
   const switchingToWeekly =
-    nextCadence === 'weekly' &&
-    normalizeAvailabilityCadence(current.availabilityCadence) !== 'weekly'
+    nextCadence === 'weekly' && currentCadence !== 'weekly'
   if (nextCadence) {
-    data.availabilityCadence = nextCadence
-  }
-  if (switchingToWeekly) {
-    data.availability = syncTemplateToWeekly(
-      normalizeAvailabilityTemplate(
-        current.availability,
-        current.openingHours ?? DEFAULT_OPENING_HOURS,
-      ),
+    let template = normalizeAvailabilityTemplate(
+      current.availability,
+      current.openingHours ?? DEFAULT_OPENING_HOURS,
     )
-    data.openingHours = openingHoursFromTemplate(data.availability)
+    if (switchingToWeekly) {
+      template = syncTemplateToWeekly(template)
+      data.openingHours = openingHoursFromTemplate(template)
+    }
+    data.availability = packAvailability(template, nextCadence)
   }
   try {
     if (switchingToWeekly) {
@@ -705,7 +702,7 @@ app.patch(
     }
     const business = await prisma.business.findUnique({
       where: { id: req.user.businessId },
-      select: { openingHours: true, availabilityCadence: true },
+      select: { openingHours: true, availability: true },
     })
     const data: { name?: string; availability?: AvailabilityTemplate } = {}
     if (body.data.name !== undefined) data.name = body.data.name.trim()
@@ -714,9 +711,7 @@ app.patch(
         body.data.availability,
         business?.openingHours ?? DEFAULT_OPENING_HOURS,
       )
-      if (
-        normalizeAvailabilityCadence(business?.availabilityCadence) === 'weekly'
-      ) {
+      if (cadenceFromAvailabilityRaw(business?.availability) === 'weekly') {
         template = syncTemplateToWeekly(template)
       }
       data.availability = template
@@ -767,14 +762,12 @@ app.get('/api/business/me/availability', requireBusiness, async (req, res) => {
     const resolved = await resolveAvailabilityTemplate(req.user.businessId)
     const business = await prisma.business.findUnique({
       where: { id: req.user.businessId },
-      select: { availabilityCadence: true },
+      select: { availability: true },
     })
     res.json({
       availability: resolved.template,
       openingHours: resolved.openingHours,
-      availabilityCadence: normalizeAvailabilityCadence(
-        business?.availabilityCadence,
-      ),
+      availabilityCadence: cadenceFromAvailabilityRaw(business?.availability),
     })
   } catch (err) {
     console.error('owner availability failed', err)
@@ -794,13 +787,13 @@ app.put('/api/business/me/availability', requireBusiness, async (req, res) => {
   }
   const current = await prisma.business.findUnique({
     where: { id: req.user.businessId },
-    select: { openingHours: true, availabilityCadence: true },
+    select: { openingHours: true, availability: true },
   })
   if (!current) {
     res.status(404).json({ error: 'Not found' })
     return
   }
-  const cadence = normalizeAvailabilityCadence(current.availabilityCadence)
+  const cadence = cadenceFromAvailabilityRaw(current.availability)
   let template = normalizeAvailabilityTemplate(
     body.data.availability,
     current.openingHours ?? DEFAULT_OPENING_HOURS,
@@ -808,11 +801,12 @@ app.put('/api/business/me/availability', requireBusiness, async (req, res) => {
   if (cadence === 'weekly') {
     template = syncTemplateToWeekly(template)
   }
+  const packed = packAvailability(template, cadence)
   const mirrored = openingHoursFromTemplate(template)
   await prisma.business.update({
     where: { id: req.user.businessId },
     data: {
-      availability: template,
+      availability: packed,
       openingHours: mirrored,
     },
   })
@@ -842,7 +836,7 @@ app.get('/api/business/:id/availability', async (req, res) => {
           closedDates: true,
           closedWeekdays: true,
           openDates: true,
-          availabilityCadence: true,
+          availability: true,
         },
       })
       res.json({
@@ -850,9 +844,7 @@ app.get('/api/business/:id/availability', async (req, res) => {
         specialists: specialists.map(publicSpecialist),
         openingHours: DEFAULT_OPENING_HOURS,
         availability: normalizeAvailabilityTemplate(null, DEFAULT_OPENING_HOURS),
-        availabilityCadence: normalizeAvailabilityCadence(
-          business?.availabilityCadence,
-        ),
+        availabilityCadence: cadenceFromAvailabilityRaw(business?.availability),
         requiresSpecialist: true,
         ...publicClosedDays(business),
       })
@@ -891,7 +883,7 @@ app.get('/api/business/:id/availability', async (req, res) => {
         closedDates: true,
         closedWeekdays: true,
         openDates: true,
-        availabilityCadence: true,
+        availability: true,
       },
     })
     res.json({
@@ -899,9 +891,7 @@ app.get('/api/business/:id/availability', async (req, res) => {
       specialists: specialists.map(publicSpecialist),
       openingHours: resolved.openingHours,
       availability: resolved.template,
-      availabilityCadence: normalizeAvailabilityCadence(
-        business?.availabilityCadence,
-      ),
+      availabilityCadence: cadenceFromAvailabilityRaw(business?.availability),
       requiresSpecialist: specialists.length > 0,
       specialistId: resolved.specialistId,
       ...publicClosedDays(business),
@@ -1231,7 +1221,7 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
       closedWeekdays: true,
       openDates: true,
       slotStartIntervalMinutes: true,
-      availabilityCadence: true,
+      availability: true,
     },
   })
   if (!studio) {
@@ -1241,9 +1231,7 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
   const slotStartIntervalMinutes = normalizeSlotStartInterval(
     studio.slotStartIntervalMinutes,
   )
-  const availabilityCadence = normalizeAvailabilityCadence(
-    studio.availabilityCadence,
-  )
+  const availabilityCadence = cadenceFromAvailabilityRaw(studio.availability)
 
   const prefix = studio.callingPrefix || DEFAULT_CALLING_PREFIX
   const rawPhone = (body.data.customerPhone || '').trim()
@@ -1470,7 +1458,7 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
     where: { id: body.data.businessId },
     select: {
       maxUpcomingAppointments: true,
-      availabilityCadence: true,
+      availability: true,
       closedDates: true,
       closedWeekdays: true,
       openDates: true,
@@ -1484,9 +1472,7 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
   const slotStartIntervalMinutes = normalizeSlotStartInterval(
     studio.slotStartIntervalMinutes,
   )
-  const availabilityCadence = normalizeAvailabilityCadence(
-    studio.availabilityCadence,
-  )
+  const availabilityCadence = cadenceFromAvailabilityRaw(studio.availability)
   if (isClosedDate(body.data.date, closedPolicyFromBusiness(studio))) {
     res.status(400).json({ error: 'Business closed that day' })
     return
@@ -1629,15 +1615,13 @@ app.patch('/api/appointments/:id', requireBusiness, async (req, res) => {
       closedWeekdays: true,
       openDates: true,
       slotStartIntervalMinutes: true,
-      availabilityCadence: true,
+      availability: true,
     },
   })
   const slotStartIntervalMinutes = normalizeSlotStartInterval(
     studio?.slotStartIntervalMinutes,
   )
-  const availabilityCadence = normalizeAvailabilityCadence(
-    studio?.availabilityCadence,
-  )
+  const availabilityCadence = cadenceFromAvailabilityRaw(studio?.availability)
   if (isClosedDate(body.data.date, closedPolicyFromBusiness(studio))) {
     res.status(400).json({ error: 'Business closed that day' })
     return
