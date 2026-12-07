@@ -1047,14 +1047,8 @@ a.eyebrow--link:focus-visible {
   min-height: 0;
 }
 
-.owner-agenda__change-specialist {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-  margin: 6px auto 0;
-  padding: 0;
-  text-align: center;
-  font-size: 0.9rem;
+.owner-agenda__cita-sheet .owner-agenda__change-specialist {
+  margin-top: 4px;
 }
 
 .owner-agenda__apt-wrap {

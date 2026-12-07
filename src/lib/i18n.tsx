@@ -133,6 +133,8 @@ const messages = {
     specialistChanged: 'Especialista actualizado',
     specialistChangeFailed: 'No se pudo cambiar el especialista.',
     unassignedSpecialist: 'Sin asignar',
+    appointmentDetailsTitle: 'Cita',
+    moveAppointmentAction: 'Mover cita',
     dayClosed: 'Cerrado este día',
     availabilityStep: 'Intervalo',
     availabilityStep15: '15 min',
@@ -169,8 +171,7 @@ const messages = {
     messageWhatsApp: 'WhatsApp',
     manageAppointments: 'Agenda',
     pickNewSlot: 'Elige el nuevo horario',
-    moveAppointmentHint:
-      'Elige otra hora libre, o cambia de especialista junto a la fecha',
+    moveAppointmentHint: 'Elige otra hora libre para moverla',
     confirmMoveTitle: '¿Mover cita?',
     confirmMoveBody: 'De {from} a {to}.',
     confirmMoveWithSpecialistBody:
@@ -362,6 +363,8 @@ const messages = {
     specialistChanged: 'Specialist updated',
     specialistChangeFailed: 'Couldn’t change the specialist.',
     unassignedSpecialist: 'Unassigned',
+    appointmentDetailsTitle: 'Appointment',
+    moveAppointmentAction: 'Move appointment',
     dayClosed: 'Closed this day',
     availabilityStep: 'Step',
     availabilityStep15: '15 min',
@@ -397,8 +400,7 @@ const messages = {
     messageWhatsApp: 'WhatsApp',
     manageAppointments: 'Schedule',
     pickNewSlot: 'Pick the new time',
-    moveAppointmentHint:
-      'Pick another free time, or change specialist next to the date',
+    moveAppointmentHint: 'Pick another free time to move it',
     confirmMoveTitle: 'Move appointment?',
     confirmMoveBody: 'From {from} to {to}.',
     confirmMoveWithSpecialistBody:

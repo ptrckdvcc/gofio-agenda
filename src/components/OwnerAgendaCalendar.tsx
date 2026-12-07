@@ -139,6 +139,7 @@ export function OwnerAgendaCalendar({
     [],
   )
   const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null)
+  const [viewing, setViewing] = useState<Appointment | null>(null)
   const [moving, setMoving] = useState<Appointment | null>(null)
   const [targetSpecialistId, setTargetSpecialistId] = useState<string | null>(
     null,
@@ -482,16 +483,42 @@ export function OwnerAgendaCalendar({
     window.setTimeout(() => setToast(''), 2200)
   }
 
+  function openViewing(apt: Appointment) {
+    setPendingCreate(null)
+    setPendingMove(null)
+    setSpecialistSheetOpen(false)
+    setSheetSpecialistId(null)
+    setMoving(null)
+    setTargetSpecialistId(null)
+    setViewing(apt)
+    const day = parseDateKey(apt.date)
+    setSelectedDate(day)
+    setMonth(startOfMonth(day))
+  }
+
+  function closeViewing() {
+    if (busy) return
+    setViewing(null)
+    setSpecialistSheetOpen(false)
+    setSheetSpecialistId(null)
+  }
+
   function startMove(apt: Appointment) {
     setPendingCreate(null)
     setPendingMove(null)
     setSpecialistSheetOpen(false)
     setSheetSpecialistId(null)
+    setViewing(null)
     setMoving(apt)
     setTargetSpecialistId(apt.specialistId ?? specialists[0]?.id ?? null)
     const day = parseDateKey(apt.date)
     setSelectedDate(day)
     setMonth(startOfMonth(day))
+  }
+
+  function beginMoveFromViewing() {
+    if (!viewing || busy) return
+    startMove(viewing)
   }
 
   function cancelMove() {
@@ -507,9 +534,9 @@ export function OwnerAgendaCalendar({
   }
 
   function openSpecialistSheet() {
-    if (!moving || !hasSpecialists || busy) return
+    if (!viewing || !hasSpecialists || busy) return
     setSheetSpecialistId(
-      targetSpecialistId ?? moving.specialistId ?? specialists[0]?.id ?? null,
+      viewing.specialistId ?? specialists[0]?.id ?? null,
     )
     setSpecialistSheetOpen(true)
   }
@@ -521,38 +548,45 @@ export function OwnerAgendaCalendar({
   }
 
   async function confirmSpecialistSheet() {
-    if (!moving || !sheetSpecialistId || busy) return
-    const fromId = moving.specialistId ?? null
+    if (!viewing || !sheetSpecialistId || busy) return
+    const fromId = viewing.specialistId ?? null
     if (sheetSpecialistId === fromId) {
       closeSpecialistSheet()
       return
     }
-    const duration = moving.durationMinutes || DEFAULT_DURATION_MINUTES
-    goToDay(parseDateKey(moving.date))
+    const duration = viewing.durationMinutes || DEFAULT_DURATION_MINUTES
+    goToDay(parseDateKey(viewing.date))
     if (
       !slotFreeForSpecialist(
         sheetSpecialistId,
-        moving.date,
-        moving.time,
+        viewing.date,
+        viewing.time,
         duration,
-        moving.id,
+        viewing.id,
       )
     ) {
-      setTargetSpecialistId(sheetSpecialistId)
-      setPendingMove(null)
+      // Same slot isn’t free — enter move mode on the new specialist.
+      const apt = viewing
+      const nextSpecialistId = sheetSpecialistId
       setSpecialistSheetOpen(false)
       setSheetSpecialistId(null)
+      setViewing(null)
+      setMoving(apt)
+      setTargetSpecialistId(nextSpecialistId)
+      setPendingMove(null)
       showToast(t('slotUnavailable'))
       return
     }
     setBusy(true)
     try {
-      await rescheduleAppointment(moving.id, {
-        date: moving.date,
-        time: moving.time,
+      await rescheduleAppointment(viewing.id, {
+        date: viewing.date,
+        time: viewing.time,
         specialistId: sheetSpecialistId,
       })
-      cancelMove()
+      setSpecialistSheetOpen(false)
+      setSheetSpecialistId(null)
+      setViewing(null)
       await onChanged()
       showToast(t('specialistChanged'))
     } catch (err) {
@@ -897,10 +931,15 @@ export function OwnerAgendaCalendar({
   }
 
   const specialistSheetDirty = Boolean(
-    moving &&
+    viewing &&
       sheetSpecialistId &&
-      sheetSpecialistId !== (moving.specialistId ?? null),
+      sheetSpecialistId !== (viewing.specialistId ?? null),
   )
+
+  const viewingTypeId =
+    viewing?.appointmentTypeId ||
+    appointmentTypes.find((item) => item.title === viewing?.service)?.id ||
+    null
 
   return (
     <section className="owner-agenda slide-up">
@@ -1029,19 +1068,6 @@ export function OwnerAgendaCalendar({
             if (nextSelectableDay) goToDay(nextSelectableDay)
           }}
         >
-          {hasSpecialists && moving ? (
-            <button
-              type="button"
-              className="linkish owner-agenda__change-specialist"
-              disabled={busy}
-              onClick={openSpecialistSheet}
-            >
-              {t('changeSpecialist')}
-              {specialistName(moving.specialistId)
-                ? ` · ${specialistName(moving.specialistId)}`
-                : ''}
-            </button>
-          ) : null}
           {!moving && showFreeSlots ? (
             <p className="muted">{t('pickCreateSlot')}</p>
           ) : !moving && dayAppointments.length === 0 ? (
@@ -1102,7 +1128,7 @@ export function OwnerAgendaCalendar({
                 (timeToMinutes(apt.time) - timelineStart) * pxPerMin
               const height =
                 (apt.durationMinutes || DEFAULT_DURATION_MINUTES) * pxPerMin
-              const active = moving?.id === apt.id
+              const active = moving?.id === apt.id || viewing?.id === apt.id
               const blockHeight = Math.max(height, active ? 52 : 28)
               const color =
                 (apt.specialistId &&
@@ -1129,8 +1155,15 @@ export function OwnerAgendaCalendar({
                     }
                     aria-pressed={active}
                     onClick={() => {
-                      if (active) cancelMove()
-                      else startMove(apt)
+                      if (moving?.id === apt.id) {
+                        cancelMove()
+                        return
+                      }
+                      if (viewing?.id === apt.id) {
+                        closeViewing()
+                        return
+                      }
+                      openViewing(apt)
                     }}
                   >
                     <strong>
@@ -1148,7 +1181,7 @@ export function OwnerAgendaCalendar({
                         : ''}
                     </span>
                   </button>
-                  {active ? (
+                  {moving?.id === apt.id ? (
                     <p className="owner-agenda__move-hint">
                       {t('moveAppointmentHint')}
                     </p>
@@ -1186,7 +1219,83 @@ export function OwnerAgendaCalendar({
         )}
       </section>
 
-      {specialistSheetOpen && moving && hasSpecialists ? (
+      {viewing && !specialistSheetOpen ? (
+        <div className="sheet-backdrop" onClick={closeViewing}>
+          <div
+            className="sheet owner-agenda__cita-sheet"
+            role="dialog"
+            aria-label={t('appointmentDetailsTitle')}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet__handle" />
+            <h3>{viewing.customerName}</h3>
+            <p className="sheet__when">
+              {`${dayLabel(parseDateKey(viewing.date), locale)} · ${formatTimeLabel(viewing.time, locale)}`}
+              {specialistName(viewing.specialistId)
+                ? ` · ${specialistName(viewing.specialistId)}`
+                : ''}
+            </p>
+
+            {appointmentTypes.length > 0 ? (
+              <section className="type-picker" aria-label={t('pickType')}>
+                <div className="service-row" role="list">
+                  {appointmentTypes.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="listitem"
+                      className={`chip ${viewingTypeId === item.id ? 'is-active' : ''}`}
+                      disabled
+                    >
+                      <span className="chip__title">{item.title}</span>
+                      <span className="chip__meta">{typeChipMeta(item)}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ) : (
+              <p className="muted">
+                {translateService(t, viewing.service)}
+                {' · '}
+                {formatDurationLabel(
+                  viewing.durationMinutes || DEFAULT_DURATION_MINUTES,
+                  locale,
+                )}
+              </p>
+            )}
+
+            {hasSpecialists ? (
+              <button
+                type="button"
+                className="btn btn--primary owner-agenda__change-specialist"
+                disabled={busy}
+                onClick={openSpecialistSheet}
+              >
+                {t('changeSpecialist')}
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={beginMoveFromViewing}
+            >
+              {t('moveAppointmentAction')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={busy}
+              onClick={closeViewing}
+            >
+              {t('notNow')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {specialistSheetOpen && viewing && hasSpecialists ? (
         <div className="sheet-backdrop" onClick={closeSpecialistSheet}>
           <div
             className="sheet"
@@ -1197,7 +1306,7 @@ export function OwnerAgendaCalendar({
             <div className="sheet__handle" />
             <h3>{t('changeSpecialist')}</h3>
             <p className="sheet__when">
-              {`${dayLabel(parseDateKey(moving.date), locale)} · ${formatTimeLabel(moving.time, locale)} · ${moving.customerName}`}
+              {`${dayLabel(parseDateKey(viewing.date), locale)} · ${formatTimeLabel(viewing.time, locale)} · ${viewing.customerName}`}
             </p>
             <section className="type-picker" aria-label={t('pickSpecialist')}>
               <div className="service-row" role="list">
@@ -1219,7 +1328,7 @@ export function OwnerAgendaCalendar({
               <p>
                 {t('confirmChangeSpecialistBody', {
                   from:
-                    specialistName(moving.specialistId) ||
+                    specialistName(viewing.specialistId) ||
                     t('unassignedSpecialist'),
                   to:
                     specialistName(sheetSpecialistId) ||
