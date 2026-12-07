@@ -3,11 +3,13 @@ import {
   buildRollingFourteenGrid,
   dayHoursForDate,
   freeSlotsFromDayHours,
+  normalizeAvailabilityCadence,
   normalizeAvailabilityTemplate,
-  setDayInTemplate,
-  weekPhaseForDate,
+  setDayForDate,
   windowsFromFreeSlots,
+  type AvailabilityCadence,
   type AvailabilityTemplate,
+  DEFAULT_AVAILABILITY_CADENCE,
 } from '../lib/availability'
 import {
   isClosedDate,
@@ -70,6 +72,9 @@ type Props = {
   appointments?: Appointment[]
   /** Vacaciones / always-closed weekdays — visible struck, skipped in open-day count. */
   closedPolicy?: ClosedDaysPolicy
+  /** Weekly = same weekday every week; biweekly = phase 1|2 × weekday. */
+  cadence?: AvailabilityCadence
+  onCadenceChange?: (next: AvailabilityCadence) => void
   onSaveBusiness: (next: AvailabilityTemplate) => Promise<void>
   onSaveSpecialist: (
     id: string,
@@ -112,12 +117,23 @@ function dayHasAppointment(
 function dayFromTemplate(
   template: AvailabilityTemplate,
   date: Date,
+  cadence: AvailabilityCadence,
 ): DayHours {
-  return dayHoursForDate(normalizeAvailabilityTemplate(template), date)
+  return dayHoursForDate(
+    normalizeAvailabilityTemplate(template),
+    date,
+    cadence,
+  )
 }
 
-function freeSetFor(template: AvailabilityTemplate, date: Date): Set<string> {
-  return new Set(freeSlotsFromDayHours(dayFromTemplate(template, date)))
+function freeSetFor(
+  template: AvailabilityTemplate,
+  date: Date,
+  cadence: AvailabilityCadence,
+): Set<string> {
+  return new Set(
+    freeSlotsFromDayHours(dayFromTemplate(template, date, cadence)),
+  )
 }
 
 /** 15-min starts covered by a coarser grid step starting at `time`. */
@@ -141,9 +157,10 @@ function withToggledRange(
   time: string,
   stepMinutes: number,
   enabled: boolean,
+  cadence: AvailabilityCadence,
 ): AvailabilityTemplate {
   const normalized = normalizeAvailabilityTemplate(template)
-  const free = freeSetFor(normalized, date)
+  const free = freeSetFor(normalized, date, cadence)
   for (const slot of subSlotsForStep(time, stepMinutes)) {
     if (enabled) free.add(slot)
     else free.delete(slot)
@@ -153,26 +170,17 @@ function withToggledRange(
     windows.length === 0
       ? EMPTY_DAY_HOURS
       : { closed: false, windows }
-  return setDayInTemplate(
-    normalized,
-    weekPhaseForDate(date),
-    date.getDay(),
-    day,
-  )
+  return setDayForDate(normalized, date, day, cadence)
 }
 
 function withDayHours(
   template: AvailabilityTemplate,
   date: Date,
   day: DayHours,
+  cadence: AvailabilityCadence,
 ): AvailabilityTemplate {
   const normalized = normalizeAvailabilityTemplate(template)
-  return setDayInTemplate(
-    normalized,
-    weekPhaseForDate(date),
-    date.getDay(),
-    day,
-  )
+  return setDayForDate(normalized, date, day, cadence)
 }
 
 function firstOpenDay(
@@ -192,12 +200,15 @@ export function AvailabilityEditor({
   specialists,
   appointments = [],
   closedPolicy,
+  cadence = DEFAULT_AVAILABILITY_CADENCE,
+  onCadenceChange,
   onSaveBusiness,
   onSaveSpecialist,
   saving = false,
 }: Props) {
   const { locale, t } = useLocale()
   const multi = specialists.length > 0
+  const resolvedCadence = normalizeAvailabilityCadence(cadence)
   const [today] = useState(() => new Date())
   const grid = useMemo(
     () => buildRollingFourteenGrid(today, closedPolicy),
@@ -223,21 +234,24 @@ export function AvailabilityEditor({
   )
 
   const businessDay = useMemo(
-    () => dayFromTemplate(businessTemplate, selectedDate),
-    [businessTemplate, selectedDate],
+    () => dayFromTemplate(businessTemplate, selectedDate, resolvedCadence),
+    [businessTemplate, selectedDate, resolvedCadence],
   )
   const businessFree = useMemo(
-    () => freeSetFor(businessTemplate, selectedDate),
-    [businessTemplate, selectedDate],
+    () => freeSetFor(businessTemplate, selectedDate, resolvedCadence),
+    [businessTemplate, selectedDate, resolvedCadence],
   )
 
   const specialistFreeMaps = useMemo(() => {
     const map = new Map<string, Set<string>>()
     for (const item of specialists) {
-      map.set(item.id, freeSetFor(item.availability, selectedDate))
+      map.set(
+        item.id,
+        freeSetFor(item.availability, selectedDate, resolvedCadence),
+      )
     }
     return map
-  }, [specialists, selectedDate])
+  }, [specialists, selectedDate, resolvedCadence])
 
   const specialistRowPx = multi
     ? Math.max(
@@ -289,11 +303,15 @@ export function AvailabilityEditor({
 
   function dayCellClosed(day: Date): boolean {
     if (!multi) {
-      const hours = dayFromTemplate(businessTemplate, day)
+      const hours = dayFromTemplate(businessTemplate, day, resolvedCadence)
       return hours.closed || hours.windows.length === 0
     }
     return specialists.every((item) => {
-      const hours = dayFromTemplate(item.availability, day)
+      const hours = dayFromTemplate(
+        item.availability,
+        day,
+        resolvedCadence,
+      )
       return hours.closed || hours.windows.length === 0
     })
   }
@@ -320,6 +338,7 @@ export function AvailabilityEditor({
         time,
         stepMinutes,
         enabled,
+        resolvedCadence,
       ),
     )
   }
@@ -350,6 +369,7 @@ export function AvailabilityEditor({
         time,
         stepMinutes,
         enabled,
+        resolvedCadence,
       ),
     )
   }
@@ -367,6 +387,7 @@ export function AvailabilityEditor({
         businessTemplate,
         selectedDate,
         available ? FULL_DAY_HOURS : EMPTY_DAY_HOURS,
+        resolvedCadence,
       ),
     )
   }
@@ -387,6 +408,7 @@ export function AvailabilityEditor({
         item.availability,
         selectedDate,
         available ? FULL_DAY_HOURS : EMPTY_DAY_HOURS,
+        resolvedCadence,
       ),
     )
   }
@@ -412,8 +434,43 @@ export function AvailabilityEditor({
     !businessDay.closed &&
     slotTimes.every((time) => rangeIsFree(businessFree, time, stepMinutes))
 
+  const cadenceHelp =
+    resolvedCadence === 'weekly'
+      ? t('availabilityCadenceHelpWeekly')
+      : t('availabilityCadenceHelpBiweekly')
+
   return (
     <div className="availability-editor">
+      <div className="availability-cadence">
+        <div
+          className="availability-step"
+          role="group"
+          aria-label={t('availabilityCadence')}
+        >
+          <button
+            type="button"
+            className={`chip ${resolvedCadence === 'weekly' ? 'is-active' : ''}`}
+            aria-pressed={resolvedCadence === 'weekly'}
+            disabled={saving || !onCadenceChange}
+            onClick={() => onCadenceChange?.('weekly')}
+          >
+            <span className="chip__title">{t('availabilityCadenceWeekly')}</span>
+          </button>
+          <button
+            type="button"
+            className={`chip ${resolvedCadence === 'biweekly' ? 'is-active' : ''}`}
+            aria-pressed={resolvedCadence === 'biweekly'}
+            disabled={saving || !onCadenceChange}
+            onClick={() => onCadenceChange?.('biweekly')}
+          >
+            <span className="chip__title">
+              {t('availabilityCadenceBiweekly')}
+            </span>
+          </button>
+        </div>
+        <p className="muted availability-cadence__help">{cadenceHelp}</p>
+      </div>
+
       <section className="calendar__month availability-editor__month">
         <div className="weekday-row">
           {weekdayLabels.map((d) => (
@@ -494,7 +551,11 @@ export function AvailabilityEditor({
             {specialists.map((item) => {
               const free = specialistFreeMaps.get(item.id) ?? new Set<string>()
               const full =
-                !dayFromTemplate(item.availability, selectedDate).closed &&
+                !dayFromTemplate(
+                  item.availability,
+                  selectedDate,
+                  resolvedCadence,
+                ).closed &&
                 slotTimes.every((time) =>
                   rangeIsFree(free, time, stepMinutes),
                 )

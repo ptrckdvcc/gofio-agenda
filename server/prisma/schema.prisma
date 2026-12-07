@@ -19,6 +19,8 @@ model Business {
   openingHours  Json     @default("{\"mode\":\"week\",\"week\":{\"closed\":false,\"windows\":[{\"start\":\"09:00\",\"end\":\"12:00\"},{\"start\":\"13:00\",\"end\":\"18:00\"}]},\"days\":{}}")
   /// Biweekly availability template when no specialists: { "1": { "0": DayHours, … }, "2": {…} }.
   availability  Json?
+  /// How availability repeats: "weekly" (same weekday every week) or "biweekly" (phase 1|2 × weekday).
+  availabilityCadence String @default("biweekly")
   /// Max non-cancelled upcoming appointments a customer may hold at once.
   maxUpcomingAppointments Int @default(1)
   /// Owner-marked holiday / closed calendar days (YYYY-MM-DD), no hours.

@@ -127,6 +127,13 @@ const messages = {
     addSpecialist: 'Añadir especialista',
     editingAvailability: 'Editando',
     availability: 'Disponibilidad',
+    availabilityCadence: 'Repetición',
+    availabilityCadenceWeekly: 'Semanal',
+    availabilityCadenceBiweekly: 'Cada 2 semanas',
+    availabilityCadenceHelpWeekly:
+      'Al editar un día, se actualizan todos los futuros del mismo día de la semana.',
+    availabilityCadenceHelpBiweekly:
+      'Al editar un día, se actualizan los futuros del mismo día de la semana en la misma semana del ciclo (cada 2 semanas).',
     savingAvailability: 'Guardando…',
     availabilityDayClosed: 'Día cerrado (vacaciones). Elige otro día.',
     dayOpen: 'Abrir día',
@@ -370,6 +377,13 @@ const messages = {
     addSpecialist: 'Add specialist',
     editingAvailability: 'Editing',
     availability: 'Availability',
+    availabilityCadence: 'Repeats',
+    availabilityCadenceWeekly: 'Weekly',
+    availabilityCadenceBiweekly: 'Every 2 weeks',
+    availabilityCadenceHelpWeekly:
+      'Editing a day updates all matching future days (same weekday).',
+    availabilityCadenceHelpBiweekly:
+      'Editing a day updates matching future days in the same week of the cycle (same weekday, every other week).',
     savingAvailability: 'Saving…',
     availabilityDayClosed: 'Closed day (holiday). Pick another day.',
     dayOpen: 'Open day',

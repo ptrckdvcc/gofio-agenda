@@ -5,13 +5,18 @@ import {
   listAppointments,
   listMySpecialists,
   saveMyAvailability,
+  updateBusinessProfile,
   updateSpecialist,
   type PublicBusiness,
 } from '../lib/api'
 import {
+  normalizeAvailabilityCadence,
   normalizeAvailabilityTemplate,
+  syncTemplateToWeekly,
   templateFromOpeningHours,
+  type AvailabilityCadence,
   type AvailabilityTemplate,
+  DEFAULT_AVAILABILITY_CADENCE,
 } from '../lib/availability'
 import {
   normalizeClosedDates,
@@ -55,6 +60,11 @@ export function SpecialistsAvailabilityPanel({
         business.openingHours,
       ),
     )
+  const [cadence, setCadence] = useState<AvailabilityCadence>(() =>
+    normalizeAvailabilityCadence(
+      business.availabilityCadence ?? DEFAULT_AVAILABILITY_CADENCE,
+    ),
+  )
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [closedPolicy, setClosedPolicy] = useState<ClosedDaysPolicy>(() => ({
     dates: normalizeClosedDates(business.closedDates),
@@ -119,6 +129,13 @@ export function SpecialistsAvailabilityPanel({
     )
     setSpecialists(mine.specialists)
     setBusinessAvailability(availability)
+    setCadence(
+      normalizeAvailabilityCadence(
+        biz.availabilityCadence ??
+          business.availabilityCadence ??
+          DEFAULT_AVAILABILITY_CADENCE,
+      ),
+    )
     setAppointments(apts.appointments)
     setClosedPolicy({
       dates: normalizeClosedDates(closed.closedDates),
@@ -244,6 +261,42 @@ export function SpecialistsAvailabilityPanel({
     scheduleAvailabilityFlush()
   }
 
+  async function chooseCadence(next: AvailabilityCadence) {
+    const resolved = normalizeAvailabilityCadence(next)
+    if (resolved === cadence) return
+    const previous = cadence
+    setCadence(resolved)
+    setSaving(true)
+    try {
+      const result = await updateBusinessProfile({
+        availabilityCadence: resolved,
+      })
+      const saved = normalizeAvailabilityCadence(
+        result.business.availabilityCadence,
+      )
+      setCadence(saved)
+      if (saved === 'weekly') {
+        const syncedBiz = syncTemplateToWeekly(businessAvailability)
+        setBusinessAvailability(syncedBiz)
+        confirmedBusiness.current = syncedBiz
+        setSpecialists((rows) => {
+          const nextRows = rows.map((row) => ({
+            ...row,
+            availability: syncTemplateToWeekly(row.availability),
+          }))
+          rememberConfirmed(nextRows, syncedBiz)
+          return nextRows
+        })
+      }
+      onBusinessTouch?.()
+    } catch {
+      setCadence(previous)
+      showToast(t('availabilitySaveFailed'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className="specialists-panel">
       <section className="panel slide-up delay-1">
@@ -254,6 +307,8 @@ export function SpecialistsAvailabilityPanel({
           specialists={editorSpecialists}
           appointments={appointments}
           closedPolicy={closedPolicy}
+          cadence={cadence}
+          onCadenceChange={chooseCadence}
           saving={saving}
           onSaveBusiness={queueBusinessAvailability}
           onSaveSpecialist={queueSpecialistAvailability}
