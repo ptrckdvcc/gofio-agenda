@@ -66,6 +66,7 @@ import {
   timelinePxPerMinute,
   type BusyInterval,
 } from '../lib/slots'
+import { specialistsForType } from '../lib/specialists'
 import { specialistColorAt } from '../lib/specialistColors'
 import type { Appointment, AppointmentType, Specialist } from '../lib/types'
 import { BottomSheet } from './BottomSheet'
@@ -415,7 +416,8 @@ export function OwnerAgendaCalendar({
   const freeSpecialistsByTime = useMemo(() => {
     const map = new Map<string, string[]>()
     if (!hasSpecialists || moving || dayClosed || selectedIsHoliday) return map
-    for (const item of specialists) {
+    const eligible = specialistsForType(specialists, selectedType)
+    for (const item of eligible) {
       const windows = windowsForAvailabilityDate(
         templateOf(item.id),
         selectedDate,
@@ -441,6 +443,7 @@ export function OwnerAgendaCalendar({
     dayClosed,
     selectedIsHoliday,
     specialists,
+    selectedType,
     specialistTemplates,
     businessTemplate,
     availabilityCadence,
@@ -628,8 +631,21 @@ export function OwnerAgendaCalendar({
 
   function openSpecialistSheet() {
     if (!viewing || !hasSpecialists || busy) return
+    const typeId =
+      viewing.appointmentTypeId ||
+      appointmentTypes.find((item) => item.title === viewing.service)?.id ||
+      null
+    const type =
+      appointmentTypes.find((item) => item.id === typeId) ?? null
+    const eligible = specialistsForType(specialists, type)
+    const current = viewing.specialistId
     setSheetSpecialistId(
-      viewing.specialistId ?? specialists[0]?.id ?? null,
+      (current && eligible.some((item) => item.id === current)
+        ? current
+        : null) ??
+        eligible[0]?.id ??
+        specialists[0]?.id ??
+        null,
     )
     setSpecialistSheetOpen(true)
   }
@@ -804,10 +820,13 @@ export function OwnerAgendaCalendar({
     setPendingCreate((prev) => {
       if (!prev) return prev
       const nextDuration = type.durationMinutes
+      const eligible = specialistsForType(specialists, type)
       let specialistId = prev.specialistId
       if (hasSpecialists) {
+        const stillAllowed =
+          specialistId && eligible.some((item) => item.id === specialistId)
         const stillFits =
-          specialistId &&
+          stillAllowed &&
           durationFitsCreateSlot(
             prev.time,
             nextDuration,
@@ -816,14 +835,16 @@ export function OwnerAgendaCalendar({
           )
         if (!stillFits) {
           specialistId =
-            specialists.find((item) =>
+            eligible.find((item) =>
               durationFitsCreateSlot(
                 prev.time,
                 nextDuration,
                 prev.date,
                 item.id,
               ),
-            )?.id ?? null
+            )?.id ??
+            eligible[0]?.id ??
+            null
         }
       }
       return {
@@ -846,8 +867,13 @@ export function OwnerAgendaCalendar({
       showToast(t('slotUnavailable'))
       return
     }
+    const eligibleIds = new Set(
+      specialistsForType(specialists, selectedType).map((item) => item.id),
+    )
     const freeIds = hasSpecialists
-      ? freeSpecialistsByTime.get(time) ?? []
+      ? (freeSpecialistsByTime.get(time) ?? []).filter((id) =>
+          eligibleIds.has(id),
+        )
       : []
     if (hasSpecialists && freeIds.length === 0) {
       showToast(t('slotUnavailable'))
@@ -879,7 +905,11 @@ export function OwnerAgendaCalendar({
 
   const createSpecialistOptions = useMemo(() => {
     if (!pendingCreate || !hasSpecialists) return [] as Specialist[]
-    return specialists.filter((item) =>
+    const createType =
+      appointmentTypes.find(
+        (item) => item.id === pendingCreate.appointmentTypeId,
+      ) ?? null
+    return specialistsForType(specialists, createType).filter((item) =>
       durationFitsCreateSlot(
         pendingCreate.time,
         pendingCreate.durationMinutes,
@@ -891,6 +921,7 @@ export function OwnerAgendaCalendar({
     pendingCreate,
     hasSpecialists,
     specialists,
+    appointmentTypes,
     specialistTemplates,
     businessTemplate,
     appointments,
@@ -1050,6 +1081,9 @@ export function OwnerAgendaCalendar({
     viewing?.appointmentTypeId ||
     appointmentTypes.find((item) => item.title === viewing?.service)?.id ||
     null
+  const viewingType =
+    appointmentTypes.find((item) => item.id === viewingTypeId) ?? null
+  const changeSpecialistOptions = specialistsForType(specialists, viewingType)
 
   return (
     <section className="owner-agenda slide-up">
@@ -1429,7 +1463,7 @@ export function OwnerAgendaCalendar({
             </p>
             <section className="type-picker" aria-label={t('pickSpecialist')}>
               <div className="service-row" role="list">
-                {specialists.map((item) => (
+                {changeSpecialistOptions.map((item) => (
                   <button
                     key={item.id}
                     type="button"

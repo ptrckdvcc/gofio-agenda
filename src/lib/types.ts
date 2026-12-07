@@ -26,6 +26,8 @@ export type AppointmentType = {
   durationMinutes: number
   /** Optional price in euro cents (EUR). */
   priceCents?: number | null
+  /** Specialist ids allowed for this type. Empty = all specialists. */
+  specialistIds?: string[]
   sortOrder: number
 }
 

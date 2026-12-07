@@ -2,6 +2,7 @@ import 'dotenv/config'
 import bcrypt from 'bcryptjs'
 import cors from 'cors'
 import express from 'express'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -173,6 +174,7 @@ function publicAppointmentType(item: {
   title: string
   durationMinutes: number
   priceCents: number | null
+  specialistIds?: string[] | null
   sortOrder: number
 }) {
   return {
@@ -180,8 +182,124 @@ function publicAppointmentType(item: {
     title: item.title,
     durationMinutes: item.durationMinutes,
     priceCents: item.priceCents,
+    specialistIds: Array.isArray(item.specialistIds) ? item.specialistIds : [],
     sortOrder: item.sortOrder,
   }
+}
+
+/** Empty mapping = all specialists. Drops unknown ids. */
+function normalizeTypeSpecialistIds(
+  raw: unknown,
+  allowedIds: Set<string>,
+): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  for (const value of raw) {
+    if (typeof value !== 'string' || !allowedIds.has(value)) continue
+    if (!out.includes(value)) out.push(value)
+  }
+  return out
+}
+
+function specialistAllowedForType(
+  specialistId: string | null | undefined,
+  specialistIds: string[] | null | undefined,
+): boolean {
+  if (!specialistId) return true
+  if (!specialistIds || specialistIds.length === 0) return true
+  return specialistIds.includes(specialistId)
+}
+
+type AppointmentTypeRow = {
+  id: string
+  title: string
+  durationMinutes: number
+  priceCents: number | null
+  specialistIds: string[]
+  sortOrder: number
+}
+
+/**
+ * Preview shares Neon and does not migrate. Until prod merge adds
+ * specialistIds, Prisma findMany fails — fall back without the column.
+ */
+async function listAppointmentTypesForBusiness(
+  businessId: string,
+): Promise<AppointmentTypeRow[]> {
+  try {
+    const types = await prisma.appointmentType.findMany({
+      where: { businessId },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    })
+    return types.map((item) => ({
+      id: item.id,
+      title: item.title,
+      durationMinutes: item.durationMinutes,
+      priceCents: item.priceCents,
+      specialistIds: item.specialistIds ?? [],
+      sortOrder: item.sortOrder,
+    }))
+  } catch (err) {
+    console.error('appointment-types prisma failed, legacy fallback', err)
+    const rows = await prisma.$queryRaw<
+      {
+        id: string
+        title: string
+        durationMinutes: number
+        priceCents: number | null
+        sortOrder: number
+      }[]
+    >`
+      SELECT id, title, "durationMinutes", "priceCents", "sortOrder"
+      FROM "AppointmentType"
+      WHERE "businessId" = ${businessId}
+      ORDER BY "sortOrder" ASC, "createdAt" ASC
+    `
+    return rows.map((row) => ({ ...row, specialistIds: [] as string[] }))
+  }
+}
+
+async function findAppointmentTypeForBusiness(
+  businessId: string,
+  id: string,
+): Promise<AppointmentTypeRow | null> {
+  try {
+    const type = await prisma.appointmentType.findFirst({
+      where: { id, businessId },
+    })
+    if (!type) return null
+    return {
+      id: type.id,
+      title: type.title,
+      durationMinutes: type.durationMinutes,
+      priceCents: type.priceCents,
+      specialistIds: type.specialistIds ?? [],
+      sortOrder: type.sortOrder,
+    }
+  } catch (err) {
+    console.error('appointment-type prisma failed, legacy fallback', err)
+    const rows = await prisma.$queryRaw<
+      {
+        id: string
+        title: string
+        durationMinutes: number
+        priceCents: number | null
+        sortOrder: number
+      }[]
+    >`
+      SELECT id, title, "durationMinutes", "priceCents", "sortOrder"
+      FROM "AppointmentType"
+      WHERE id = ${id} AND "businessId" = ${businessId}
+      LIMIT 1
+    `
+    const row = rows[0]
+    return row ? { ...row, specialistIds: [] } : null
+  }
+}
+
+function isMissingSpecialistIdsColumn(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err)
+  return /specialistIds/i.test(message) && /does not exist|Unknown column|P2022/i.test(message)
 }
 
 function publicBusiness(
@@ -507,10 +625,7 @@ app.get('/api/business/me/appointment-types', requireBusiness, async (req, res) 
     res.status(403).json({ error: 'Forbidden' })
     return
   }
-  const types = await prisma.appointmentType.findMany({
-    where: { businessId: req.user.businessId },
-    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-  })
+  const types = await listAppointmentTypesForBusiness(req.user.businessId)
   res.json({
     types: types.map(publicAppointmentType),
   })
@@ -526,27 +641,70 @@ app.post('/api/business/me/appointment-types', requireBusiness, async (req, res)
       title: z.string().min(1).max(80),
       durationMinutes: z.number().int(),
       priceCents: optionalPriceCents,
+      specialistIds: z.array(z.string().min(1)).optional(),
     })
     .safeParse(req.body)
   if (!body.success || !isAllowedDuration(body.data.durationMinutes)) {
     res.status(400).json({ error: 'Invalid payload' })
     return
   }
+  const knownSpecialists = await prisma.specialist.findMany({
+    where: { businessId: req.user.businessId },
+    select: { id: true },
+  })
+  const specialistIds = normalizeTypeSpecialistIds(
+    body.data.specialistIds ?? [],
+    new Set(knownSpecialists.map((item) => item.id)),
+  )
   const count = await prisma.appointmentType.count({
     where: { businessId: req.user.businessId },
   })
-  const created = await prisma.appointmentType.create({
-    data: {
-      businessId: req.user.businessId,
-      title: body.data.title.trim(),
-      durationMinutes: body.data.durationMinutes,
-      priceCents: body.data.priceCents ?? null,
-      sortOrder: count,
-    },
-  })
-  res.status(201).json({
-    type: publicAppointmentType(created),
-  })
+  try {
+    const created = await prisma.appointmentType.create({
+      data: {
+        businessId: req.user.businessId,
+        title: body.data.title.trim(),
+        durationMinutes: body.data.durationMinutes,
+        priceCents: body.data.priceCents ?? null,
+        specialistIds,
+        sortOrder: count,
+      },
+    })
+    res.status(201).json({
+      type: publicAppointmentType(created),
+    })
+  } catch (err) {
+    if (!isMissingSpecialistIdsColumn(err)) throw err
+    if (specialistIds.length > 0) {
+      res.status(503).json({
+        error: 'Specialist mapping needs production migrate',
+      })
+      return
+    }
+    const created = await prisma.$queryRaw<
+      {
+        id: string
+        title: string
+        durationMinutes: number
+        priceCents: number | null
+        sortOrder: number
+      }[]
+    >`
+      INSERT INTO "AppointmentType"
+        (id, "businessId", title, "durationMinutes", "priceCents", "sortOrder", "createdAt", "updatedAt")
+      VALUES
+        (${randomUUID()}, ${req.user.businessId}, ${body.data.title.trim()}, ${body.data.durationMinutes}, ${body.data.priceCents ?? null}, ${count}, NOW(), NOW())
+      RETURNING id, title, "durationMinutes", "priceCents", "sortOrder"
+    `
+    const row = created[0]
+    if (!row) {
+      res.status(500).json({ error: 'Create failed' })
+      return
+    }
+    res.status(201).json({
+      type: publicAppointmentType({ ...row, specialistIds: [] }),
+    })
+  }
 })
 
 app.patch(
@@ -562,6 +720,7 @@ app.patch(
         title: z.string().min(1).max(80).optional(),
         durationMinutes: z.number().int().optional(),
         priceCents: optionalPriceCents,
+        specialistIds: z.array(z.string().min(1)).optional(),
       })
       .safeParse(req.body)
     if (!body.success) {
@@ -575,26 +734,74 @@ app.patch(
       res.status(400).json({ error: 'Invalid duration' })
       return
     }
-    const existing = await prisma.appointmentType.findFirst({
-      where: { id: req.params.id, businessId: req.user.businessId },
-    })
+    const existing = await findAppointmentTypeForBusiness(
+      req.user.businessId,
+      req.params.id,
+    )
     if (!existing) {
       res.status(404).json({ error: 'Not found' })
       return
     }
-    const updated = await prisma.appointmentType.update({
-      where: { id: existing.id },
-      data: {
-        title: body.data.title?.trim() ?? undefined,
-        durationMinutes: body.data.durationMinutes,
-        ...(body.data.priceCents !== undefined
-          ? { priceCents: body.data.priceCents }
-          : {}),
-      },
-    })
-    res.json({
-      type: publicAppointmentType(updated),
-    })
+    let specialistIds: string[] | undefined
+    if (body.data.specialistIds !== undefined) {
+      const knownSpecialists = await prisma.specialist.findMany({
+        where: { businessId: req.user.businessId },
+        select: { id: true },
+      })
+      specialistIds = normalizeTypeSpecialistIds(
+        body.data.specialistIds,
+        new Set(knownSpecialists.map((item) => item.id)),
+      )
+    }
+    try {
+      const updated = await prisma.appointmentType.update({
+        where: { id: existing.id },
+        data: {
+          title: body.data.title?.trim() ?? undefined,
+          durationMinutes: body.data.durationMinutes,
+          ...(body.data.priceCents !== undefined
+            ? { priceCents: body.data.priceCents }
+            : {}),
+          ...(specialistIds !== undefined ? { specialistIds } : {}),
+        },
+      })
+      res.json({
+        type: publicAppointmentType(updated),
+      })
+    } catch (err) {
+      if (!isMissingSpecialistIdsColumn(err)) throw err
+      if (specialistIds !== undefined && specialistIds.length > 0) {
+        res.status(503).json({
+          error: 'Specialist mapping needs production migrate',
+        })
+        return
+      }
+      const nextTitle = body.data.title?.trim() ?? existing.title
+      const nextDuration =
+        body.data.durationMinutes ?? existing.durationMinutes
+      const nextPrice =
+        body.data.priceCents !== undefined
+          ? body.data.priceCents
+          : existing.priceCents
+      await prisma.$executeRaw`
+        UPDATE "AppointmentType"
+        SET
+          title = ${nextTitle},
+          "durationMinutes" = ${nextDuration},
+          "priceCents" = ${nextPrice},
+          "updatedAt" = NOW()
+        WHERE id = ${existing.id}
+      `
+      const refreshed = await findAppointmentTypeForBusiness(
+        req.user.businessId,
+        existing.id,
+      )
+      res.json({
+        type: publicAppointmentType(
+          refreshed ?? { ...existing, specialistIds: [] },
+        ),
+      })
+    }
   },
 )
 
@@ -606,9 +813,10 @@ app.delete(
       res.status(403).json({ error: 'Forbidden' })
       return
     }
-    const existing = await prisma.appointmentType.findFirst({
-      where: { id: req.params.id, businessId: req.user.businessId },
-    })
+    const existing = await findAppointmentTypeForBusiness(
+      req.user.businessId,
+      req.params.id,
+    )
     if (!existing) {
       res.status(404).json({ error: 'Not found' })
       return
@@ -746,6 +954,15 @@ app.delete(
     if (!existing) {
       res.status(404).json({ error: 'Not found' })
       return
+    }
+    try {
+      await prisma.$executeRaw`
+        UPDATE "AppointmentType"
+        SET "specialistIds" = array_remove("specialistIds", ${existing.id})
+        WHERE "businessId" = ${req.user.businessId}
+      `
+    } catch (err) {
+      if (!isMissingSpecialistIdsColumn(err)) throw err
     }
     await prisma.specialist.delete({ where: { id: existing.id } })
     res.json({ ok: true })
@@ -1011,10 +1228,7 @@ app.get('/api/business/:id/specialists', async (req, res) => {
 /** Public cita types for a business (empty → client uses 1h default, no picker). */
 app.get('/api/business/:id/appointment-types', async (req, res) => {
   try {
-    const types = await prisma.appointmentType.findMany({
-      where: { businessId: req.params.id },
-      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-    })
+    const types = await listAppointmentTypesForBusiness(req.params.id)
     res.json({
       types: types.map(publicAppointmentType),
     })
@@ -1277,14 +1491,13 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
   let service = body.data.service?.trim() || 'appointment'
   let durationMinutes: number = DEFAULT_DURATION_MINUTES
   let appointmentTypeId: string | null = null
+  let typeSpecialistIds: string[] = []
 
   if (body.data.appointmentTypeId) {
-    const type = await prisma.appointmentType.findFirst({
-      where: {
-        id: body.data.appointmentTypeId,
-        businessId: req.user.businessId,
-      },
-    })
+    const type = await findAppointmentTypeForBusiness(
+      req.user.businessId,
+      body.data.appointmentTypeId,
+    )
     if (!type) {
       res.status(400).json({ error: 'Unknown appointment type' })
       return
@@ -1292,6 +1505,7 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
     service = type.title
     durationMinutes = type.durationMinutes
     appointmentTypeId = type.id
+    typeSpecialistIds = type.specialistIds ?? []
   } else if (body.data.durationMinutes !== undefined) {
     if (!isAllowedDuration(body.data.durationMinutes)) {
       res.status(400).json({ error: 'Invalid duration' })
@@ -1322,6 +1536,10 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
     }
     if (!specialists.some((item) => item.id === body.data.specialistId)) {
       res.status(400).json({ error: 'Unknown specialist' })
+      return
+    }
+    if (!specialistAllowedForType(body.data.specialistId, typeSpecialistIds)) {
+      res.status(400).json({ error: 'Specialist not allowed for type' })
       return
     }
     specialistId = body.data.specialistId
@@ -1426,14 +1644,13 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
   let service = body.data.service?.trim() || 'appointment'
   let durationMinutes: number = DEFAULT_DURATION_MINUTES
   let appointmentTypeId: string | null = null
+  let typeSpecialistIds: string[] = []
 
   if (body.data.appointmentTypeId) {
-    const type = await prisma.appointmentType.findFirst({
-      where: {
-        id: body.data.appointmentTypeId,
-        businessId: body.data.businessId,
-      },
-    })
+    const type = await findAppointmentTypeForBusiness(
+      body.data.businessId,
+      body.data.appointmentTypeId,
+    )
     if (!type) {
       res.status(400).json({ error: 'Unknown appointment type' })
       return
@@ -1441,6 +1658,7 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
     service = type.title
     durationMinutes = type.durationMinutes
     appointmentTypeId = type.id
+    typeSpecialistIds = type.specialistIds ?? []
   } else if (body.data.durationMinutes !== undefined) {
     if (!isAllowedDuration(body.data.durationMinutes)) {
       res.status(400).json({ error: 'Invalid duration' })
@@ -1490,6 +1708,10 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
     }
     if (!specialists.some((item) => item.id === body.data.specialistId)) {
       res.status(400).json({ error: 'Unknown specialist' })
+      return
+    }
+    if (!specialistAllowedForType(body.data.specialistId, typeSpecialistIds)) {
+      res.status(400).json({ error: 'Specialist not allowed for type' })
       return
     }
     specialistId = body.data.specialistId
@@ -1631,6 +1853,14 @@ app.patch('/api/appointments/:id', requireBusiness, async (req, res) => {
     where: { businessId: req.user.businessId },
     select: { id: true },
   })
+  let typeSpecialistIds: string[] = []
+  if (appointment.appointmentTypeId) {
+    const type = await findAppointmentTypeForBusiness(
+      req.user.businessId,
+      appointment.appointmentTypeId,
+    )
+    typeSpecialistIds = type?.specialistIds ?? []
+  }
   let specialistId: string | null = appointment.specialistId
   if (specialists.length > 0) {
     const requested =
@@ -1643,6 +1873,10 @@ app.patch('/api/appointments/:id', requireBusiness, async (req, res) => {
     }
     if (!specialists.some((item) => item.id === requested)) {
       res.status(400).json({ error: 'Unknown specialist' })
+      return
+    }
+    if (!specialistAllowedForType(requested, typeSpecialistIds)) {
+      res.status(400).json({ error: 'Specialist not allowed for type' })
       return
     }
     specialistId = requested

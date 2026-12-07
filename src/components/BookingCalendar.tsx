@@ -61,6 +61,7 @@ import {
   timelinePxPerMinute,
   type BusyInterval,
 } from '../lib/slots'
+import { specialistsForType } from '../lib/specialists'
 import type {
   Appointment,
   AppointmentType,
@@ -171,11 +172,15 @@ export function BookingCalendar({
   const isGuest = !session
   const todayKey = toDateKey(new Date())
   const hasTypes = appointmentTypes.length > 0
-  const hasSpecialists = specialists.length > 0
   const selectedType =
     appointmentTypes.find((item) => item.id === selectedTypeId) ?? null
+  const eligibleSpecialists = useMemo(
+    () => specialistsForType(specialists, selectedType),
+    [specialists, selectedType],
+  )
+  const hasSpecialists = eligibleSpecialists.length > 0
   const selectedSpecialist =
-    specialists.find((item) => item.id === selectedSpecialistId) ?? null
+    eligibleSpecialists.find((item) => item.id === selectedSpecialistId) ?? null
   const durationMinutes = selectedType?.durationMinutes ?? DEFAULT_DURATION_MINUTES
   const serviceLabel = selectedType?.title ?? business.services[0] ?? 'appointment'
   const displayPriceCents = hasTypes
@@ -319,12 +324,6 @@ export function BookingCalendar({
     const nextSpecialists =
       availability.specialists || business.specialists || []
     setSpecialists(nextSpecialists)
-    setSelectedSpecialistId((current) => {
-      if (current && nextSpecialists.some((item) => item.id === current)) {
-        return current
-      }
-      return nextSpecialists[0]?.id ?? null
-    })
     setBusySlots(
       availability.slots.map((slot) => ({
         date: slot.date,
@@ -361,11 +360,18 @@ export function BookingCalendar({
       normalizeOpenDates(availability.openDates ?? business.openDates ?? []),
     )
     setAppointmentTypes(types.types)
-    setSelectedTypeId((current) => {
-      if (current && types.types.some((item) => item.id === current)) {
+    const nextType =
+      (selectedTypeId &&
+        types.types.find((item) => item.id === selectedTypeId)) ||
+      types.types[0] ||
+      null
+    setSelectedTypeId(nextType?.id ?? null)
+    const eligible = specialistsForType(nextSpecialists, nextType)
+    setSelectedSpecialistId((current) => {
+      if (current && eligible.some((item) => item.id === current)) {
         return current
       }
-      return types.types[0]?.id ?? null
+      return eligible[0]?.id ?? null
     })
     if (session) {
       const mine = await listAppointments()
@@ -787,7 +793,7 @@ export function BookingCalendar({
           aria-label={t('pickSpecialist')}
         >
           <div className="service-row" role="list">
-            {specialists.map((item) => (
+            {eligibleSpecialists.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -819,6 +825,16 @@ export function BookingCalendar({
                 disabled={atAppointmentLimit}
                 onClick={() => {
                   setSelectedTypeId(item.id)
+                  const nextEligible = specialistsForType(specialists, item)
+                  setSelectedSpecialistId((current) => {
+                    if (
+                      current &&
+                      nextEligible.some((row) => row.id === current)
+                    ) {
+                      return current
+                    }
+                    return nextEligible[0]?.id ?? null
+                  })
                   setSelectedTime(null)
                   setConfirming(false)
                 }}

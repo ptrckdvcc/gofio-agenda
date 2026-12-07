@@ -75,6 +75,8 @@ model AppointmentType {
   durationMinutes Int
   /// Optional price in euro cents (EUR).
   priceCents      Int?
+  /// Specialist ids allowed for this type. Empty = all specialists.
+  specialistIds   String[] @default([])
   sortOrder       Int      @default(0)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt

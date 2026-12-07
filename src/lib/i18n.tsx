@@ -83,6 +83,10 @@ const messages = {
     typeDuration: 'Duración',
     typePrice: 'Precio (€)',
     typePriceInvalid: 'Introduce un precio válido en euros (ej. 25 o 25,50).',
+    typeSpecialists: 'Especialistas',
+    typeSpecialistsHelp:
+      'Elige quién puede hacer este tipo. Si no marcas ninguno, vale para todos.',
+    typeSpecialistsAll: 'Todos los especialistas',
     addType: 'Añadir tipo',
     renameType: 'Editar',
     saveRename: 'Guardar',
@@ -341,6 +345,10 @@ const messages = {
     typeDuration: 'Duration',
     typePrice: 'Price (€)',
     typePriceInvalid: 'Enter a valid price in euros (e.g. 25 or 25.50).',
+    typeSpecialists: 'Specialists',
+    typeSpecialistsHelp:
+      'Choose who can do this type. Leave none selected for everyone.',
+    typeSpecialistsAll: 'All specialists',
     addType: 'Add type',
     renameType: 'Edit',
     saveRename: 'Save',

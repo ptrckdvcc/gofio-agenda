@@ -906,6 +906,15 @@ a.eyebrow--link:focus-visible {
   color: var(--ink);
 }
 
+.type-specialist-picker {
+  display: grid;
+  gap: 8px;
+}
+
+.type-specialist-picker .service-row {
+  flex-wrap: wrap;
+}
+
 .hours-editor {
   display: grid;
   gap: 14px;

@@ -294,6 +294,7 @@ export function createAppointmentType(input: {
   title: string
   durationMinutes: number
   priceCents?: number | null
+  specialistIds?: string[]
 }) {
   return request<{ type: AppointmentType }>(
     '/api/business/me/appointment-types',
@@ -310,6 +311,7 @@ export function updateAppointmentType(
     title?: string
     durationMinutes?: number
     priceCents?: number | null
+    specialistIds?: string[]
   },
 ) {
   return request<{ type: AppointmentType }>(
