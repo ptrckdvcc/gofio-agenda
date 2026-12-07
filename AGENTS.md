@@ -43,7 +43,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Seed: crea attività dimostrativa "Studio Teal"
 - `Business.slotStartIntervalMinutes` (15|30|60, default 60): cadenza di inizio citas su booking + agenda; indipendente dalla durata dei tipi
 - Disponibilidad cadence (`weekly` | `biweekly`, default `biweekly`) is stored inside `Business.availability` JSON as `"cadence"` (no separate column — previews share Neon and cannot migrate)
-- `AppointmentType.specialistIds` (`String[]`, default `[]`): specialists allowed for that cita type; empty = all. Needs a prod migrate on merge (no JSON field existed on the type to embed into)
+- `AppointmentType.specialistIds` (`String[]`, default `[]`): specialists allowed for that cita type; empty = all. Needs a prod migrate on merge (no JSON field existed on the type to embed into). Preview API falls back to reading types without that column (mapping writes with a non-empty list return 503 until merge)
 
 ## Flusso di lavoro
 
