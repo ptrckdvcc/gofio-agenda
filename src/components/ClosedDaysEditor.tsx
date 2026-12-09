@@ -439,8 +439,8 @@ export function ClosedDaysEditor({ onSaved }: Props) {
   }
 
   return (
-    <section className="panel slide-up closed-days">
-      <h2>{t('vacationsClosed')}</h2>
+    <section className="panel closed-days">
+      <h3>{t('vacationsClosed')}</h3>
       <p className="muted">{t('vacationsClosedHelp')}</p>
 
       <div
