@@ -1065,6 +1065,7 @@ a.eyebrow--link:focus-visible {
   gap: 6px;
   flex-shrink: 0;
   text-align: right;
+  font-size: 0.8rem;
 }
 
 .owner-agenda {
