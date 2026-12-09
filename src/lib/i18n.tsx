@@ -232,7 +232,19 @@ const messages = {
     langEn: 'EN',
     langLabel: 'Idioma',
     settings: 'Ajustes',
-    businessProfile: 'Negocio',
+    settingsSectionBusiness: 'Negocio',
+    settingsSectionBusinessHelp:
+      'Datos del estudio, teléfono de acceso y WhatsApp.',
+    settingsSectionHours: 'Horarios',
+    settingsSectionHoursHelp:
+      'Días cerrados e intervalo de inicio de citas en el calendario.',
+    settingsSectionSpecialists: 'Especialistas',
+    settingsSectionSpecialistsHelp:
+      'Quién atiende en tu estudio y su disponibilidad.',
+    settingsSectionBookings: 'Reservas',
+    settingsSectionBookingsHelp:
+      'Tipos de cita, precios y límite de citas por cliente.',
+    businessProfile: 'Perfil',
     businessName: 'Nombre',
     businessAddress: 'Dirección',
     businessAddressHelp: 'Se muestra en la cabecera y abre Google Maps.',
@@ -493,7 +505,19 @@ const messages = {
     langEn: 'EN',
     langLabel: 'Language',
     settings: 'Settings',
-    businessProfile: 'Business',
+    settingsSectionBusiness: 'Business',
+    settingsSectionBusinessHelp:
+      'Studio details, sign-in phone, and WhatsApp.',
+    settingsSectionHours: 'Hours',
+    settingsSectionHoursHelp:
+      'Closed days and how often appointments can start on the calendar.',
+    settingsSectionSpecialists: 'Specialists',
+    settingsSectionSpecialistsHelp:
+      'Who works at your studio and their availability.',
+    settingsSectionBookings: 'Bookings',
+    settingsSectionBookingsHelp:
+      'Appointment types, prices, and the per-customer booking limit.',
+    businessProfile: 'Profile',
     businessName: 'Name',
     businessAddress: 'Address',
     businessAddressHelp: 'Shown in the header and opens Google Maps.',

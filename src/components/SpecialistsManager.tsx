@@ -179,8 +179,8 @@ export function SpecialistsManager({ business, onBusinessTouch }: Props) {
   }
 
   return (
-    <section className="panel slide-up">
-      <h2>{t('specialists')}</h2>
+    <section className="panel">
+      <h3>{t('specialists')}</h3>
       {loadError ? <p className="form-error">{loadError}</p> : null}
 
       {specialists.length > 0 ? (

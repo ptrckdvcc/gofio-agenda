@@ -299,8 +299,8 @@ export function SpecialistsAvailabilityPanel({
 
   return (
     <div className="specialists-panel">
-      <section className="panel slide-up delay-1">
-        <h2>{t('availability')}</h2>
+      <section className="panel">
+        <h3>{t('availability')}</h3>
         {loadError ? <p className="form-error">{loadError}</p> : null}
         <AvailabilityEditor
           businessAvailability={businessAvailability}

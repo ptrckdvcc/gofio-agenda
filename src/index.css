@@ -165,9 +165,35 @@ img {
   gap: 12px;
 }
 
-.panel h2 {
+.panel h2,
+.panel h3 {
   margin: 0;
   font-size: 1.15rem;
+}
+
+.settings-section {
+  display: grid;
+  gap: 14px;
+}
+
+.settings-section__intro {
+  display: grid;
+  gap: 6px;
+  padding: 2px 2px 0;
+}
+
+.settings-section__intro h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.4rem;
+  letter-spacing: -0.02em;
+  color: var(--brand-dark);
+}
+
+.settings-section__intro p {
+  margin: 0;
+  max-width: 22rem;
+  line-height: 1.4;
 }
 
 .field {
