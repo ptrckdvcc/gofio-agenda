@@ -11,7 +11,7 @@ import {
   updateBusinessProfile,
   type PublicBusiness,
 } from '../lib/api'
-import { useLocale } from '../lib/i18n'
+import { useLocale, type MessageKey } from '../lib/i18n'
 import { CALLING_PREFIXES } from '../lib/phone'
 import {
   parsePriceInput,
@@ -40,6 +40,35 @@ import { Toast } from './Toast'
 
 /** Placeholder only — never a real token; keeps the password field non-empty when saved. */
 const ACCESS_TOKEN_MASK = '************'
+
+type SettingsPanel = 'hub' | 'business' | 'hours' | 'specialists' | 'bookings'
+
+const SETTINGS_HUB_ITEMS: {
+  id: Exclude<SettingsPanel, 'hub'>
+  title: MessageKey
+  help: MessageKey
+}[] = [
+  {
+    id: 'business',
+    title: 'settingsSectionBusiness',
+    help: 'settingsSectionBusinessHelp',
+  },
+  {
+    id: 'hours',
+    title: 'settingsSectionHours',
+    help: 'settingsSectionHoursHelp',
+  },
+  {
+    id: 'specialists',
+    title: 'settingsSectionSpecialists',
+    help: 'settingsSectionSpecialistsHelp',
+  },
+  {
+    id: 'bookings',
+    title: 'settingsSectionBookings',
+    help: 'settingsSectionBookingsHelp',
+  },
+]
 
 type Props = {
   business: PublicBusiness
@@ -107,6 +136,7 @@ export function BusinessSettings({
       ),
     )
   const [closedDaysRevision, setClosedDaysRevision] = useState(0)
+  const [panel, setPanel] = useState<SettingsPanel>('hub')
 
   function showSavedTokenMask() {
     setAccessToken(ACCESS_TOKEN_MASK)
@@ -456,449 +486,501 @@ export function BusinessSettings({
     }
   }
 
+  const activeHubItem =
+    panel === 'hub'
+      ? null
+      : SETTINGS_HUB_ITEMS.find((item) => item.id === panel) ?? null
+
+  function handleHeaderBack() {
+    if (panel === 'hub') onBack()
+    else setPanel('hub')
+  }
+
   return (
     <main className="screen business">
       <header className="calendar__top fade-in">
         <div>
-          <button type="button" className="back-btn" onClick={onBack} aria-label={t('back')}>
+          <button
+            type="button"
+            className="back-btn"
+            onClick={handleHeaderBack}
+            aria-label={t('back')}
+          >
             ←
           </button>
-          <h1 style={{ marginTop: 14 }}>{t('settings')}</h1>
+          <h1 style={{ marginTop: 14 }}>
+            {activeHubItem ? t(activeHubItem.title) : t('settings')}
+          </h1>
+          {activeHubItem ? (
+            <p className="muted settings-panel__help">{t(activeHubItem.help)}</p>
+          ) : null}
         </div>
       </header>
 
-      <section className="settings-section slide-up" aria-labelledby="settings-negocio">
-        <header className="settings-section__intro">
-          <h2 id="settings-negocio">{t('settingsSectionBusiness')}</h2>
-          <p className="muted">{t('settingsSectionBusinessHelp')}</p>
-        </header>
-
-        <section className="panel">
-          <h3>{t('businessProfile')}</h3>
-          <form
-            className="type-admin-form"
-            onSubmit={(e) => void handleSaveProfile(e)}
-          >
-            <label className="field">
-              <span>{t('businessName')}</span>
-              <input
-                type="text"
-                maxLength={120}
-                autoComplete="organization"
-                value={profileName}
-                onChange={(e) => {
-                  setProfileName(e.target.value)
-                  setProfileError('')
-                }}
-              />
-            </label>
-            <label className="field">
-              <span>{t('businessAddress')}</span>
-              <input
-                type="text"
-                maxLength={200}
-                autoComplete="street-address"
-                value={profileAddress}
-                onChange={(e) => setProfileAddress(e.target.value)}
-              />
-            </label>
-            <p className="muted">{t('businessAddressHelp')}</p>
-            {profileError ? <p className="form-error">{profileError}</p> : null}
-            <button type="submit" className="btn btn--primary">
-              {t('saveProfile')}
+      {panel === 'hub' ? (
+        <nav className="settings-hub slide-up" aria-label={t('settings')}>
+          {SETTINGS_HUB_ITEMS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="settings-hub__item"
+              onClick={() => setPanel(item.id)}
+            >
+              <span className="settings-hub__item-copy">
+                <span className="settings-hub__item-title">{t(item.title)}</span>
+                <span className="settings-hub__item-help">{t(item.help)}</span>
+              </span>
+              <span className="settings-hub__item-chevron" aria-hidden="true">
+                ›
+              </span>
             </button>
-          </form>
-        </section>
+          ))}
+        </nav>
+      ) : null}
 
-        <section className="panel">
-          <h3>{t('ownerPhone')}</h3>
-          <p className="muted">{t('ownerPhoneHelp')}</p>
-          {editingPhone ? (
-            <form className="owner-phone-edit" onSubmit={(e) => void handleSavePhone(e)}>
+      {panel === 'business' ? (
+        <div className="settings-section slide-up">
+          <section className="panel">
+            <h3>{t('businessProfile')}</h3>
+            <form
+              className="type-admin-form"
+              onSubmit={(e) => void handleSaveProfile(e)}
+            >
               <label className="field">
-                <span>{t('phone')}</span>
+                <span>{t('businessName')}</span>
                 <input
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  autoFocus
-                  value={phoneDraft}
+                  type="text"
+                  maxLength={120}
+                  autoComplete="organization"
+                  value={profileName}
                   onChange={(e) => {
-                    setPhoneDraft(e.target.value)
-                    setPhoneError('')
+                    setProfileName(e.target.value)
+                    setProfileError('')
                   }}
                 />
               </label>
-              {phoneError ? <p className="form-error">{phoneError}</p> : null}
-              <div className="owner-phone-edit__actions">
-                <button type="submit" className="btn btn--primary">
-                  {t('saveName')}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={() => {
-                    setEditingPhone(false)
-                    setPhoneError('')
-                  }}
-                >
-                  {t('cancel')}
-                </button>
-              </div>
+              <label className="field">
+                <span>{t('businessAddress')}</span>
+                <input
+                  type="text"
+                  maxLength={200}
+                  autoComplete="street-address"
+                  value={profileAddress}
+                  onChange={(e) => setProfileAddress(e.target.value)}
+                />
+              </label>
+              <p className="muted">{t('businessAddressHelp')}</p>
+              {profileError ? <p className="form-error">{profileError}</p> : null}
+              <button type="submit" className="btn btn--primary">
+                {t('saveProfile')}
+              </button>
             </form>
-          ) : (
-            <div className="owner-phone-row">
-              <p className="owner-phone-row__value">{formatOwnerPhone(ownerPhone)}</p>
-              <button type="button" className="linkish" onClick={startEditPhone}>
-                {t('editName')}
-              </button>
-            </div>
-          )}
-        </section>
+          </section>
 
-        <section className="panel">
-          <h3>{t('whatsappCloud')}</h3>
-          <form
-            className="whatsapp-cloud-form"
-            onSubmit={(e) => void handleSaveWhatsApp(e)}
-          >
-            <label className="field">
-              <span>{t('waPhoneNumberId')}</span>
-              <input
-                type="text"
-                autoComplete="off"
-                spellCheck={false}
-                disabled={whatsappLocked}
-                value={phoneNumberId}
-                onChange={(e) => setPhoneNumberId(e.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>{t('waAccessToken')}</span>
-              <input
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                disabled={whatsappLocked}
-                value={accessToken}
-                placeholder={hasAccessToken ? '***…' : undefined}
-                onChange={(e) => onAccessTokenChange(e.target.value)}
-                onFocus={(e) => {
-                  if (tokenIsMask && !whatsappLocked) e.currentTarget.select()
-                }}
-              />
-            </label>
-            <div className="whatsapp-cloud-actions">
-              <button
-                type="submit"
-                className="btn btn--primary"
-                disabled={
-                  whatsappLocked ||
-                  !phoneNumberId.trim() ||
-                  (!tokenIsMask && !accessToken.trim() && !hasAccessToken)
-                }
+          <section className="panel">
+            <h3>{t('ownerPhone')}</h3>
+            <p className="muted">{t('ownerPhoneHelp')}</p>
+            {editingPhone ? (
+              <form
+                className="owner-phone-edit"
+                onSubmit={(e) => void handleSavePhone(e)}
               >
-                {t('saveWhatsApp')}
-              </button>
-              {whatsappLocked ? (
+                <label className="field">
+                  <span>{t('phone')}</span>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    autoFocus
+                    value={phoneDraft}
+                    onChange={(e) => {
+                      setPhoneDraft(e.target.value)
+                      setPhoneError('')
+                    }}
+                  />
+                </label>
+                {phoneError ? <p className="form-error">{phoneError}</p> : null}
+                <div className="owner-phone-edit__actions">
+                  <button type="submit" className="btn btn--primary">
+                    {t('saveName')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    onClick={() => {
+                      setEditingPhone(false)
+                      setPhoneError('')
+                    }}
+                  >
+                    {t('cancel')}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="owner-phone-row">
+                <p className="owner-phone-row__value">
+                  {formatOwnerPhone(ownerPhone)}
+                </p>
                 <button
                   type="button"
                   className="linkish"
-                  onClick={() => setWhatsappEditing(true)}
+                  onClick={startEditPhone}
                 >
                   {t('editName')}
                 </button>
-              ) : null}
-            </div>
-          </form>
-        </section>
+              </div>
+            )}
+          </section>
 
-        <section className="panel">
-          <h3>{t('callingPrefix')}</h3>
-          <p className="muted">{t('callingPrefixHelp')}</p>
-          <div className="prefix-list" role="listbox" aria-label={t('callingPrefix')}>
-            {CALLING_PREFIXES.map((item) => {
-              const active = selected === item.code
-              return (
+          <section className="panel">
+            <h3>{t('whatsappCloud')}</h3>
+            <form
+              className="whatsapp-cloud-form"
+              onSubmit={(e) => void handleSaveWhatsApp(e)}
+            >
+              <label className="field">
+                <span>{t('waPhoneNumberId')}</span>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={whatsappLocked}
+                  value={phoneNumberId}
+                  onChange={(e) => setPhoneNumberId(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>{t('waAccessToken')}</span>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={whatsappLocked}
+                  value={accessToken}
+                  placeholder={hasAccessToken ? '***…' : undefined}
+                  onChange={(e) => onAccessTokenChange(e.target.value)}
+                  onFocus={(e) => {
+                    if (tokenIsMask && !whatsappLocked) e.currentTarget.select()
+                  }}
+                />
+              </label>
+              <div className="whatsapp-cloud-actions">
                 <button
-                  key={item.code}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  className={`prefix-option ${active ? 'is-active' : ''}`}
-                  onClick={() => void choose(item.code)}
-                >
-                  <span className="prefix-option__code">+{item.code}</span>
-                  <span className="prefix-option__name">{t(item.nameKey)}</span>
-                  {active ? <span className="prefix-option__check">✓</span> : null}
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      </section>
-
-      <section className="settings-section slide-up delay-1" aria-labelledby="settings-horarios">
-        <header className="settings-section__intro">
-          <h2 id="settings-horarios">{t('settingsSectionHours')}</h2>
-          <p className="muted">{t('settingsSectionHoursHelp')}</p>
-        </header>
-
-        <ClosedDaysEditor
-          onSaved={() => {
-            flashSaved()
-            setClosedDaysRevision((n) => n + 1)
-          }}
-        />
-
-        <section className="panel">
-          <h3>{t('slotStartInterval')}</h3>
-          <p className="muted">{t('slotStartIntervalHelp')}</p>
-          <div
-            className="availability-step"
-            role="listbox"
-            aria-label={t('slotStartInterval')}
-          >
-            {SLOT_START_INTERVAL_OPTIONS.map((step) => {
-              const active = slotStartInterval === step
-              return (
-                <button
-                  key={step}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  className={`chip ${active ? 'is-active' : ''}`}
-                  onClick={() => void chooseSlotStartInterval(step)}
-                >
-                  <span className="chip__title">{slotStartIntervalLabel(step)}</span>
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      </section>
-
-      <section className="settings-section slide-up delay-1" aria-labelledby="settings-especialistas">
-        <header className="settings-section__intro">
-          <h2 id="settings-especialistas">{t('settingsSectionSpecialists')}</h2>
-          <p className="muted">{t('settingsSectionSpecialistsHelp')}</p>
-        </header>
-
-        <SpecialistsManager business={business} onBusinessTouch={flashSaved} />
-
-        <SpecialistsAvailabilityPanel
-          business={business}
-          onBusinessTouch={flashSaved}
-          closedDaysRevision={closedDaysRevision}
-        />
-      </section>
-
-      <section className="settings-section slide-up delay-1" aria-labelledby="settings-reservas">
-        <header className="settings-section__intro">
-          <h2 id="settings-reservas">{t('settingsSectionBookings')}</h2>
-          <p className="muted">{t('settingsSectionBookingsHelp')}</p>
-        </header>
-
-        <section className="panel">
-          <h3>{t('maxUpcomingAppointments')}</h3>
-          <p className="muted">{t('maxUpcomingAppointmentsHelp')}</p>
-          <form
-            className="type-admin-form"
-            onSubmit={(e) => void handleSaveMaxUpcoming(e)}
-          >
-            <label className="field">
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={20}
-                step={1}
-                aria-label={t('maxUpcomingAppointments')}
-                value={maxUpcoming}
-                onChange={(e) => {
-                  setMaxUpcoming(Number(e.target.value))
-                  setMaxUpcomingError('')
-                }}
-              />
-            </label>
-            {maxUpcomingError ? (
-              <p className="form-error">{maxUpcomingError}</p>
-            ) : null}
-            <button type="submit" className="btn btn--primary">
-              {t('saveMaxUpcoming')}
-            </button>
-          </form>
-        </section>
-
-        <section className="panel">
-          <h3>{t('appointmentTypes')}</h3>
-          <p className="muted">{t('appointmentTypesHelp')}</p>
-          {types.length === 0 ? (
-            <p className="muted empty-state">{t('noTypesYet')}</p>
-          ) : (
-            <ul className="type-admin-list">
-              {types.map((item) => (
-                <li
-                  key={item.id}
-                  className={
-                    renamingTypeId === item.id ? 'is-renaming' : undefined
+                  type="submit"
+                  className="btn btn--primary"
+                  disabled={
+                    whatsappLocked ||
+                    !phoneNumberId.trim() ||
+                    (!tokenIsMask && !accessToken.trim() && !hasAccessToken)
                   }
                 >
-                  {renamingTypeId === item.id ? (
-                    <form
-                      className="type-rename-form"
-                      onSubmit={(e) => void handleRenameType(e)}
-                    >
-                      <label className="field">
-                        <span>{t('typeTitle')}</span>
-                        <input
-                          type="text"
-                          maxLength={80}
-                          autoFocus
-                          value={renameDraft}
-                          onChange={(e) => {
-                            setRenameDraft(e.target.value)
-                            setRenameError('')
-                          }}
-                        />
-                      </label>
-                      <label className="field">
-                        <span>{t('typePrice')}</span>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          autoComplete="off"
-                          value={renamePriceDraft}
-                          onChange={(e) => {
-                            setRenamePriceDraft(e.target.value)
-                            setRenameError('')
-                          }}
-                        />
-                      </label>
-                      {renderTypeSpecialistPicker(
-                        renameSpecialistIds,
-                        setRenameSpecialistIds,
-                      )}
-                      {renameError ? (
-                        <p className="form-error">{renameError}</p>
-                      ) : null}
-                      <div className="type-admin-actions">
-                        <button type="submit" className="btn btn--primary">
-                          {t('saveRename')}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--ghost"
-                          onClick={cancelRenameType}
-                        >
-                          {t('cancel')}
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <>
-                      <div>
-                        <strong>{item.title}</strong>
-                        <span>{typeMetaLabel(item)}</span>
-                      </div>
-                      <div className="type-admin-actions">
-                        <button
-                          type="button"
-                          className="linkish"
-                          onClick={() => startRenameType(item)}
-                        >
-                          {t('renameType')}
-                        </button>
-                        <button
-                          type="button"
-                          className="linkish linkish--danger"
-                          onClick={() => void handleDeleteType(item.id)}
-                        >
-                          {t('deleteType')}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <form className="type-admin-form" onSubmit={(e) => void handleAddType(e)}>
-            <label className="field">
-              <span>{t('typeTitle')}</span>
-              <input
-                type="text"
-                maxLength={80}
-                value={typeTitle}
-                onChange={(e) => {
-                  setTypeTitle(e.target.value)
-                  setTypeError('')
-                }}
-              />
-            </label>
-            <label className="field">
-              <span>{t('typeDuration')}</span>
-              <select
-                value={typeDuration}
-                onChange={(e) => setTypeDuration(Number(e.target.value))}
-              >
-                {DURATION_OPTIONS.map((mins) => (
-                  <option key={mins} value={mins}>
-                    {formatDurationLabel(mins, locale)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>{t('typePrice')}</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={typePrice}
-                onChange={(e) => {
-                  setTypePrice(e.target.value)
-                  setTypeError('')
-                }}
-              />
-            </label>
-            {renderTypeSpecialistPicker(typeSpecialistIds, setTypeSpecialistIds)}
-            {typeError ? <p className="form-error">{typeError}</p> : null}
-            <button type="submit" className="btn btn--primary">
-              {t('addType')}
-            </button>
-          </form>
-        </section>
+                  {t('saveWhatsApp')}
+                </button>
+                {whatsappLocked ? (
+                  <button
+                    type="button"
+                    className="linkish"
+                    onClick={() => setWhatsappEditing(true)}
+                  >
+                    {t('editName')}
+                  </button>
+                ) : null}
+              </div>
+            </form>
+          </section>
 
-        <section className="panel">
-          <h3>{t('defaultPrice')}</h3>
-          <p className="muted">{t('defaultPriceHelp')}</p>
-          <form
-            className="type-admin-form"
-            onSubmit={(e) => void handleSaveDefaultPrice(e)}
-          >
-            <label className="field">
-              <span>{t('typePrice')}</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={defaultPrice}
-                onChange={(e) => {
-                  setDefaultPrice(e.target.value)
-                  setDefaultPriceError('')
-                }}
-              />
-            </label>
-            {defaultPriceError ? (
-              <p className="form-error">{defaultPriceError}</p>
-            ) : null}
-            <button type="submit" className="btn btn--primary">
-              {t('saveDefaultPrice')}
-            </button>
-          </form>
-        </section>
-      </section>
+          <section className="panel">
+            <h3>{t('callingPrefix')}</h3>
+            <p className="muted">{t('callingPrefixHelp')}</p>
+            <div
+              className="prefix-list"
+              role="listbox"
+              aria-label={t('callingPrefix')}
+            >
+              {CALLING_PREFIXES.map((item) => {
+                const active = selected === item.code
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    className={`prefix-option ${active ? 'is-active' : ''}`}
+                    onClick={() => void choose(item.code)}
+                  >
+                    <span className="prefix-option__code">+{item.code}</span>
+                    <span className="prefix-option__name">{t(item.nameKey)}</span>
+                    {active ? (
+                      <span className="prefix-option__check">✓</span>
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      {panel === 'hours' ? (
+        <div className="settings-section slide-up">
+          <ClosedDaysEditor
+            onSaved={() => {
+              flashSaved()
+              setClosedDaysRevision((n) => n + 1)
+            }}
+          />
+
+          <section className="panel">
+            <h3>{t('slotStartInterval')}</h3>
+            <p className="muted">{t('slotStartIntervalHelp')}</p>
+            <div
+              className="availability-step"
+              role="listbox"
+              aria-label={t('slotStartInterval')}
+            >
+              {SLOT_START_INTERVAL_OPTIONS.map((step) => {
+                const active = slotStartInterval === step
+                return (
+                  <button
+                    key={step}
+                    type="button"
+                    role="option"
+                    aria-selected={active}
+                    className={`chip ${active ? 'is-active' : ''}`}
+                    onClick={() => void chooseSlotStartInterval(step)}
+                  >
+                    <span className="chip__title">
+                      {slotStartIntervalLabel(step)}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      {panel === 'specialists' ? (
+        <div className="settings-section slide-up">
+          <SpecialistsManager business={business} onBusinessTouch={flashSaved} />
+
+          <SpecialistsAvailabilityPanel
+            business={business}
+            onBusinessTouch={flashSaved}
+            closedDaysRevision={closedDaysRevision}
+          />
+        </div>
+      ) : null}
+
+      {panel === 'bookings' ? (
+        <div className="settings-section slide-up">
+          <section className="panel">
+            <h3>{t('maxUpcomingAppointments')}</h3>
+            <p className="muted">{t('maxUpcomingAppointmentsHelp')}</p>
+            <form
+              className="type-admin-form"
+              onSubmit={(e) => void handleSaveMaxUpcoming(e)}
+            >
+              <label className="field">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={20}
+                  step={1}
+                  aria-label={t('maxUpcomingAppointments')}
+                  value={maxUpcoming}
+                  onChange={(e) => {
+                    setMaxUpcoming(Number(e.target.value))
+                    setMaxUpcomingError('')
+                  }}
+                />
+              </label>
+              {maxUpcomingError ? (
+                <p className="form-error">{maxUpcomingError}</p>
+              ) : null}
+              <button type="submit" className="btn btn--primary">
+                {t('saveMaxUpcoming')}
+              </button>
+            </form>
+          </section>
+
+          <section className="panel">
+            <h3>{t('appointmentTypes')}</h3>
+            <p className="muted">{t('appointmentTypesHelp')}</p>
+            {types.length === 0 ? (
+              <p className="muted empty-state">{t('noTypesYet')}</p>
+            ) : (
+              <ul className="type-admin-list">
+                {types.map((item) => (
+                  <li
+                    key={item.id}
+                    className={
+                      renamingTypeId === item.id ? 'is-renaming' : undefined
+                    }
+                  >
+                    {renamingTypeId === item.id ? (
+                      <form
+                        className="type-rename-form"
+                        onSubmit={(e) => void handleRenameType(e)}
+                      >
+                        <label className="field">
+                          <span>{t('typeTitle')}</span>
+                          <input
+                            type="text"
+                            maxLength={80}
+                            autoFocus
+                            value={renameDraft}
+                            onChange={(e) => {
+                              setRenameDraft(e.target.value)
+                              setRenameError('')
+                            }}
+                          />
+                        </label>
+                        <label className="field">
+                          <span>{t('typePrice')}</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            value={renamePriceDraft}
+                            onChange={(e) => {
+                              setRenamePriceDraft(e.target.value)
+                              setRenameError('')
+                            }}
+                          />
+                        </label>
+                        {renderTypeSpecialistPicker(
+                          renameSpecialistIds,
+                          setRenameSpecialistIds,
+                        )}
+                        {renameError ? (
+                          <p className="form-error">{renameError}</p>
+                        ) : null}
+                        <div className="type-admin-actions">
+                          <button type="submit" className="btn btn--primary">
+                            {t('saveRename')}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--ghost"
+                            onClick={cancelRenameType}
+                          >
+                            {t('cancel')}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <div>
+                          <strong>{item.title}</strong>
+                          <span>{typeMetaLabel(item)}</span>
+                        </div>
+                        <div className="type-admin-actions">
+                          <button
+                            type="button"
+                            className="linkish"
+                            onClick={() => startRenameType(item)}
+                          >
+                            {t('renameType')}
+                          </button>
+                          <button
+                            type="button"
+                            className="linkish linkish--danger"
+                            onClick={() => void handleDeleteType(item.id)}
+                          >
+                            {t('deleteType')}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form
+              className="type-admin-form"
+              onSubmit={(e) => void handleAddType(e)}
+            >
+              <label className="field">
+                <span>{t('typeTitle')}</span>
+                <input
+                  type="text"
+                  maxLength={80}
+                  value={typeTitle}
+                  onChange={(e) => {
+                    setTypeTitle(e.target.value)
+                    setTypeError('')
+                  }}
+                />
+              </label>
+              <label className="field">
+                <span>{t('typeDuration')}</span>
+                <select
+                  value={typeDuration}
+                  onChange={(e) => setTypeDuration(Number(e.target.value))}
+                >
+                  {DURATION_OPTIONS.map((mins) => (
+                    <option key={mins} value={mins}>
+                      {formatDurationLabel(mins, locale)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>{t('typePrice')}</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={typePrice}
+                  onChange={(e) => {
+                    setTypePrice(e.target.value)
+                    setTypeError('')
+                  }}
+                />
+              </label>
+              {renderTypeSpecialistPicker(
+                typeSpecialistIds,
+                setTypeSpecialistIds,
+              )}
+              {typeError ? <p className="form-error">{typeError}</p> : null}
+              <button type="submit" className="btn btn--primary">
+                {t('addType')}
+              </button>
+            </form>
+          </section>
+
+          <section className="panel">
+            <h3>{t('defaultPrice')}</h3>
+            <p className="muted">{t('defaultPriceHelp')}</p>
+            <form
+              className="type-admin-form"
+              onSubmit={(e) => void handleSaveDefaultPrice(e)}
+            >
+              <label className="field">
+                <span>{t('typePrice')}</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={defaultPrice}
+                  onChange={(e) => {
+                    setDefaultPrice(e.target.value)
+                    setDefaultPriceError('')
+                  }}
+                />
+              </label>
+              {defaultPriceError ? (
+                <p className="form-error">{defaultPriceError}</p>
+              ) : null}
+              <button type="submit" className="btn btn--primary">
+                {t('saveDefaultPrice')}
+              </button>
+            </form>
+          </section>
+        </div>
+      ) : null}
 
       {saved ? <Toast message={t('settingsSaved')} /> : null}
     </main>
