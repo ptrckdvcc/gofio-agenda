@@ -1491,7 +1491,6 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
   let service = body.data.service?.trim() || 'appointment'
   let durationMinutes: number = DEFAULT_DURATION_MINUTES
   let appointmentTypeId: string | null = null
-  let typeSpecialistIds: string[] = []
 
   if (body.data.appointmentTypeId) {
     const type = await findAppointmentTypeForBusiness(
@@ -1505,7 +1504,6 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
     service = type.title
     durationMinutes = type.durationMinutes
     appointmentTypeId = type.id
-    typeSpecialistIds = type.specialistIds ?? []
   } else if (body.data.durationMinutes !== undefined) {
     if (!isAllowedDuration(body.data.durationMinutes)) {
       res.status(400).json({ error: 'Invalid duration' })
@@ -1524,6 +1522,8 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
     return
   }
 
+  // Owner may force any active specialist even outside the type mapping
+  // (customer booking still enforces specialistAllowedForType).
   const specialists = await prisma.specialist.findMany({
     where: { businessId: req.user.businessId },
     select: { id: true },
@@ -1536,10 +1536,6 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
     }
     if (!specialists.some((item) => item.id === body.data.specialistId)) {
       res.status(400).json({ error: 'Unknown specialist' })
-      return
-    }
-    if (!specialistAllowedForType(body.data.specialistId, typeSpecialistIds)) {
-      res.status(400).json({ error: 'Specialist not allowed for type' })
       return
     }
     specialistId = body.data.specialistId
@@ -1849,18 +1845,12 @@ app.patch('/api/appointments/:id', requireBusiness, async (req, res) => {
     return
   }
 
+  // Owner reschedule / change-specialist: any active specialist is allowed
+  // even when the appointment type mapping would exclude them.
   const specialists = await prisma.specialist.findMany({
     where: { businessId: req.user.businessId },
     select: { id: true },
   })
-  let typeSpecialistIds: string[] = []
-  if (appointment.appointmentTypeId) {
-    const type = await findAppointmentTypeForBusiness(
-      req.user.businessId,
-      appointment.appointmentTypeId,
-    )
-    typeSpecialistIds = type?.specialistIds ?? []
-  }
   let specialistId: string | null = appointment.specialistId
   if (specialists.length > 0) {
     const requested =
@@ -1873,10 +1863,6 @@ app.patch('/api/appointments/:id', requireBusiness, async (req, res) => {
     }
     if (!specialists.some((item) => item.id === requested)) {
       res.status(400).json({ error: 'Unknown specialist' })
-      return
-    }
-    if (!specialistAllowedForType(requested, typeSpecialistIds)) {
-      res.status(400).json({ error: 'Specialist not allowed for type' })
       return
     }
     specialistId = requested
