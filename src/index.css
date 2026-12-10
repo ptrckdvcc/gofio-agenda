@@ -92,7 +92,8 @@ img {
 .lang-switcher {
   position: fixed;
   right: max(12px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
+  top: max(10px, env(safe-area-inset-top));
+  bottom: auto;
   z-index: 40;
   display: inline-flex;
   gap: 2px;

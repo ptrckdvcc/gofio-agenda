@@ -894,7 +894,7 @@ export function translateService(
 
 export function LanguageSwitcher() {
   const { locale, setLocale, t } = useLocale()
-  // Wait until #app-portal is in the DOM (sibling of the column scroller).
+  // Portaled into #app-portal (top of phone column; sibling of the scroller).
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null)
   useEffect(() => {
     setPortalRoot(getAppPortalRoot())
