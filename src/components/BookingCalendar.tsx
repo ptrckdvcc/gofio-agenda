@@ -178,7 +178,8 @@ export function BookingCalendar({
     () => specialistsForType(specialists, selectedType),
     [specialists, selectedType],
   )
-  const hasSpecialists = eligibleSpecialists.length > 0
+  // Type first: only offer a specialist step when that type leaves a real choice.
+  const showSpecialistPicker = eligibleSpecialists.length > 1
   const selectedSpecialist =
     eligibleSpecialists.find((item) => item.id === selectedSpecialistId) ?? null
   const durationMinutes = selectedType?.durationMinutes ?? DEFAULT_DURATION_MINUTES
@@ -186,7 +187,7 @@ export function BookingCalendar({
   const displayPriceCents = hasTypes
     ? (selectedType?.priceCents ?? null)
     : (business.defaultPriceCents ?? null)
-  const needsSpecialist = hasSpecialists && !selectedSpecialist
+  const needsSpecialist = eligibleSpecialists.length > 0 && !selectedSpecialist
 
   function durationWithPriceLabel(mins: number, priceCents: number | null) {
     const duration = formatDurationLabel(mins, locale)
@@ -430,6 +431,22 @@ export function BookingCalendar({
       setOpenDates(normalizeOpenDates(business.openDates))
     })
   }, [business.id, session?.phone, selectedSpecialistId])
+
+  useEffect(() => {
+    // Keep specialist valid for the selected type; auto-pick when only one is eligible
+    // so the picker can stay hidden (no pointless single-choice step).
+    if (eligibleSpecialists.length === 0) {
+      if (selectedSpecialistId != null) setSelectedSpecialistId(null)
+      return
+    }
+    if (
+      selectedSpecialistId &&
+      eligibleSpecialists.some((item) => item.id === selectedSpecialistId)
+    ) {
+      return
+    }
+    setSelectedSpecialistId(eligibleSpecialists[0].id)
+  }, [eligibleSpecialists, selectedSpecialistId])
 
   useEffect(() => {
     if (dayClosed || !selectedTime) return
@@ -787,32 +804,6 @@ export function BookingCalendar({
         </div>
       </section>
 
-      {hasSpecialists ? (
-        <section
-          className="type-picker slide-up"
-          aria-label={t('pickSpecialist')}
-        >
-          <div className="service-row" role="list">
-            {eligibleSpecialists.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="listitem"
-                className={`chip ${selectedSpecialistId === item.id ? 'is-active' : ''}`}
-                disabled={atAppointmentLimit}
-                onClick={() => {
-                  setSelectedSpecialistId(item.id)
-                  setSelectedTime(null)
-                  setConfirming(false)
-                }}
-              >
-                <span className="chip__title">{item.name}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
       {hasTypes ? (
         <section className="type-picker slide-up" aria-label={t('pickType')}>
           <div className="service-row" role="list">
@@ -833,6 +824,7 @@ export function BookingCalendar({
                     ) {
                       return current
                     }
+                    // Invalid for the new type → reset (auto-pick sole eligible).
                     return nextEligible[0]?.id ?? null
                   })
                   setSelectedTime(null)
@@ -841,6 +833,32 @@ export function BookingCalendar({
               >
                 <span className="chip__title">{item.title}</span>
                 <span className="chip__meta">{typeChipMeta(item)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {showSpecialistPicker ? (
+        <section
+          className="type-picker slide-up"
+          aria-label={t('pickSpecialist')}
+        >
+          <div className="service-row" role="list">
+            {eligibleSpecialists.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="listitem"
+                className={`chip ${selectedSpecialistId === item.id ? 'is-active' : ''}`}
+                disabled={atAppointmentLimit}
+                onClick={() => {
+                  setSelectedSpecialistId(item.id)
+                  setSelectedTime(null)
+                  setConfirming(false)
+                }}
+              >
+                <span className="chip__title">{item.name}</span>
               </button>
             ))}
           </div>
