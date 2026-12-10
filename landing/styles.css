@@ -1201,7 +1201,7 @@ form[data-lead-form].card .btn[type='submit'] {
     position: static;
     flex: 1 1 auto;
     min-width: 0;
-    margin-left: 0.35rem;
+    margin-left: 1.75rem;
     padding: 0;
     border: 0;
     box-shadow: none;
