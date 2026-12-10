@@ -588,6 +588,13 @@ a {
   color: var(--brand-dark);
 }
 
+.section--alt .compare th:last-child,
+.section--alt .compare td:last-child,
+.section--alt .compare th.compare__brand {
+  background: var(--brand-dark);
+  color: #fff;
+}
+
 .compare {
   display: grid;
   gap: 1rem;
@@ -1054,15 +1061,28 @@ a {
   font-weight: 700;
 }
 
-/* Match header wordmark (.nav__brand-product). */
+/* gofio agenda column: brand wordmark + white type on navy */
 .compare th.compare__brand {
   font-family: var(--display);
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.1;
+  background: var(--brand-dark);
+  color: #fff;
+}
+
+.compare th:last-child,
+.compare td:last-child {
+  background: var(--brand-dark);
+  color: #fff;
+  border-bottom-color: #ffffff22;
 }
 
 .compare tr:last-child td {
+  border-bottom: 0;
+}
+
+.compare tr:last-child td:last-child {
   border-bottom: 0;
 }
 
