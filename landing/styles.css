@@ -319,7 +319,7 @@ a {
   border-radius: 999px;
   border: 0;
   text-decoration: none;
-  font-weight: 700;
+  font-weight: 400;
   font-size: 1.05rem;
   cursor: pointer;
   transition: transform 0.16s, background 0.16s, opacity 0.16s;
