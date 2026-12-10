@@ -295,7 +295,6 @@ a {
 }
 
 .prof-grid,
-.steps,
 .faq,
 .compare {
   display: grid;
@@ -481,27 +480,93 @@ a {
 }
 
 .steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
   counter-reset: step;
+  max-width: 420px;
+  margin-inline: auto;
 }
 
 .step {
-  position: relative;
-  padding-left: 3.2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 
-.step::before {
+.step__card {
+  background: #fffffff5;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.step__img {
+  width: 100%;
+  aspect-ratio: 720 / 420;
+  object-fit: cover;
+  background: var(--bg-wash);
+}
+
+.step__copy {
+  position: relative;
+  padding: 1.15rem 1.2rem 1.35rem 3.4rem;
+}
+
+.step__copy::before {
   counter-increment: step;
   content: counter(step);
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 2.4rem;
-  height: 2.4rem;
+  left: 1.1rem;
+  top: 1.15rem;
+  width: 1.85rem;
+  height: 1.85rem;
   border-radius: 999px;
   background: var(--brand-fill);
   color: #fff;
   display: grid;
   place-items: center;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.step__copy h3 {
+  margin: 0 0 0.4rem;
+  font-size: 1.12rem;
+  color: var(--brand-dark);
+}
+
+.step__copy p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.45;
+  font-size: 0.98rem;
+}
+
+.step__arrow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.55rem 0 0.35rem;
+  color: var(--brand-secondary);
+}
+
+.step__arrow-line {
+  width: 2px;
+  height: 1.1rem;
+  background: linear-gradient(180deg, #297ac955, #297ac9);
+  border-radius: 999px;
+}
+
+.step__arrow-head {
+  font-size: 1.15rem;
+  line-height: 1;
   font-weight: 700;
 }
 
@@ -780,7 +845,7 @@ a {
   }
 
   .steps {
-    grid-template-columns: repeat(2, 1fr);
+    max-width: 480px;
   }
 
   .feature {
@@ -818,10 +883,6 @@ a {
   }
 
   .prof-grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
-
-  .steps {
     grid-template-columns: repeat(4, 1fr);
   }
 
