@@ -316,7 +316,7 @@ img {
 
 .btn {
   border: 0;
-  border-radius: 999px;
+  border-radius: 1.15rem;
   padding: 15px 18px;
   font-weight: 600;
   transition: transform 160ms ease, background 160ms ease, opacity 160ms ease;
