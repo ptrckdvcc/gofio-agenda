@@ -2,6 +2,7 @@
  * Stripe Billing: Checkout subscription, Customer Portal, webhook provisioning.
  * App trial stays card-free; Checkout starts (or resumes) paid subscription.
  */
+import type { Prisma } from '@prisma/client'
 import type Stripe from 'stripe'
 import { prisma } from './prisma.js'
 import {
@@ -22,8 +23,18 @@ export const BILLING_UNAVAILABLE_ES =
 export const BILLING_DEMO_ES = 'La demo no admite pagos reales.'
 export const BILLING_NO_CUSTOMER_ES =
   'Aún no hay una suscripción. Activa el plan primero.'
+export const BILLING_ALREADY_SUBSCRIBED_ES =
+  'Ya tienes una suscripción activa. Usa el portal de facturación.'
 
 const READ_ONLY_STATUSES = new Set(['paused', 'canceled'])
+
+/** Test-only: next processStripeEvent handler throws once (for retry coverage). */
+let failNextHandler = false
+export function setBillingTestFailNextHandler(value: boolean) {
+  failNextHandler = value
+}
+
+type Tx = Prisma.TransactionClient
 
 /** True when owner mutations + public booking should be blocked. */
 export function isBillingReadOnly(status: string | null | undefined): boolean {
@@ -46,7 +57,6 @@ export function mapSubscriptionStatus(
       return 'canceled'
     case 'incomplete':
     case 'paused':
-      // Keep prior app status until Checkout completes / payment method added.
       return null
     default:
       return null
@@ -79,11 +89,25 @@ function checkoutUrls() {
 }
 
 /**
- * Stripe Tax ID type for Spanish NIF/CIF.
- * Stripe only exposes `es_cif` (covers NIF and CIF); there is no `es_nif`.
+ * Stripe customer tax ID type for Spanish identifiers.
+ * Stripe only documents `es_cif` = “Spanish NIF number (previously Spanish CIF)” —
+ * use it for company CIF **and** personal NIF/DNI (no separate `es_nif` on Customer Tax IDs).
  */
-export function stripeTaxIdTypeForNif(_nif: string): 'es_cif' {
+export function stripeTaxIdTypeForNif(nif: string): 'es_cif' {
+  void nif
   return 'es_cif'
+}
+
+/** Stripe Checkout requires trial_end ≥ now + 48h; add 10s slack. */
+export function stripeTrialEndUnix(
+  trialEndsAt: Date | null | undefined,
+  nowSec = Math.floor(Date.now() / 1000),
+): number | null {
+  if (!trialEndsAt) return null
+  const trialEndSec = Math.floor(trialEndsAt.getTime() / 1000)
+  if (trialEndSec <= nowSec) return null
+  const minTrialEnd = nowSec + 48 * 3600 + 10
+  return Math.max(trialEndSec, minTrialEnd)
 }
 
 export function billingStatusPayload(business: {
@@ -107,6 +131,33 @@ export function billingStatusPayload(business: {
   }
 }
 
+async function syncCustomerTaxId(
+  stripe: Stripe,
+  customerId: string,
+  nif: string | null | undefined,
+): Promise<void> {
+  if (!nif?.trim()) return
+  const value = nif.trim().toUpperCase()
+  const type = stripeTaxIdTypeForNif(value)
+  try {
+    const existing = await stripe.customers.listTaxIds(customerId, { limit: 20 })
+    const match = existing.data.find(
+      (t) => t.type === type && t.value?.toUpperCase() === value,
+    )
+    if (match) return
+    for (const t of existing.data.filter((row) => row.type === type)) {
+      await stripe.customers.deleteTaxId(customerId, t.id)
+    }
+    await stripe.customers.createTaxId(customerId, { type, value })
+  } catch (err) {
+    console.error('stripe tax id sync failed', {
+      customerId,
+      type,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+}
+
 async function ensureStripeCustomer(business: {
   id: string
   email: string | null
@@ -118,6 +169,7 @@ async function ensureStripeCustomer(business: {
   if (!stripe) throw new Error('STRIPE_UNAVAILABLE')
 
   if (business.stripeCustomerId) {
+    await syncCustomerTaxId(stripe, business.stripeCustomerId, business.nif)
     return business.stripeCustomerId
   }
 
@@ -126,23 +178,25 @@ async function ensureStripeCustomer(business: {
     name: business.name,
     metadata: { businessId: business.id },
   })
-
-  if (business.nif?.trim()) {
-    try {
-      await stripe.customers.createTaxId(customer.id, {
-        type: stripeTaxIdTypeForNif(business.nif),
-        value: business.nif.trim().toUpperCase(),
-      })
-    } catch {
-      // Invalid / unverified NIF must not block Checkout — invoices still show name.
-    }
-  }
+  await syncCustomerTaxId(stripe, customer.id, business.nif)
 
   await prisma.business.update({
     where: { id: business.id },
     data: { stripeCustomerId: customer.id },
   })
   return customer.id
+}
+
+/** Sync Business.nif → Stripe Customer tax ids when NIF changes (or on demand). */
+export async function syncStripeNifForBusiness(businessId: string): Promise<void> {
+  const business = await prisma.business.findUnique({
+    where: { id: businessId },
+    select: { stripeCustomerId: true, nif: true },
+  })
+  if (!business?.stripeCustomerId) return
+  const stripe = getStripe()
+  if (!stripe) return
+  await syncCustomerTaxId(stripe, business.stripeCustomerId, business.nif)
 }
 
 export async function createCheckoutSessionForBusiness(businessId: string): Promise<
@@ -162,6 +216,7 @@ export async function createCheckoutSessionForBusiness(businessId: string): Prom
       nif: true,
       isDemo: true,
       stripeCustomerId: true,
+      stripeSubscriptionId: true,
       trialEndsAt: true,
       status: true,
     },
@@ -174,6 +229,23 @@ export async function createCheckoutSessionForBusiness(businessId: string): Prom
       ok: false,
       status: 403,
       body: { error: BILLING_DEMO_ES, code: 'BILLING_DEMO' },
+    }
+  }
+
+  // Never open a second subscription while one is active / past_due.
+  if (
+    business.stripeSubscriptionId &&
+    (business.status === 'active' || business.status === 'past_due')
+  ) {
+    const portal = await createPortalSessionForBusiness(businessId)
+    if (portal.ok) return portal
+    return {
+      ok: false,
+      status: 409,
+      body: {
+        error: BILLING_ALREADY_SUBSCRIBED_ES,
+        code: 'BILLING_ALREADY_SUBSCRIBED',
+      },
     }
   }
 
@@ -193,7 +265,8 @@ export async function createCheckoutSessionForBusiness(businessId: string): Prom
   let customerId: string
   try {
     customerId = await ensureStripeCustomer(business)
-  } catch {
+  } catch (err) {
+    console.error('ensureStripeCustomer failed', err)
     return {
       ok: false,
       status: 503,
@@ -206,39 +279,44 @@ export async function createCheckoutSessionForBusiness(businessId: string): Prom
 
   const urls = checkoutUrls()
   const taxEnabled = isStripeTaxEnabled()
-  const nowSec = Math.floor(Date.now() / 1000)
-  const trialEndSec =
-    business.trialEndsAt && business.trialEndsAt.getTime() > Date.now()
-      ? Math.floor(business.trialEndsAt.getTime() / 1000)
-      : null
+  const trialEnd = stripeTrialEndUnix(business.trialEndsAt)
 
-  const session = await stripe.checkout.sessions.create({
-    mode: 'subscription',
-    customer: customerId,
-    client_reference_id: business.id,
-    success_url: urls.successUrl,
-    cancel_url: urls.cancelUrl,
-    line_items: [{ price: priceId, quantity: 1 }],
-    tax_id_collection: { enabled: true },
-    customer_update: { name: 'auto', address: 'auto' },
-    automatic_tax: { enabled: taxEnabled },
-    metadata: { businessId: business.id },
-    subscription_data: {
+  try {
+    const session = await stripe.checkout.sessions.create({
+      mode: 'subscription',
+      customer: customerId,
+      client_reference_id: business.id,
+      success_url: urls.successUrl,
+      cancel_url: urls.cancelUrl,
+      line_items: [{ price: priceId, quantity: 1 }],
+      tax_id_collection: { enabled: true },
+      customer_update: { name: 'auto', address: 'auto' },
+      automatic_tax: { enabled: taxEnabled },
       metadata: { businessId: business.id },
-      ...(trialEndSec && trialEndSec > nowSec + 60
-        ? { trial_end: trialEndSec }
-        : {}),
-    },
-  })
-
-  if (!session.url) {
+      subscription_data: {
+        metadata: { businessId: business.id },
+        ...(trialEnd ? { trial_end: trialEnd } : {}),
+      },
+    })
+    if (!session.url) {
+      return {
+        ok: false,
+        status: 503,
+        body: { error: BILLING_UNAVAILABLE_ES, code: 'BILLING_UNAVAILABLE' },
+      }
+    }
+    return { ok: true, url: session.url }
+  } catch (err) {
+    console.error('checkout.sessions.create failed', err)
     return {
       ok: false,
-      status: 502,
-      body: { error: BILLING_UNAVAILABLE_ES, code: 'BILLING_UNAVAILABLE' },
+      status: 503,
+      body: {
+        error: BILLING_UNAVAILABLE_ES,
+        code: 'BILLING_UNAVAILABLE',
+      },
     }
   }
-  return { ok: true, url: session.url }
 }
 
 export async function createPortalSessionForBusiness(businessId: string): Promise<
@@ -287,34 +365,49 @@ export async function createPortalSessionForBusiness(businessId: string): Promis
     }
   }
 
-  const session = await stripe.billingPortal.sessions.create({
-    customer: business.stripeCustomerId,
-    return_url: checkoutUrls().portalReturnUrl,
-  })
-  return { ok: true, url: session.url }
+  try {
+    const session = await stripe.billingPortal.sessions.create({
+      customer: business.stripeCustomerId,
+      return_url: checkoutUrls().portalReturnUrl,
+    })
+    return { ok: true, url: session.url }
+  } catch (err) {
+    console.error('billingPortal.sessions.create failed', err)
+    return {
+      ok: false,
+      status: 503,
+      body: {
+        error: BILLING_UNAVAILABLE_ES,
+        code: 'BILLING_UNAVAILABLE',
+      },
+    }
+  }
 }
 
-async function resolveBusinessIdFromStripe(args: {
-  businessId?: string | null
-  customerId?: string | null
-  subscriptionId?: string | null
-}): Promise<string | null> {
+async function resolveBusinessIdFromStripe(
+  tx: Tx,
+  args: {
+    businessId?: string | null
+    customerId?: string | null
+    subscriptionId?: string | null
+  },
+): Promise<string | null> {
   if (args.businessId) {
-    const row = await prisma.business.findUnique({
+    const row = await tx.business.findUnique({
       where: { id: args.businessId },
       select: { id: true },
     })
     if (row) return row.id
   }
   if (args.subscriptionId) {
-    const bySub = await prisma.business.findFirst({
+    const bySub = await tx.business.findFirst({
       where: { stripeSubscriptionId: args.subscriptionId },
       select: { id: true },
     })
     if (bySub) return bySub.id
   }
   if (args.customerId) {
-    const byCust = await prisma.business.findFirst({
+    const byCust = await tx.business.findFirst({
       where: { stripeCustomerId: args.customerId },
       select: { id: true },
     })
@@ -323,13 +416,31 @@ async function resolveBusinessIdFromStripe(args: {
   return null
 }
 
+/** Prefer live Stripe subscription status so stale events cannot revive canceled subs. */
+async function resolveLiveSubscriptionStatus(
+  subscriptionId: string | null | undefined,
+  fallbackStatus: string | null | undefined,
+): Promise<string | null | undefined> {
+  if (!subscriptionId) return fallbackStatus
+  const stripe = getStripe()
+  if (!stripe?.subscriptions?.retrieve) return fallbackStatus
+  try {
+    const live = await stripe.subscriptions.retrieve(subscriptionId)
+    return live.status
+  } catch {
+    return fallbackStatus
+  }
+}
+
 async function applySubscriptionToBusiness(
+  tx: Tx,
   businessId: string,
   sub: {
     id: string
     status: string
     customer: string | Stripe.Customer | Stripe.DeletedCustomer | null
   },
+  eventCreated: number | undefined,
 ) {
   const customerId =
     typeof sub.customer === 'string'
@@ -343,10 +454,14 @@ async function applySubscriptionToBusiness(
     stripeCustomerId?: string
     status?: string
     pausedAt?: Date | null
+    stripeLastEventCreated?: number
   } = {
     stripeSubscriptionId: sub.id,
   }
   if (customerId) data.stripeCustomerId = customerId
+  if (typeof eventCreated === 'number') {
+    data.stripeLastEventCreated = eventCreated
+  }
   if (mapped) {
     data.status = mapped
     if (mapped === 'active' || mapped === 'past_due') {
@@ -355,39 +470,46 @@ async function applySubscriptionToBusiness(
       data.pausedAt = new Date()
     }
   }
-  await prisma.business.update({
+  await tx.business.update({
     where: { id: businessId },
     data,
   })
 }
 
-export async function processStripeEvent(event: Stripe.Event): Promise<{
-  handled: boolean
-  duplicate?: boolean
-}> {
-  try {
-    await prisma.stripeEvent.create({
-      data: { id: event.id, type: event.type },
-    })
-  } catch (err: unknown) {
-    const code =
-      err && typeof err === 'object' && 'code' in err
-        ? String((err as { code?: string }).code)
-        : ''
-    if (code === 'P2002') {
-      return { handled: true, duplicate: true }
-    }
-    throw err
+async function shouldIgnoreStaleEvent(
+  tx: Tx,
+  businessId: string | null,
+  eventCreated: number | undefined,
+): Promise<boolean> {
+  if (!businessId || typeof eventCreated !== 'number') return false
+  const row = await tx.business.findUnique({
+    where: { id: businessId },
+    select: { stripeLastEventCreated: true },
+  })
+  return (
+    row?.stripeLastEventCreated != null &&
+    eventCreated < row.stripeLastEventCreated
+  )
+}
+
+async function applyStripeEventHandlers(
+  tx: Tx,
+  event: Stripe.Event,
+): Promise<{ ignored?: boolean }> {
+  if (failNextHandler) {
+    failNextHandler = false
+    throw new Error('BILLING_TEST_HANDLER_FAIL')
   }
+
+  const eventCreated =
+    typeof event.created === 'number' ? event.created : undefined
 
   switch (event.type) {
     case 'checkout.session.completed': {
       const session = event.data.object as Stripe.Checkout.Session
       if (session.mode !== 'subscription') break
       const businessId =
-        session.client_reference_id ||
-        session.metadata?.businessId ||
-        null
+        session.client_reference_id || session.metadata?.businessId || null
       const customerId =
         typeof session.customer === 'string'
           ? session.customer
@@ -396,24 +518,31 @@ export async function processStripeEvent(event: Stripe.Event): Promise<{
         typeof session.subscription === 'string'
           ? session.subscription
           : session.subscription?.id || null
-      const id = await resolveBusinessIdFromStripe({
+      const id = await resolveBusinessIdFromStripe(tx, {
         businessId,
         customerId,
         subscriptionId,
       })
       if (!id) break
+      if (await shouldIgnoreStaleEvent(tx, id, eventCreated)) {
+        return { ignored: true }
+      }
       const data: {
         status: string
         pausedAt: null
         stripeCustomerId?: string
         stripeSubscriptionId?: string
+        stripeLastEventCreated?: number
       } = {
         status: 'active',
         pausedAt: null,
       }
       if (customerId) data.stripeCustomerId = customerId
       if (subscriptionId) data.stripeSubscriptionId = subscriptionId
-      await prisma.business.update({ where: { id }, data })
+      if (typeof eventCreated === 'number') {
+        data.stripeLastEventCreated = eventCreated
+      }
+      await tx.business.update({ where: { id }, data })
       break
     }
     case 'customer.subscription.updated':
@@ -422,24 +551,39 @@ export async function processStripeEvent(event: Stripe.Event): Promise<{
       const businessId = sub.metadata?.businessId || null
       const customerId =
         typeof sub.customer === 'string' ? sub.customer : sub.customer?.id
-      const id = await resolveBusinessIdFromStripe({
+      const id = await resolveBusinessIdFromStripe(tx, {
         businessId,
         customerId,
         subscriptionId: sub.id,
       })
       if (!id) break
+      if (await shouldIgnoreStaleEvent(tx, id, eventCreated)) {
+        return { ignored: true }
+      }
       if (event.type === 'customer.subscription.deleted') {
-        await prisma.business.update({
+        await tx.business.update({
           where: { id },
           data: {
             status: 'canceled',
             pausedAt: new Date(),
             stripeSubscriptionId: sub.id,
             ...(customerId ? { stripeCustomerId: customerId } : {}),
+            ...(typeof eventCreated === 'number'
+              ? { stripeLastEventCreated: eventCreated }
+              : {}),
           },
         })
       } else {
-        await applySubscriptionToBusiness(id, sub)
+        const liveStatus = await resolveLiveSubscriptionStatus(
+          sub.id,
+          sub.status,
+        )
+        await applySubscriptionToBusiness(
+          tx,
+          id,
+          { ...sub, status: liveStatus || sub.status },
+          eventCreated,
+        )
       }
       break
     }
@@ -454,13 +598,38 @@ export async function processStripeEvent(event: Stripe.Event): Promise<{
         typeof invoice.subscription === 'string'
           ? invoice.subscription
           : invoice.subscription?.id || null
-      const id = await resolveBusinessIdFromStripe({
+      const id = await resolveBusinessIdFromStripe(tx, {
         customerId,
         subscriptionId,
       })
       if (!id) break
+      if (await shouldIgnoreStaleEvent(tx, id, eventCreated)) {
+        return { ignored: true }
+      }
       if (event.type === 'invoice.paid' && subscriptionId) {
-        const current = await prisma.business.findUnique({
+        const liveStatus = await resolveLiveSubscriptionStatus(
+          subscriptionId,
+          'active',
+        )
+        const mapped = mapSubscriptionStatus(liveStatus)
+        if (mapped === 'canceled' || mapped === null) {
+          if (mapped === 'canceled') {
+            await tx.business.update({
+              where: { id },
+              data: {
+                status: 'canceled',
+                pausedAt: new Date(),
+                stripeSubscriptionId: subscriptionId,
+                ...(customerId ? { stripeCustomerId: customerId } : {}),
+                ...(typeof eventCreated === 'number'
+                  ? { stripeLastEventCreated: eventCreated }
+                  : {}),
+              },
+            })
+          }
+          break
+        }
+        const current = await tx.business.findUnique({
           where: { id },
           select: { status: true },
         })
@@ -471,26 +640,59 @@ export async function processStripeEvent(event: Stripe.Event): Promise<{
             current.status === 'canceled' ||
             current.status === 'trial')
         ) {
-          await prisma.business.update({
+          await tx.business.update({
             where: { id },
             data: {
-              status: 'active',
+              status: mapped,
               pausedAt: null,
               stripeSubscriptionId: subscriptionId,
               ...(customerId ? { stripeCustomerId: customerId } : {}),
+              ...(typeof eventCreated === 'number'
+                ? { stripeLastEventCreated: eventCreated }
+                : {}),
             },
+          })
+        } else if (typeof eventCreated === 'number') {
+          await tx.business.update({
+            where: { id },
+            data: { stripeLastEventCreated: eventCreated },
           })
         }
       }
       if (event.type === 'invoice.payment_failed') {
-        await prisma.business.update({
+        const liveStatus = await resolveLiveSubscriptionStatus(
+          subscriptionId,
+          'past_due',
+        )
+        const mapped = mapSubscriptionStatus(liveStatus) || 'past_due'
+        if (mapped === 'canceled') {
+          await tx.business.update({
+            where: { id },
+            data: {
+              status: 'canceled',
+              pausedAt: new Date(),
+              ...(subscriptionId
+                ? { stripeSubscriptionId: subscriptionId }
+                : {}),
+              ...(customerId ? { stripeCustomerId: customerId } : {}),
+              ...(typeof eventCreated === 'number'
+                ? { stripeLastEventCreated: eventCreated }
+                : {}),
+            },
+          })
+          break
+        }
+        await tx.business.update({
           where: { id },
           data: {
-            status: 'past_due',
+            status: mapped === 'active' ? 'past_due' : mapped,
             ...(subscriptionId
               ? { stripeSubscriptionId: subscriptionId }
               : {}),
             ...(customerId ? { stripeCustomerId: customerId } : {}),
+            ...(typeof eventCreated === 'number'
+              ? { stripeLastEventCreated: eventCreated }
+              : {}),
           },
         })
       }
@@ -499,8 +701,38 @@ export async function processStripeEvent(event: Stripe.Event): Promise<{
     default:
       break
   }
+  return {}
+}
 
-  return { handled: true }
+export async function processStripeEvent(event: Stripe.Event): Promise<{
+  handled: boolean
+  duplicate?: boolean
+  ignored?: boolean
+}> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      try {
+        await tx.stripeEvent.create({
+          data: { id: event.id, type: event.type },
+        })
+      } catch (err: unknown) {
+        const code =
+          err && typeof err === 'object' && 'code' in err
+            ? String((err as { code?: string }).code)
+            : ''
+        if (code === 'P2002') {
+          return { handled: true, duplicate: true }
+        }
+        throw err
+      }
+
+      const result = await applyStripeEventHandlers(tx, event)
+      return { handled: true, ignored: result.ignored }
+    })
+  } catch (err) {
+    // Transaction rolled back → StripeEvent row gone; Stripe can retry.
+    throw err
+  }
 }
 
 export async function handleStripeWebhook(

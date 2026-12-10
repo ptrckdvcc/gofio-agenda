@@ -238,19 +238,27 @@ app.post(
   '/api/stripe/webhook',
   express.raw({ type: 'application/json' }),
   async (req, res) => {
-    const signature = req.header('stripe-signature') || undefined
-    const raw =
-      Buffer.isBuffer(req.body)
-        ? req.body
-        : Buffer.from(
-            typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}),
-          )
-    const result = await handleStripeWebhook(raw, signature)
-    if (!result.ok) {
-      res.status(result.status).json(result.body)
-      return
+    try {
+      const signature = req.header('stripe-signature') || undefined
+      const raw =
+        Buffer.isBuffer(req.body)
+          ? req.body
+          : Buffer.from(
+              typeof req.body === 'string'
+                ? req.body
+                : JSON.stringify(req.body ?? {}),
+            )
+      const result = await handleStripeWebhook(raw, signature)
+      if (!result.ok) {
+        res.status(result.status).json(result.body)
+        return
+      }
+      res.json({ received: true, duplicate: result.duplicate === true })
+    } catch (err) {
+      // 500 so Stripe retries; processStripeEvent uses a transaction so partial writes roll back.
+      console.error('stripe webhook handler failed', err)
+      res.status(500).json({ error: 'Webhook handler failed' })
     }
-    res.json({ received: true, duplicate: result.duplicate === true })
   },
 )
 

@@ -59,7 +59,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Seed idempotente: "Studio Teal" per telefono — su DB vuoto crea con password da `DEMO_OWNER_PASSWORD`; su DB già popolato non tocca `passwordHash` né altri owner fields (solo assicura slug `studio-teal`)
 - Ogni migrazione nuova deve funzionare su DB vuoto e su DB già aggiornato
 - `Business.slug` (unique): public booking key; Studio Teal → `studio-teal`
-- `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`|`past_due`|`canceled`, default `active`), `trialEndsAt?`, `email?` (unique when set), `ownerName?`, `nif?` (unique when set), `city` (default `""`), `maxSpecialists` Int default 5, optional Stripe ids (`stripeCustomerId?`, `stripeSubscriptionId?`) — see **Stripe Billing**
+- `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`|`past_due`|`canceled`, default `active`), `trialEndsAt?`, `email?` (unique when set), `ownerName?`, `nif?` (unique when set), `city` (default `""`), `maxSpecialists` Int default 5, optional Stripe ids (`stripeCustomerId?`, `stripeSubscriptionId?`, `stripeLastEventCreated?`) — see **Stripe Billing**
 - `Specialist.active` (default true): soft-deactivate; create/reactivate rejected when active count ≥ `maxSpecialists` (existing over-limit studios untouched)
 - Registro signup (`/registro`): multi-step Spanish flow (negocio → titular+OTP → equipo ≤5 → horarios/servicios o «lo hago después» → términos → listo con enlace/QR + panel). Gate = `signupOpen` ∧ **real** OTP messenger implemented ∧ mail configured (`server/src/signupOpen.ts` — production stays closed while `getOtpMessenger` returns `FakeOtpMessenger`). When closed: `/registro` shows only «Registro disponible muy pronto» (no step indicator, no mailto). Server **403** `SIGNUP_CLOSED` on mutating `/api/signup*`. Open APIs: `GET /api/signup/status`, `POST /api/signup/check-slug`, `/otp`, `/email-code`, `/signup` — trial 30d; preferred editable slug; OTP verified without consume then consumed in the create transaction; Spanish 409 (`PHONE_REGISTERED`, `SLUG_TAKEN`, …); IP rate limit. **preview/CI** use `FakeOtpMessenger` + `devCode`. OTP send endpoints never reveal if phone/email already registered. `landing/indexation.json` is the single source (Vite generates `public/landing/indexation.json` at build; not committed)
 - `OtpChallenge` table: hashed codes + expiry + attempts (signup phone/email + customer login) — not in-memory Maps
@@ -139,37 +139,35 @@ Monthly SaaS subscription for gofio.app / agenda. Prefer Stripe Checkout + Custo
 | `paused` | Trial expired **without** Checkout (existing cron) | Read-only + export; booking 404; `TRIAL_PAUSED` |
 | `canceled` | Stripe `canceled` / `unpaid` terminal | Same access as `paused` (`TRIAL_PAUSED` / billing-canceled UX) |
 
-Webhook (raw body + `STRIPE_WEBHOOK_SECRET` signature; reject unsigned): handle at least `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. Idempotent via `StripeEvent` table (`id` = Stripe event id). Map subscription status → Business.status; store customer/subscription ids from metadata/`client_reference_id=businessId`.
+Webhook (raw body + `STRIPE_WEBHOOK_SECRET` signature; reject unsigned / missing → 400; handler throw → **500** for Stripe retry): `checkout.session.completed`, `customer.subscription.updated|deleted`, `invoice.paid|payment_failed`. Idempotent `StripeEvent` insert **+** handler in one `$transaction` (rollback on failure). Out-of-order: `Business.stripeLastEventCreated` ignores older `event.created`; revive paths also `subscriptions.retrieve` as truth.
 
 ### Tax & invoices (Canaries)
 
 - Seller is Canary Islands (Las Palmas) — local tax is **IGIC**, not peninsular **IVA**. Landing already says «IGIC no incluido».
-- Stripe Tax `automatic_tax.enabled` only when `STRIPE_TAX_ENABLED=true` (**default off** — Patrick not tax-registered yet). When off, Checkout still collects tax IDs for invoice fields; invoices show NIF/CIF from Customer tax_ids / `Business.nif`.
-- Do not assume Stripe Tax maps ES→IVA correctly for Canarias until Patrick completes Stripe Tax registrations; document before enabling the flag.
-- Checkout: `tax_id_collection.enabled=true` when payments open; invoice_creation / Billing invoices are Stripe-managed for subscriptions.
+- Stripe Tax `automatic_tax.enabled` **only** when `STRIPE_TAX_ENABLED=true` (**default off**). Tax ID collection still on; Customer tax id type Stripe `es_cif` for company CIF **and** personal NIF/DNI (Stripe has no separate customer `es_nif`). Log `createTaxId` errors (do not swallow silently); sync NIF on Checkout customer ensure.
+- Do not assume Stripe Tax maps ES→IVA correctly for Canarias until Patrick completes Stripe Tax registrations.
 
 ### Feature gate (payments closed by default)
 
-- `landing/indexation.json` `paymentsOpen` default **false** + optional env `PAYMENTS_OPEN=true|false` (same override pattern as `SIGNUP_OPEN`).
-- When closed: owner UI hides pay CTAs / shows «Muy pronto»; `POST /api/billing/checkout` and `/api/billing/portal` return **403** `PAYMENTS_CLOSED`. Webhook route stays mounted (no-op without secret) so Preview can be wired later without code change.
-- Preview may set `PAYMENTS_OPEN=true` + sandbox keys; **agent never writes Vercel env**.
+- `isPaymentsOpen()` = flag (`paymentsOpen` / `PAYMENTS_OPEN`) **∧** `STRIPE_SECRET_KEY` **∧** `STRIPE_WEBHOOK_SECRET` **∧** `STRIPE_PRICE_ID_MONTHLY`. Missing any key → report `paymentsOpen: false` on status/payments-open; Checkout/Portal **403** `PAYMENTS_CLOSED` («Muy pronto. ¿Quieres seguir? Escríbenos»).
+- Checkout: `trial_end = max(trialEndsAt, now+48h+10s)`; already `active`/`past_due` → Portal or **409** `BILLING_ALREADY_SUBSCRIBED` (never a second sub). Wrap Checkout/Portal create failures → **503** `BILLING_UNAVAILABLE`.
+- Preview may set flag + sandbox keys; **agent never writes Vercel env**.
 
 ### API surface (owner JWT unless noted)
 
-- `GET /api/billing/status` — `{ paymentsOpen, status, trialEndsAt, stripeCustomerId?, priceMonthlyEur }` (price from company.json / cached constant matching landing).
-- `POST /api/billing/checkout` → `{ url }` Checkout Session (subscription).
-- `POST /api/billing/portal` → `{ url }` Billing Portal (requires `stripeCustomerId`).
-- `POST /api/stripe/webhook` — Stripe signature; no owner auth.
+- `GET /api/billing/status` — `{ paymentsOpen, status, trialEndsAt, hasStripeCustomer, priceMonthlyEur, … }`
+- `POST /api/billing/checkout` → `{ url }` Checkout Session (subscription) or Portal if already subscribed
+- `POST /api/billing/portal` → `{ url }` Billing Portal (requires `stripeCustomerId`)
+- `POST /api/stripe/webhook` — Stripe signature; no owner auth
 
 ### Schema / migrations
 
-- Additive only: `Business.stripeCustomerId String? @unique`, `Business.stripeSubscriptionId String? @unique`; `StripeEvent` `{ id String @id, type String, createdAt }` for idempotency. Safe on empty + already-migrated DBs. No Neon branching; Preview migrate-on-deploy picks it up.
+- Additive: `Business.stripeCustomerId`, `stripeSubscriptionId`, `stripeLastEventCreated`; `StripeEvent` `{ id, type, createdAt }`. Safe on empty + migrated DBs.
 
 ### Tests & ops
 
-- Mock Stripe client (no network, no keys). Cover: signature reject, idempotent event, status transitions trial→active→past_due→canceled, payments closed 403, demo blocked.
-- Wire into `server/scripts/run-tests.sh` + CI. Spanish UX copy in Ajustes → Suscripción / Facturación.
-- Launch add-on (after OTP/signup checklist): sandbox products script → Preview keys + webhook endpoint → flip `paymentsOpen` / `PAYMENTS_OPEN` → live keys only when Patrick is ready; keep `STRIPE_TAX_ENABLED` off until tax registration.
+- Mock Stripe; cover paymentsOpen matrix (flag×key×webhook×price) under `VERCEL_ENV=production`, signature missing/invalid, transactional fail+retry, out-of-order deleted then stale updated/paid, already-subscribed Checkout.
+- `run-tests.sh` + CI. Spanish UX in Ajustes → Suscripción. Keep `STRIPE_TAX_ENABLED` off until tax registration.
 
 ## Flusso di lavoro
 

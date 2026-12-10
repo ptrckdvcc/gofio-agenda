@@ -1,11 +1,15 @@
 /**
- * paymentsOpen gate — landing/indexation.json `paymentsOpen` + env override.
- * Closed by default (like signup). Does not require Stripe keys to report open;
- * checkout/portal still need keys when the flag is true.
+ * paymentsOpen gate — flag ∧ Stripe secret ∧ webhook secret ∧ monthly price id.
+ * Closed by default. Missing any key → paymentsOpen false (status + payments-open).
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  getStripePriceIdMonthly,
+  getStripeSecretKey,
+  getStripeWebhookSecret,
+} from './stripeClient.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -13,8 +17,9 @@ type Indexation = {
   paymentsOpen?: boolean
 }
 
+/** Closed-copy for UI / 403 — keep «Escríbenos» (contact, not auto-open). */
 export const PAYMENTS_SOON_ES =
-  'Los pagos estarán disponibles muy pronto. ¿Quieres seguir? Escríbenos'
+  'Muy pronto. ¿Quieres seguir? Escríbenos'
 
 function readIndexation(): Indexation | null {
   const candidates = [
@@ -34,13 +39,29 @@ function readIndexation(): Indexation | null {
   return null
 }
 
-/** Self-service Stripe Checkout / Portal allowed. */
-export function isPaymentsOpen(): boolean {
+/** Raw flag from env or indexation (ignores Stripe keys). */
+export function isPaymentsFlagOpen(): boolean {
   const env = process.env.PAYMENTS_OPEN?.trim().toLowerCase()
   if (env === 'true' || env === '1') return true
   if (env === 'false' || env === '0') return false
   const json = readIndexation()
   return json?.paymentsOpen === true
+}
+
+export function stripeBillingKeysReady(): boolean {
+  return Boolean(
+    getStripeSecretKey() &&
+      getStripeWebhookSecret() &&
+      getStripePriceIdMonthly(),
+  )
+}
+
+/**
+ * Self-service Stripe Checkout / Portal allowed only when the flag is on
+ * AND secret key + webhook secret + monthly price id are all present.
+ */
+export function isPaymentsOpen(): boolean {
+  return isPaymentsFlagOpen() && stripeBillingKeysReady()
 }
 
 export function paymentsClosedPayload() {

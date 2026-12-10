@@ -17,6 +17,28 @@ import {
   STRIPE_PRICE_LOOKUP_KEY,
 } from '../src/companyPrice.js'
 
+async function findOrCreateProduct(stripe: Stripe, eur: number) {
+  const byMeta = await stripe.products.search({
+    query: `metadata["lookup"]:"${STRIPE_PRICE_LOOKUP_KEY}"`,
+    limit: 1,
+  }).catch(() => null)
+  if (byMeta?.data[0]) return byMeta.data[0]
+
+  const listed = await stripe.products.list({ active: true, limit: 100 })
+  const named = listed.data.find(
+    (p) =>
+      p.metadata?.lookup === STRIPE_PRICE_LOOKUP_KEY ||
+      p.name?.toLowerCase() === 'agenda',
+  )
+  if (named) return named
+
+  return stripe.products.create({
+    name: 'agenda',
+    description: `Agenda — hasta 5 profesionales · ${eur} €/mes (IGIC no incluido)`,
+    metadata: { app: 'gofio-agenda', lookup: STRIPE_PRICE_LOOKUP_KEY },
+  })
+}
+
 async function main() {
   const key = process.env.STRIPE_SECRET_KEY?.trim()
   if (!key) {
@@ -52,22 +74,39 @@ async function main() {
     return
   }
 
-  const product = await stripe.products.create({
-    name: 'agenda',
-    description: `Agenda — hasta 5 profesionales · ${eur} €/mes (IGIC no incluido)`,
-    metadata: { app: 'gofio-agenda', lookup: STRIPE_PRICE_LOOKUP_KEY },
-  })
+  const product = await findOrCreateProduct(stripe, eur)
 
-  const price = await stripe.prices.create({
-    product: product.id,
-    currency: 'eur',
-    unit_amount: unitAmount,
-    recurring: { interval: 'month' },
-    lookup_key: STRIPE_PRICE_LOOKUP_KEY,
-    metadata: { app: 'gofio-agenda' },
-  })
+  let price: Stripe.Price
+  try {
+    price = await stripe.prices.create({
+      product: product.id,
+      currency: 'eur',
+      unit_amount: unitAmount,
+      recurring: { interval: 'month' },
+      lookup_key: STRIPE_PRICE_LOOKUP_KEY,
+      metadata: { app: 'gofio-agenda' },
+    })
+  } catch (err) {
+    console.error('price create failed; reusing product and looking up price', err)
+    const retry = await stripe.prices.list({
+      product: product.id,
+      active: true,
+      limit: 10,
+    })
+    const match =
+      retry.data.find((p) => p.lookup_key === STRIPE_PRICE_LOOKUP_KEY) ||
+      retry.data.find(
+        (p) =>
+          p.currency === 'eur' &&
+          p.unit_amount === unitAmount &&
+          p.recurring?.interval === 'month',
+      )
+    if (!match) throw err
+    price = match
+    console.log('Reused existing price on product after create failure:')
+  }
 
-  console.log('Created product + price:')
+  console.log('Product + price ready:')
   console.log(`  product=${product.id}`)
   console.log(`  STRIPE_PRICE_ID_MONTHLY=${price.id}`)
   console.log(`  amount=${unitAmount} eur / month (from company.json ${eur} EUR)`)

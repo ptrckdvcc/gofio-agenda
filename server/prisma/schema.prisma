@@ -32,6 +32,8 @@ model Business {
   stripeCustomerId String? @unique
   /// Stripe Subscription id (sub_…) while billing is linked.
   stripeSubscriptionId String? @unique
+  /// Last applied Stripe Event.created (unix sec) — ignore older out-of-order webhooks.
+  stripeLastEventCreated Int?
   /// Plan cap for active specialists (Patrick may raise per studio).
   maxSpecialists Int @default(5)
   address       String   @default("")

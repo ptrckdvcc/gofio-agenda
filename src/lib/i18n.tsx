@@ -197,8 +197,7 @@ const messages = {
     billingStatusCanceled: 'Cancelada',
     billingActivate: 'Activar suscripción',
     billingManage: 'Gestionar facturación',
-    billingPaymentsSoon:
-      'Los pagos estarán disponibles muy pronto. ¿Quieres seguir? Escríbenos',
+    billingPaymentsSoon: 'Muy pronto. ¿Quieres seguir? Escríbenos',
     billingCheckoutFailed: 'No se pudo abrir el pago. Inténtalo de nuevo.',
     billingPortalFailed: 'No se pudo abrir el portal. Inténtalo de nuevo.',
     billingDemoBlocked: 'La demo no admite pagos reales.',

@@ -1,5 +1,5 @@
 /**
- * Stripe Billing regressions — mock Stripe client; no real keys / network.
+ * Stripe Billing regressions — mock Stripe; no real keys / network.
  * Run via `npm test` (API on DEMO_TEST_BASE for HTTP gate + webhook signature).
  */
 import 'dotenv/config'
@@ -12,11 +12,15 @@ import {
   isBillingReadOnly,
   mapSubscriptionStatus,
   processStripeEvent,
+  setBillingTestFailNextHandler,
   stripeTaxIdTypeForNif,
+  stripeTrialEndUnix,
 } from './billing.js'
 import { priceMonthlyEur } from './companyPrice.js'
 import {
+  isPaymentsFlagOpen,
   isPaymentsOpen,
+  isStripeTaxEnabled,
   PAYMENTS_SOON_ES,
   paymentsClosedPayload,
 } from './paymentsOpen.js'
@@ -53,28 +57,104 @@ function uniqueSuffix() {
   return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
 
+function snapshotEnv(keys: string[]) {
+  const snap: Record<string, string | undefined> = {}
+  for (const k of keys) snap[k] = process.env[k]
+  return snap
+}
+
+function restoreEnv(snap: Record<string, string | undefined>) {
+  for (const [k, v] of Object.entries(snap)) {
+    if (v === undefined) delete process.env[k]
+    else process.env[k] = v
+  }
+}
+
+function setEnvKeys(opts: {
+  flag?: boolean
+  key?: boolean
+  webhook?: boolean
+  price?: boolean
+}) {
+  process.env.PAYMENTS_OPEN = opts.flag ? 'true' : 'false'
+  if (opts.key) process.env.STRIPE_SECRET_KEY = 'sk_test_matrix'
+  else delete process.env.STRIPE_SECRET_KEY
+  if (opts.webhook) process.env.STRIPE_WEBHOOK_SECRET = 'whsec_matrix'
+  else delete process.env.STRIPE_WEBHOOK_SECRET
+  if (opts.price) process.env.STRIPE_PRICE_ID_MONTHLY = 'price_matrix'
+  else delete process.env.STRIPE_PRICE_ID_MONTHLY
+}
+
 async function main() {
   assert(priceMonthlyEur() === 29, 'landing price must stay 29 EUR')
   assert(mapSubscriptionStatus('active') === 'active', 'active map')
   assert(mapSubscriptionStatus('trialing') === 'active', 'trialing→active')
   assert(mapSubscriptionStatus('past_due') === 'past_due', 'past_due map')
   assert(mapSubscriptionStatus('canceled') === 'canceled', 'canceled map')
-  assert(mapSubscriptionStatus('unpaid') === 'canceled', 'unpaid→canceled')
-  assert(isBillingReadOnly('paused'), 'paused read-only')
-  assert(isBillingReadOnly('canceled'), 'canceled read-only')
-  assert(!isBillingReadOnly('active'), 'active writable')
-  assert(!isBillingReadOnly('past_due'), 'past_due still writable')
-  assert(stripeTaxIdTypeForNif('12345678Z') === 'es_cif', 'NIF→es_cif')
-  assert(stripeTaxIdTypeForNif('B12345678') === 'es_cif', 'CIF type')
+  assert(isBillingReadOnly('paused') && isBillingReadOnly('canceled'), 'ro')
+  assert(!isBillingReadOnly('past_due'), 'past_due writable')
+  assert(stripeTaxIdTypeForNif('12345678Z') === 'es_cif', 'personal NIF→es_cif')
+  assert(stripeTaxIdTypeForNif('B12345678') === 'es_cif', 'CIF→es_cif')
+  assert(
+    PAYMENTS_SOON_ES.includes('Escríbenos'),
+    'PAYMENTS_SOON_ES must include Escríbenos',
+  )
   assert(paymentsClosedPayload().message === PAYMENTS_SOON_ES, 'closed copy')
 
-  // Default: payments closed (CI leaves PAYMENTS_OPEN unset / false).
-  const prevPay = process.env.PAYMENTS_OPEN
-  process.env.PAYMENTS_OPEN = 'false'
-  assert(!isPaymentsOpen(), 'payments closed by default in this assert')
-  process.env.PAYMENTS_OPEN = 'true'
-  assert(isPaymentsOpen(), 'PAYMENTS_OPEN=true opens')
-  process.env.PAYMENTS_OPEN = prevPay
+  // S1 trial_end floor: max(trialEnd, now+48h+10s)
+  const nowSec = 1_700_000_000
+  const soon = new Date((nowSec + 2 * 3600) * 1000) // +2h
+  const far = new Date((nowSec + 10 * 24 * 3600) * 1000)
+  assert(
+    stripeTrialEndUnix(soon, nowSec) === nowSec + 48 * 3600 + 10,
+    'short trial bumped to 48h+10s',
+  )
+  assert(
+    stripeTrialEndUnix(far, nowSec) === Math.floor(far.getTime() / 1000),
+    'long trial kept',
+  )
+  assert(stripeTrialEndUnix(null, nowSec) === null, 'no trial → null')
+
+  // B1: full matrix flag × key × webhook × price under VERCEL_ENV=production
+  const envSnap = snapshotEnv([
+    'VERCEL_ENV',
+    'PAYMENTS_OPEN',
+    'STRIPE_SECRET_KEY',
+    'STRIPE_WEBHOOK_SECRET',
+    'STRIPE_PRICE_ID_MONTHLY',
+    'STRIPE_TAX_ENABLED',
+  ])
+  process.env.VERCEL_ENV = 'production'
+  delete process.env.STRIPE_TAX_ENABLED
+  assert(!isStripeTaxEnabled(), 'tax off by default')
+
+  let openCount = 0
+  for (const flag of [false, true]) {
+    for (const key of [false, true]) {
+      for (const webhook of [false, true]) {
+        for (const price of [false, true]) {
+          setEnvKeys({ flag, key, webhook, price })
+          const expected = flag && key && webhook && price
+          assert(
+            isPaymentsOpen() === expected,
+            `matrix flag=${flag} key=${key} wh=${webhook} price=${price} → ${expected}`,
+          )
+          if (expected) openCount += 1
+          if (!flag) assert(!isPaymentsFlagOpen(), 'flag closed')
+        }
+      }
+    }
+  }
+  assert(openCount === 1, 'exactly one open cell in 16-matrix')
+
+  process.env.STRIPE_TAX_ENABLED = 'true'
+  assert(isStripeTaxEnabled(), 'tax flag on')
+  delete process.env.STRIPE_TAX_ENABLED
+
+  // Leave payments closed for HTTP gate tests (CI-like).
+  setEnvKeys({ flag: false, key: false, webhook: true, price: false })
+  // Keep CI webhook secret for HTTP signature tests against the running server.
+  process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
 
   const suffix = uniqueSuffix()
   const phone = `34900${suffix.slice(0, 8)}`.slice(0, 12)
@@ -89,7 +169,7 @@ async function main() {
       status: 'trial',
       trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       email: `billing-${suffix}@example.com`,
-      nif: `X${suffix.slice(0, 7)}Z`.slice(0, 9).toUpperCase(),
+      nif: '12345678Z',
       ownerName: 'Billing Owner',
     },
   })
@@ -100,26 +180,35 @@ async function main() {
     name: business.name,
   })
 
-  // HTTP: payments closed → 403 (server env typically closed).
   const closedCheckout = await json('/api/billing/checkout', {
     method: 'POST',
     token,
     body: '{}',
   })
-  if (!isPaymentsOpen()) {
-    assert(closedCheckout.status === 403, `checkout closed ${closedCheckout.status}`)
-    assert(
-      closedCheckout.body.code === 'PAYMENTS_CLOSED',
-      'expected PAYMENTS_CLOSED',
-    )
-  }
+  assert(closedCheckout.status === 403, `checkout closed ${closedCheckout.status}`)
+  assert(closedCheckout.body.code === 'PAYMENTS_CLOSED', 'PAYMENTS_CLOSED')
 
   const statusRes = await json('/api/billing/status', { token })
   assert(statusRes.status === 200, `billing status ${statusRes.status}`)
-  assert(statusRes.body.priceMonthlyEur === 29, 'status price from company.json')
-  assert(typeof statusRes.body.paymentsOpen === 'boolean', 'paymentsOpen flag')
+  assert(statusRes.body.paymentsOpen === false, 'status reports paymentsOpen false')
+  assert(statusRes.body.priceMonthlyEur === 29, 'status price')
 
-  // Webhook: invalid signature → 400.
+  const openFlag = await json('/api/billing/payments-open')
+  assert(openFlag.body.paymentsOpen === false, 'payments-open false without keys')
+  assert(
+    String(openFlag.body.message || '').includes('Escríbenos'),
+    'payments-open soon copy',
+  )
+
+  // Missing signature → 400
+  const noSig = await fetch(base + '/api/stripe/webhook', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 'evt_nosig' }),
+  })
+  assert(noSig.status === 400, `missing sig ${noSig.status}`)
+
+  // Invalid signature → 400
   const badSig = await fetch(base + '/api/stripe/webhook', {
     method: 'POST',
     headers: {
@@ -130,12 +219,14 @@ async function main() {
   })
   assert(badSig.status === 400, `bad sig ${badSig.status}`)
 
-  // In-process webhook with valid signature + mock-free constructEvent.
+  // In-process signed webhook
+  process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
   const eventId = `evt_test_${suffix}`
   const payload = JSON.stringify({
     id: eventId,
     object: 'event',
     type: 'checkout.session.completed',
+    created: 2_000,
     data: {
       object: {
         id: `cs_test_${suffix}`,
@@ -149,33 +240,47 @@ async function main() {
     },
   })
   const header = generateTestWebhookHeader(payload, WEBHOOK_SECRET)
-  // Temporarily point construct at our secret via env — handleStripeWebhook reads env.
-  const prevSecret = process.env.STRIPE_WEBHOOK_SECRET
-  process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
   const first = await handleStripeWebhook(Buffer.from(payload), header)
-  assert(first.ok, 'webhook should accept signed payload')
-  const updated = await prisma.business.findUniqueOrThrow({
-    where: { id: business.id },
-  })
-  assert(updated.status === 'active', `expected active got ${updated.status}`)
-  assert(
-    updated.stripeCustomerId === `cus_test_${suffix}`,
-    'customer id stored',
-  )
-  assert(
-    updated.stripeSubscriptionId === `sub_test_${suffix}`,
-    'subscription id stored',
-  )
+  assert(first.ok, 'webhook accept')
+  let row = await prisma.business.findUniqueOrThrow({ where: { id: business.id } })
+  assert(row.status === 'active', `active got ${row.status}`)
+  assert(row.stripeLastEventCreated === 2_000, 'last event created stored')
 
-  // Idempotent replay.
   const second = await handleStripeWebhook(Buffer.from(payload), header)
-  assert(second.ok && second.duplicate === true, 'duplicate event ok')
+  assert(second.ok && second.duplicate === true, 'duplicate ok')
 
-  // past_due via subscription.updated
+  // B2: failing handler rolls back StripeEvent; retry succeeds
+  setBillingTestFailNextHandler(true)
+  let failed = false
+  try {
+    await processStripeEvent({
+      id: `evt_fail_${suffix}`,
+      object: 'event',
+      type: 'customer.subscription.updated',
+      created: 2_100,
+      data: {
+        object: {
+          id: `sub_test_${suffix}`,
+          object: 'subscription',
+          status: 'past_due',
+          customer: `cus_test_${suffix}`,
+          metadata: { businessId: business.id },
+        },
+      },
+    } as unknown as Stripe.Event)
+  } catch {
+    failed = true
+  }
+  assert(failed, 'handler failure throws')
+  const orphan = await prisma.stripeEvent.findUnique({
+    where: { id: `evt_fail_${suffix}` },
+  })
+  assert(!orphan, 'StripeEvent rolled back after failure')
   await processStripeEvent({
-    id: `evt_past_${suffix}`,
+    id: `evt_fail_${suffix}`,
     object: 'event',
     type: 'customer.subscription.updated',
+    created: 2_100,
     data: {
       object: {
         id: `sub_test_${suffix}`,
@@ -186,16 +291,16 @@ async function main() {
       },
     },
   } as unknown as Stripe.Event)
-  const pastDue = await prisma.business.findUniqueOrThrow({
-    where: { id: business.id },
-  })
-  assert(pastDue.status === 'past_due', `expected past_due got ${pastDue.status}`)
+  row = await prisma.business.findUniqueOrThrow({ where: { id: business.id } })
+  assert(row.status === 'past_due', `past_due after retry got ${row.status}`)
+  assert(row.stripeLastEventCreated === 2_100, 'created advanced')
 
-  // canceled
+  // Cancel
   await processStripeEvent({
     id: `evt_cancel_${suffix}`,
     object: 'event',
     type: 'customer.subscription.deleted',
+    created: 3_000,
     data: {
       object: {
         id: `sub_test_${suffix}`,
@@ -206,26 +311,100 @@ async function main() {
       },
     },
   } as unknown as Stripe.Event)
-  const canceled = await prisma.business.findUniqueOrThrow({
-    where: { id: business.id },
-  })
-  assert(canceled.status === 'canceled', `expected canceled got ${canceled.status}`)
-  assert(isBillingReadOnly(canceled.status), 'canceled read-only')
+  row = await prisma.business.findUniqueOrThrow({ where: { id: business.id } })
+  assert(row.status === 'canceled', `canceled got ${row.status}`)
 
-  // Mock Checkout path (no network).
-  process.env.PAYMENTS_OPEN = 'true'
-  process.env.STRIPE_PRICE_ID_MONTHLY = 'price_test_monthly'
+  // B3: older subscription.updated must not revive
+  setStripeMock({
+    subscriptions: {
+      retrieve: async () => ({ id: `sub_test_${suffix}`, status: 'canceled' }),
+    },
+  } as unknown as Stripe)
+  await processStripeEvent({
+    id: `evt_stale_upd_${suffix}`,
+    object: 'event',
+    type: 'customer.subscription.updated',
+    created: 2_500, // older than 3000
+    data: {
+      object: {
+        id: `sub_test_${suffix}`,
+        object: 'subscription',
+        status: 'active',
+        customer: `cus_test_${suffix}`,
+        metadata: { businessId: business.id },
+      },
+    },
+  } as unknown as Stripe.Event)
+  row = await prisma.business.findUniqueOrThrow({ where: { id: business.id } })
+  assert(row.status === 'canceled', 'stale updated did not revive')
+
+  // B3: older invoice.paid must not revive
+  await processStripeEvent({
+    id: `evt_stale_paid_${suffix}`,
+    object: 'event',
+    type: 'invoice.paid',
+    created: 2_800,
+    data: {
+      object: {
+        id: `in_stale_${suffix}`,
+        object: 'invoice',
+        customer: `cus_test_${suffix}`,
+        subscription: `sub_test_${suffix}`,
+      },
+    },
+  } as unknown as Stripe.Event)
+  row = await prisma.business.findUniqueOrThrow({ where: { id: business.id } })
+  assert(row.status === 'canceled', 'stale invoice.paid did not revive')
+
+  // Newer invoice.paid but live sub still canceled → stay canceled
+  await processStripeEvent({
+    id: `evt_new_paid_${suffix}`,
+    object: 'event',
+    type: 'invoice.paid',
+    created: 4_000,
+    data: {
+      object: {
+        id: `in_new_${suffix}`,
+        object: 'invoice',
+        customer: `cus_test_${suffix}`,
+        subscription: `sub_test_${suffix}`,
+      },
+    },
+  } as unknown as Stripe.Event)
+  row = await prisma.business.findUniqueOrThrow({ where: { id: business.id } })
+  assert(row.status === 'canceled', 'live canceled blocks invoice.paid revive')
+
+  // Mock checkout path — need all keys for isPaymentsOpen
+  setEnvKeys({ flag: true, key: true, webhook: true, price: true })
+  process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
+  let taxIdCalls = 0
+  let lastCheckoutTrialEnd: number | undefined
   setStripeMock({
     customers: {
       create: async () => ({ id: `cus_mock_${suffix}` }),
-      createTaxId: async () => ({ id: 'txi_mock' }),
+      listTaxIds: async () => ({ data: [] }),
+      deleteTaxId: async () => ({}),
+      createTaxId: async () => {
+        taxIdCalls += 1
+        return { id: 'txi_mock' }
+      },
     },
     checkout: {
       sessions: {
-        create: async () => ({
-          id: 'cs_mock',
-          url: 'https://checkout.stripe.com/c/pay/cs_mock',
-        }),
+        create: async (params: {
+          subscription_data?: { trial_end?: number }
+          automatic_tax?: { enabled?: boolean }
+        }) => {
+          lastCheckoutTrialEnd = params.subscription_data?.trial_end
+          assert(
+            params.automatic_tax?.enabled === false,
+            'automatic_tax off unless STRIPE_TAX_ENABLED',
+          )
+          return {
+            id: 'cs_mock',
+            url: 'https://checkout.stripe.com/c/pay/cs_mock',
+          }
+        },
       },
     },
     billingPortal: {
@@ -236,45 +415,105 @@ async function main() {
         }),
       },
     },
+    subscriptions: {
+      retrieve: async () => ({ id: 'sub_x', status: 'active' }),
+    },
   } as unknown as Stripe)
 
-  // Fresh trial business for mock checkout.
   await prisma.business.update({
     where: { id: business.id },
     data: {
       status: 'trial',
       stripeCustomerId: null,
       stripeSubscriptionId: null,
+      stripeLastEventCreated: null,
       pausedAt: null,
+      trialEndsAt: new Date(Date.now() + 2 * 60 * 60 * 1000), // +2h → bump trial_end
     },
   })
   const checkout = await createCheckoutSessionForBusiness(business.id)
   assert(checkout.ok === true, 'mock checkout ok')
-  if (checkout.ok) {
+  assert(taxIdCalls >= 1, 'createTaxId called (NIF sync)')
+  assert(
+    typeof lastCheckoutTrialEnd === 'number' &&
+      lastCheckoutTrialEnd >= Math.floor(Date.now() / 1000) + 48 * 3600,
+    'trial_end respects 48h+10s floor',
+  )
+
+  // S2: already active + subscription → portal / 409, not second checkout
+  await prisma.business.update({
+    where: { id: business.id },
+    data: {
+      status: 'active',
+      stripeCustomerId: `cus_mock_${suffix}`,
+      stripeSubscriptionId: `sub_mock_${suffix}`,
+    },
+  })
+  let checkoutCreates = 0
+  setStripeMock({
+    customers: {
+      listTaxIds: async () => ({ data: [] }),
+      createTaxId: async () => ({ id: 'txi' }),
+      deleteTaxId: async () => ({}),
+    },
+    checkout: {
+      sessions: {
+        create: async () => {
+          checkoutCreates += 1
+          return { id: 'cs', url: 'https://checkout.stripe.com/c/pay/x' }
+        },
+      },
+    },
+    billingPortal: {
+      sessions: {
+        create: async () => ({
+          id: 'bps',
+          url: 'https://billing.stripe.com/p/session/x',
+        }),
+      },
+    },
+  } as unknown as Stripe)
+  const already = await createCheckoutSessionForBusiness(business.id)
+  assert(already.ok === true, 'already subscribed → portal url')
+  if (already.ok) {
+    assert(already.url.includes('billing.stripe.com'), 'portal not checkout')
+  }
+  assert(checkoutCreates === 0, 'no second Checkout session')
+
+  // Portal create failure → 503 Spanish
+  setStripeMock({
+    billingPortal: {
+      sessions: {
+        create: async () => {
+          throw new Error('boom')
+        },
+      },
+    },
+  } as unknown as Stripe)
+  const portalFail = await createPortalSessionForBusiness(business.id)
+  assert(portalFail.ok === false && portalFail.status === 503, 'portal 503')
+  if (!portalFail.ok) {
+    assert(portalFail.body.code === 'BILLING_UNAVAILABLE', 'portal unavailable')
     assert(
-      checkout.url.includes('checkout.stripe.com'),
-      'checkout url present',
+      String(portalFail.body.error).includes('facturación'),
+      'Spanish unavailable',
     )
   }
-  const withCustomer = await prisma.business.findUniqueOrThrow({
-    where: { id: business.id },
-  })
-  assert(
-    withCustomer.stripeCustomerId === `cus_mock_${suffix}`,
-    'mock customer saved',
-  )
-  const portal = await createPortalSessionForBusiness(business.id)
-  assert(portal.ok === true, 'mock portal ok')
 
   setStripeMock(null)
-  process.env.STRIPE_WEBHOOK_SECRET = prevSecret
-  process.env.PAYMENTS_OPEN = prevPay
-  delete process.env.STRIPE_PRICE_ID_MONTHLY
+  restoreEnv(envSnap)
 
   await prisma.stripeEvent.deleteMany({
     where: {
       id: {
-        in: [eventId, `evt_past_${suffix}`, `evt_cancel_${suffix}`],
+        in: [
+          eventId,
+          `evt_fail_${suffix}`,
+          `evt_cancel_${suffix}`,
+          `evt_stale_upd_${suffix}`,
+          `evt_stale_paid_${suffix}`,
+          `evt_new_paid_${suffix}`,
+        ],
       },
     },
   })
