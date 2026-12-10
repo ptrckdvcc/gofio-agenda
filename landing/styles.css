@@ -1138,10 +1138,18 @@ form[data-lead-form].card .btn[type='submit'] {
   line-height: 1.55;
 }
 
-/* Full inline nav only when everything fits one row (links + Demo + trial). */
+/* Full inline nav: brand left · links page-centered · Demo+lang right. */
 @media (min-width: 960px) {
   .nav {
-    gap: 1rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 1rem;
+  }
+
+  .nav__brand {
+    justify-self: start;
+    z-index: 1;
   }
 
   .nav__toggle {
@@ -1152,19 +1160,21 @@ form[data-lead-form].card .btn[type='submit'] {
   .nav.is-open .nav__panel {
     display: block;
     position: static;
-    flex: 1 1 auto;
-    min-width: 0;
-    margin-left: 1.75rem;
+    justify-self: center;
+    grid-column: 2;
+    margin: 0;
     padding: 0;
     border: 0;
     box-shadow: none;
     background: transparent;
+    min-width: 0;
   }
 
   .nav__links,
   .nav.is-open .nav__links {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: 1.1rem;
     flex-wrap: nowrap;
   }
@@ -1179,7 +1189,11 @@ form[data-lead-form].card .btn[type='submit'] {
   }
 
   .nav__actions {
+    justify-self: end;
+    grid-column: 3;
+    margin-left: 0;
     gap: 1rem;
+    z-index: 1;
   }
 }
 
