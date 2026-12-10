@@ -13,6 +13,7 @@ function spaFallback(): Plugin {
     const path = url.split('?')[0] || ''
     if (
       path.startsWith('/reserva/') ||
+      path === '/registro' ||
       path === '/demo' ||
       path.startsWith('/demo/') ||
       path === '/app' ||

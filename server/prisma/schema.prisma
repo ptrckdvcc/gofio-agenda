@@ -21,7 +21,7 @@ model Business {
   email         String?  @unique
   /// Owner contact name from signup (Fase 3).
   ownerName     String?
-  /// Spanish NIF/CIF — one trial per NIF.
+  /// Spanish NIF/CIF — one trial per NIF (optional on /registro).
   nif           String?  @unique
   emailVerifiedAt DateTime?
   phoneVerifiedAt DateTime?
@@ -31,6 +31,8 @@ model Business {
   /// Plan cap for active specialists (Patrick may raise per studio).
   maxSpecialists Int @default(5)
   address       String   @default("")
+  /// City from registro signup (Fase registro).
+  city          String   @default("")
   category      String
   services      String[]
   callingPrefix String   @default("34")

@@ -25,3 +25,4 @@ server/dist
 *.njsproj
 *.sln
 *.sw?
+public/landing/indexation.json

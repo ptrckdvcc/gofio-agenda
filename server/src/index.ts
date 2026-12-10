@@ -35,10 +35,16 @@ import { purgeExpiredOtpChallenges } from './messaging.js'
 import {
   createTrialSignup,
   DEFAULT_MAX_SPECIALISTS,
+  isSlugAvailable,
+  normalizeSlugCandidate,
   sendSignupEmailCode,
   sendSignupPhoneOtp,
 } from './signup.js'
-import { isSignupOpen } from './signupOpen.js'
+import {
+  isSignupOpen,
+  signupClosedPayload,
+  signupStatusPayload,
+} from './signupOpen.js'
 import {
   isSerializationConflict,
   SPECIALIST_CONFLICT_ES,
@@ -405,6 +411,7 @@ function publicBusiness(
     maxSpecialists?: number | null
     ownerName?: string | null
     email?: string | null
+    city?: string | null
     isDemo?: boolean | null
   },
   specialists: {
@@ -424,6 +431,7 @@ function publicBusiness(
     name: business.name,
     slug: business.slug || undefined,
     address: business.address,
+    city: business.city || undefined,
     category: business.category,
     services: business.services,
     callingPrefix: business.callingPrefix,
@@ -3028,27 +3036,44 @@ app.get('/api/demo/cleanup', async (req, res) => {
   }
 })
 
-/** Signup rate limit (stricter than leads). */
+/** Signup IP rate limit (OTP + create). Per-destination OTP caps are stricter. */
 const signupRateWindowMs = 15 * 60 * 1000
-const signupRateMax = 10
+const signupRateMax = 40
 const signupRateHits = new Map<string, { count: number; resetAt: number }>()
 
 function allowSignupRequest(ip: string): boolean {
   return allowIpRequest(signupRateHits, ip, signupRateMax, signupRateWindowMs)
 }
 
+/** Public status for /registro (open = signupOpen ∧ messaging configured). */
+app.get('/api/signup/status', (_req, res) => {
+  res.json(signupStatusPayload())
+})
+
+app.post('/api/signup/check-slug', async (req, res) => {
+  const body = z
+    .object({ slug: z.string().trim().min(1).max(80) })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Slug no válido' })
+    return
+  }
+  const slug = normalizeSlugCandidate(body.data.slug)
+  const available = await isSlugAvailable(slug)
+  res.json({ slug, available })
+})
+
 app.post('/api/signup/otp', async (req, res) => {
   if (!isSignupOpen()) {
-    res.status(403).json({
-      error: 'Signup closed',
-      code: 'SIGNUP_CLOSED',
-      message: 'Muy pronto. ¿Quieres probarlo antes? Escríbenos',
-    })
+    res.status(403).json(signupClosedPayload())
     return
   }
   const ip = clientIp(req)
   if (!allowSignupRequest(ip)) {
-    res.status(429).json({ error: 'Too many requests' })
+    res.status(429).json({
+      error: 'Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.',
+      code: 'RATE_LIMIT',
+    })
     return
   }
   const body = z
@@ -3058,7 +3083,7 @@ app.post('/api/signup/otp', async (req, res) => {
     })
     .safeParse(req.body)
   if (!body.success) {
-    res.status(400).json({ error: 'Invalid payload' })
+    res.status(400).json({ error: 'Datos no válidos' })
     return
   }
   try {
@@ -3078,29 +3103,28 @@ app.post('/api/signup/otp', async (req, res) => {
     })
   } catch (err) {
     console.error('signup otp failed', err)
-    res.status(500).json({ error: 'Server error' })
+    res.status(500).json({ error: 'Error del servidor' })
   }
 })
 
 app.post('/api/signup/email-code', async (req, res) => {
   if (!isSignupOpen()) {
-    res.status(403).json({
-      error: 'Signup closed',
-      code: 'SIGNUP_CLOSED',
-      message: 'Muy pronto. ¿Quieres probarlo antes? Escríbenos',
-    })
+    res.status(403).json(signupClosedPayload())
     return
   }
   const ip = clientIp(req)
   if (!allowSignupRequest(ip)) {
-    res.status(429).json({ error: 'Too many requests' })
+    res.status(429).json({
+      error: 'Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.',
+      code: 'RATE_LIMIT',
+    })
     return
   }
   const body = z
     .object({ email: z.string().trim().email().max(200) })
     .safeParse(req.body)
   if (!body.success) {
-    res.status(400).json({ error: 'Invalid payload' })
+    res.status(400).json({ error: 'Email no válido' })
     return
   }
   try {
@@ -3119,47 +3143,72 @@ app.post('/api/signup/email-code', async (req, res) => {
     })
   } catch (err) {
     console.error('signup email-code failed', err)
-    res.status(500).json({ error: 'Server error' })
+    res.status(500).json({ error: 'Error del servidor' })
   }
 })
 
 app.post('/api/signup', async (req, res) => {
   if (!isSignupOpen()) {
-    res.status(403).json({
-      error: 'Signup closed',
-      code: 'SIGNUP_CLOSED',
-      message: 'Muy pronto. ¿Quieres probarlo antes? Escríbenos',
-    })
+    res.status(403).json(signupClosedPayload())
     return
   }
   const ip = clientIp(req)
   if (!allowSignupRequest(ip)) {
-    res.status(429).json({ error: 'Too many requests' })
+    res.status(429).json({
+      error: 'Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.',
+      code: 'RATE_LIMIT',
+    })
     return
   }
   const body = z
     .object({
       businessName: z.string().trim().min(2).max(120),
       category: z.string().trim().min(2).max(80),
+      city: z.string().trim().max(120).optional().default(''),
+      slug: z.string().trim().min(2).max(80).optional(),
       name: z.string().trim().min(2).max(120),
       mobile: z.string().min(8).max(40),
       email: z.string().trim().email().max(200),
       password: z.string().min(6).max(120),
       consent: z.literal(true),
-      nif: z.string().trim().min(8).max(20),
+      nif: z.string().trim().max(20).optional(),
       phoneOtp: z.string().trim().min(4).max(10),
       emailCode: z.string().trim().min(4).max(10),
       callingPrefix: z.string().min(1).max(5).optional(),
+      specialists: z
+        .array(z.object({ name: z.string().trim().min(1).max(80) }))
+        .max(5)
+        .optional(),
+      services: z
+        .array(
+          z.object({
+            title: z.string().trim().min(1).max(80),
+            durationMinutes: z.number().int().min(5).max(480).optional(),
+            priceCents: z.number().int().min(0).max(1_000_000).nullable().optional(),
+          }),
+        )
+        .max(12)
+        .optional(),
+      openingHours: z.unknown().optional(),
+      skipSetup: z.boolean().optional(),
     })
     .safeParse(req.body)
   if (!body.success) {
-    res.status(400).json({ error: 'Invalid payload' })
+    res.status(400).json({ error: 'Datos no válidos' })
     return
   }
   try {
-    const result = await createTrialSignup(body.data)
+    const result = await createTrialSignup({
+      ...body.data,
+      openingHours: body.data.openingHours
+        ? (body.data.openingHours as import('./openingHours.js').OpeningHours)
+        : null,
+    })
     if (!result.ok) {
-      res.status(result.status).json({ error: result.error })
+      res.status(result.status).json({
+        error: result.error,
+        ...('code' in result && result.code ? { code: result.code } : {}),
+      })
       return
     }
     const business = result.business
@@ -3183,7 +3232,7 @@ app.post('/api/signup', async (req, res) => {
     })
   } catch (err) {
     console.error('signup failed', err)
-    res.status(500).json({ error: 'Server error' })
+    res.status(500).json({ error: 'Error del servidor' })
   }
 })
 

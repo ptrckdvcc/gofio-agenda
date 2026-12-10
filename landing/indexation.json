@@ -1,5 +1,5 @@
 {
   "publicLaunch": false,
   "signupOpen": false,
-  "note": "publicLaunch: false → meta robots noindex + robots.txt Disallow; vercel.json X-Robots-Tag must match on launch. signupOpen: false → landing CTAs + /app/?signup=1 show «Muy pronto…»; server 403 on /api/signup*. Flip signupOpen only after real WhatsApp/SMS OTP provider is wired."
+  "note": "Single source (Vite generates public/landing/indexation.json at build). publicLaunch: false → meta robots noindex + robots.txt Disallow; vercel.json X-Robots-Tag must match on launch. signupOpen: false → /registro shows only «Registro disponible muy pronto»; server 403 until signupOpen ∧ real OTP messenger implemented ∧ Resend (preview FakeOtpMessenger E2E)."
 }

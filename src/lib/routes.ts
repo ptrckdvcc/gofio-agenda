@@ -1,5 +1,6 @@
 export type AppRoute =
   | { kind: 'app' }
+  | { kind: 'registro' }
   | { kind: 'reserva'; slug: string }
   | { kind: 'demo' }
   | { kind: 'demo-negocio' }
@@ -13,6 +14,10 @@ export function parseAppRoute(pathname = window.location.pathname): AppRoute {
 
   if (path === '/app' || path.startsWith('/app/')) {
     return { kind: 'app' }
+  }
+
+  if (path === '/registro') {
+    return { kind: 'registro' }
   }
 
   const reserva = path.match(/^\/reserva\/([^/]+)$/)
@@ -29,6 +34,10 @@ export function parseAppRoute(pathname = window.location.pathname): AppRoute {
 
 export function ownerAppPath() {
   return '/app/'
+}
+
+export function registroPath() {
+  return '/registro'
 }
 
 export function reservaPath(slug: string) {
