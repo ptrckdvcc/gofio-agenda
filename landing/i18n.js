@@ -112,11 +112,11 @@ const copy = {
     feature1Alt: 'Pantalla de reserva online en el móvil',
     feature2Title: 'Agenda del negocio',
     feature2Body:
-      'Vista del día para el dueño: citas, huecos libres y cambios sin pelearte con una hoja de cálculo.',
+      'Ves el día completo: citas, huecos libres y qué profesional atiende cada una. Desde ahí mueves, cancelas o rellenas un hueco sin pelearte con una hoja de cálculo.',
     feature2Alt: 'Agenda del dueño en el móvil',
     feature3Title: 'Recordatorios WhatsApp y SMS',
     feature3Body:
-      'Menos ausencias porque el recordatorio sale solo. Antes del lanzamiento público, los recordatorios deben estar operativos de verdad.',
+      'Al reservar, el cliente recibe confirmación por WhatsApp o SMS. Un recordatorio automático llega unas 24 h antes para que llegue — o cancele a tiempo. Si cancela, también se avisa por el mismo canal.',
     feature3Alt: 'Ejemplo de recordatorio de cita',
     feature4Title: 'Tipos de cita y equipo',
     feature4Body:
@@ -312,11 +312,11 @@ const copy = {
     feature1Alt: 'Online booking screen on a phone',
     feature2Title: 'Business agenda',
     feature2Body:
-      'Day view for the owner: appointments, free slots and changes without fighting a spreadsheet.',
+      'See the full day: appointments, free slots and which pro handles each one. From there you move, cancel or fill a gap without fighting a spreadsheet.',
     feature2Alt: 'Owner agenda on a phone',
     feature3Title: 'WhatsApp and SMS reminders',
     feature3Body:
-      'Fewer no-shows because the reminder goes out on its own. Before public launch, reminders must work for real.',
+      'When someone books, they get a WhatsApp or SMS confirmation. An automatic reminder goes out about 24 hours before so they show up — or cancel in time. Cancellations are notified on the same channel too.',
     feature3Alt: 'Example appointment reminder',
     feature4Title: 'Appointment types and team',
     feature4Body:
