@@ -1144,8 +1144,15 @@ a {
   border-bottom: 1px solid var(--line);
 }
 
+/* No rule under the section title or after the last answer */
 .faq__item:first-child {
-  border-top: 1px solid var(--line);
+  border-top: 0;
+  padding-top: 0;
+}
+
+.faq__item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .faq__item h3 {
@@ -1257,8 +1264,10 @@ form[data-lead-form].card .btn[type='submit'] {
   display: flex;
   flex-direction: column;
   flex-wrap: nowrap;
-  align-items: flex-start;
+  align-items: flex-end;
+  text-align: right;
   gap: 0.45rem;
+  justify-self: end;
 }
 
 .site-footer a {
