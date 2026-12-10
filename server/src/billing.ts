@@ -34,14 +34,6 @@ export function setBillingTestFailNextHandler(value: boolean) {
   failNextHandler = value
 }
 
-/** Test-only: run after storing stripeCheckoutSessionId, before the race re-read. */
-let afterCheckoutSessionStored: (() => Promise<void>) | null = null
-export function setBillingTestAfterCheckoutStored(
-  fn: (() => Promise<void>) | null,
-) {
-  afterCheckoutSessionStored = fn
-}
-
 type Tx = Prisma.TransactionClient
 
 /** True when owner mutations + public booking should be blocked. */
@@ -188,10 +180,37 @@ async function ensureStripeCustomer(business: {
   })
   await syncCustomerTaxId(stripe, customer.id, business.nif)
 
-  await prisma.business.update({
-    where: { id: business.id },
+  // CAS: only link if still no customer (concurrent Checkout).
+  const linked = await prisma.business.updateMany({
+    where: { id: business.id, stripeCustomerId: null },
     data: { stripeCustomerId: customer.id },
   })
+  if (linked.count === 0) {
+    const fresh = await prisma.business.findUnique({
+      where: { id: business.id },
+      select: { stripeCustomerId: true },
+    })
+    try {
+      if (stripe.customers.del) {
+        await stripe.customers.del(customer.id)
+      } else if (
+        'delete' in stripe.customers &&
+        typeof stripe.customers.delete === 'function'
+      ) {
+        await stripe.customers.delete(customer.id)
+      }
+    } catch (delErr) {
+      console.error('delete raced Stripe customer failed', {
+        businessId: business.id,
+        customerId: customer.id,
+        error: delErr instanceof Error ? delErr.message : String(delErr),
+      })
+    }
+    if (fresh?.stripeCustomerId) {
+      await syncCustomerTaxId(stripe, fresh.stripeCustomerId, business.nif)
+      return fresh.stripeCustomerId
+    }
+  }
   return customer.id
 }
 
@@ -327,22 +346,15 @@ export async function createCheckoutSessionForBusiness(businessId: string): Prom
         body: { error: BILLING_UNAVAILABLE_ES, code: 'BILLING_UNAVAILABLE' },
       }
     }
-    await prisma.business.update({
-      where: { id: business.id },
+    // CAS on the open-session id read at start — loser expires and returns winner URL.
+    const cas = await prisma.business.updateMany({
+      where: {
+        id: business.id,
+        stripeCheckoutSessionId: business.stripeCheckoutSessionId,
+      },
       data: { stripeCheckoutSessionId: session.id },
     })
-    if (afterCheckoutSessionStored) {
-      await afterCheckoutSessionStored()
-    }
-    // Concurrent Checkout: if another request won the write, expire ours.
-    const fresh = await prisma.business.findUnique({
-      where: { id: business.id },
-      select: { stripeCheckoutSessionId: true },
-    })
-    if (
-      fresh?.stripeCheckoutSessionId &&
-      fresh.stripeCheckoutSessionId !== session.id
-    ) {
+    if (cas.count === 0) {
       try {
         await stripe.checkout.sessions.expire(session.id)
       } catch (expireErr) {
@@ -353,20 +365,26 @@ export async function createCheckoutSessionForBusiness(businessId: string): Prom
             expireErr instanceof Error ? expireErr.message : String(expireErr),
         })
       }
-      try {
-        const winner = await stripe.checkout.sessions.retrieve(
-          fresh.stripeCheckoutSessionId,
-        )
-        if (winner.url) return { ok: true, url: winner.url }
-      } catch (retrieveErr) {
-        console.error('retrieve winning checkout session failed', {
-          businessId,
-          sessionId: fresh.stripeCheckoutSessionId,
-          error:
-            retrieveErr instanceof Error
-              ? retrieveErr.message
-              : String(retrieveErr),
-        })
+      const fresh = await prisma.business.findUnique({
+        where: { id: business.id },
+        select: { stripeCheckoutSessionId: true },
+      })
+      if (fresh?.stripeCheckoutSessionId) {
+        try {
+          const winner = await stripe.checkout.sessions.retrieve(
+            fresh.stripeCheckoutSessionId,
+          )
+          if (winner.url) return { ok: true, url: winner.url }
+        } catch (retrieveErr) {
+          console.error('retrieve winning checkout session failed', {
+            businessId,
+            sessionId: fresh.stripeCheckoutSessionId,
+            error:
+              retrieveErr instanceof Error
+                ? retrieveErr.message
+                : String(retrieveErr),
+          })
+        }
       }
       return {
         ok: false,
@@ -779,6 +797,20 @@ async function applyStripeEventHandlers(
         subscriptionId,
       })
       if (!id) break
+      const invoiceLinked = await tx.business.findUnique({
+        where: { id },
+        select: { stripeSubscriptionId: true, status: true },
+      })
+      // Foreign invoice for a different sub while already active/past_due → ignore.
+      if (
+        subscriptionId &&
+        invoiceLinked?.stripeSubscriptionId &&
+        invoiceLinked.stripeSubscriptionId !== subscriptionId &&
+        (invoiceLinked.status === 'active' ||
+          invoiceLinked.status === 'past_due')
+      ) {
+        return { ignored: true }
+      }
       if (await shouldIgnoreStaleEvent(tx, id, eventCreated)) {
         return { ignored: true }
       }

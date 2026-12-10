@@ -12,7 +12,6 @@ import {
   isBillingReadOnly,
   mapSubscriptionStatus,
   processStripeEvent,
-  setBillingTestAfterCheckoutStored,
   setBillingTestFailNextHandler,
   stripeTaxIdTypeForNif,
   stripeTrialEndUnix,
@@ -667,6 +666,47 @@ async function main() {
   )
   assert(afterKN.stripeLastEventCreated === 100, 'lastEvent still from K')
 
+  // Foreign invoice.paid / payment_failed for N must not touch K.
+  const invPaidN = await processStripeEvent({
+    id: `evt_inv_paid_n_${suffix}`,
+    object: 'event',
+    type: 'invoice.paid',
+    created: 210,
+    data: {
+      object: {
+        id: `in_n_paid_${suffix}`,
+        object: 'invoice',
+        customer: `cus_mock_${suffix}`,
+        subscription: `sub_n_${suffix}`,
+      },
+    },
+  } as unknown as Stripe.Event)
+  assert(invPaidN.ignored === true, 'invoice.paid(N) ignored')
+  const invFailN = await processStripeEvent({
+    id: `evt_inv_fail_n_${suffix}`,
+    object: 'event',
+    type: 'invoice.payment_failed',
+    created: 211,
+    data: {
+      object: {
+        id: `in_n_fail_${suffix}`,
+        object: 'invoice',
+        customer: `cus_mock_${suffix}`,
+        subscription: `sub_n_${suffix}`,
+      },
+    },
+  } as unknown as Stripe.Event)
+  assert(invFailN.ignored === true, 'invoice.payment_failed(N) ignored')
+  const afterInvN = await prisma.business.findUniqueOrThrow({
+    where: { id: business.id },
+  })
+  assert(afterInvN.status === 'active', 'still active after foreign invoices')
+  assert(
+    afterInvN.stripeSubscriptionId === `sub_k_${suffix}`,
+    'still K after foreign invoices',
+  )
+  assert(afterInvN.stripeLastEventCreated === 100, 'lastEvent untouched by N invoices')
+
   // Cancel fails after StripeEvent commit → delete event + 500; retry cancels.
   canceledSubs.length = 0
   let cancelAttempts = 0
@@ -737,12 +777,12 @@ async function main() {
     'retry canceled duplicate sub',
   )
 
-  // Concurrent Checkout: after store, if stripeCheckoutSessionId changed, expire ours.
+  // Concurrent Checkout: Promise.all → one open session + one customer linked.
   await prisma.business.update({
     where: { id: business.id },
     data: {
       status: 'trial',
-      stripeCustomerId: `cus_mock_${suffix}`,
+      stripeCustomerId: null,
       stripeSubscriptionId: null,
       stripeCheckoutSessionId: null,
       stripeLastEventCreated: null,
@@ -752,9 +792,21 @@ async function main() {
   })
   expiredSessions.length = 0
   checkoutCreateCount = 0
-  const winnerId = `cs_race_winner_${suffix}`
+  const createdCustomers: string[] = []
+  const deletedCustomers: string[] = []
   setStripeMock({
     customers: {
+      create: async () => {
+        const id = `cus_conc_${createdCustomers.length + 1}_${suffix}`
+        createdCustomers.push(id)
+        // Stagger creates so both pass the null-customer read.
+        await new Promise((r) => setTimeout(r, 15))
+        return { id }
+      },
+      del: async (id: string) => {
+        deletedCustomers.push(id)
+        return { id, deleted: true }
+      },
       listTaxIds: async () => ({ data: [] }),
       createTaxId: async () => ({ id: 'txi' }),
       deleteTaxId: async () => ({}),
@@ -771,7 +823,8 @@ async function main() {
         }),
         create: async () => {
           checkoutCreateCount += 1
-          const id = `cs_race_${checkoutCreateCount}_${suffix}`
+          const id = `cs_conc_${checkoutCreateCount}_${suffix}`
+          await new Promise((r) => setTimeout(r, 15))
           return {
             id,
             url: `https://checkout.stripe.com/c/pay/${id}`,
@@ -780,29 +833,34 @@ async function main() {
       },
     },
   } as unknown as Stripe)
-  setBillingTestAfterCheckoutStored(async () => {
-    await prisma.business.update({
-      where: { id: business.id },
-      data: { stripeCheckoutSessionId: winnerId },
-    })
-  })
-  const raced = await createCheckoutSessionForBusiness(business.id)
-  setBillingTestAfterCheckoutStored(null)
-  assert(
-    expiredSessions.some((id) => id.startsWith(`cs_race_1_`)),
-    'raced session expired',
-  )
-  assert(raced.ok === true, 'race returns winner url')
-  if (raced.ok) {
-    assert(raced.url.includes(winnerId), 'returned winning checkout url')
-  }
+  const [raceA, raceB] = await Promise.all([
+    createCheckoutSessionForBusiness(business.id),
+    createCheckoutSessionForBusiness(business.id),
+  ])
+  assert(raceA.ok === true, 'concurrent A ok')
+  assert(raceB.ok === true, 'concurrent B ok')
   const afterRace = await prisma.business.findUniqueOrThrow({
     where: { id: business.id },
   })
+  assert(afterRace.stripeCustomerId != null, 'one customer linked')
+  assert(afterRace.stripeCheckoutSessionId != null, 'one open session')
   assert(
-    afterRace.stripeCheckoutSessionId === winnerId,
-    'winner session id kept',
+    createdCustomers.includes(afterRace.stripeCustomerId!),
+    'linked customer was created',
   )
+  if (createdCustomers.length > 1) {
+    assert(
+      deletedCustomers.length === createdCustomers.length - 1,
+      'extra Stripe customers deleted',
+    )
+    assert(
+      !deletedCustomers.includes(afterRace.stripeCustomerId!),
+      'winner customer not deleted',
+    )
+  }
+  if (checkoutCreateCount > 1) {
+    assert(expiredSessions.length >= 1, 'losing Checkout session expired')
+  }
 
   // S2: already active + subscription → portal / 409, not second checkout
   await prisma.business.update({
@@ -883,6 +941,8 @@ async function main() {
           `evt_cs_n_${suffix}`,
           `evt_upd_n_${suffix}`,
           `evt_del_n_${suffix}`,
+          `evt_inv_paid_n_${suffix}`,
+          `evt_inv_fail_n_${suffix}`,
           `evt_cancel_fail_${suffix}`,
         ],
       },
