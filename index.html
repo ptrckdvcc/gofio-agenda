@@ -113,23 +113,18 @@
           <img src="/gofio-logo.png" alt="" width="36" height="36" />
           <span>agenda</span>
         </a>
-        <button
-          class="nav__toggle"
-          type="button"
-          data-nav-toggle
-          aria-expanded="false"
-          aria-controls="nav-menu"
-          aria-label="Abrir menú"
-          data-i18n-aria="navMenu"
-        >
-          ☰
-        </button>
-        <ul class="nav__links" id="nav-menu">
-          <li><a href="#funciones" data-i18n="navFeatures">Funciones</a></li>
-          <li><a href="#como-funciona" data-i18n="navHow">Cómo funciona</a></li>
-          <li><a href="#precio" data-i18n="navPrice">Precio</a></li>
-          <li><a href="#preguntas" data-i18n="navFaq">Preguntas</a></li>
-        </ul>
+        <nav class="nav__panel" id="nav-menu" aria-label="Principal">
+          <ul class="nav__links">
+            <li><a href="#funciones" data-i18n="navFeatures">Funciones</a></li>
+            <li><a href="#como-funciona" data-i18n="navHow">Cómo funciona</a></li>
+            <li><a href="#precio" data-i18n="navPrice">Precio</a></li>
+            <li><a href="#preguntas" data-i18n="navFaq">Preguntas</a></li>
+          </ul>
+          <div class="nav__panel-actions">
+            <a class="nav__demo" href="/demo" data-i18n="navDemo">Demo</a>
+            <a class="nav__cta" href="/registro" data-i18n="navTrial">Prueba 30 días gratis</a>
+          </div>
+        </nav>
         <div class="nav__actions">
           <div
             class="landing-lang"
@@ -154,8 +149,21 @@
               EN
             </button>
           </div>
-          <a class="nav__demo" href="/demo" data-i18n="navDemo">Demo</a>
-          <a class="nav__cta" href="/registro" data-i18n="navTrial">Prueba 30 días gratis</a>
+          <a class="nav__demo nav__bar-only" href="/demo" data-i18n="navDemo">Demo</a>
+          <a class="nav__cta nav__bar-only" href="/registro" data-i18n="navTrial"
+            >Prueba 30 días gratis</a
+          >
+          <button
+            class="nav__toggle"
+            type="button"
+            data-nav-toggle
+            aria-expanded="false"
+            aria-controls="nav-menu"
+            aria-label="Abrir menú"
+            data-i18n-aria="navMenu"
+          >
+            <span class="nav__toggle-icon" aria-hidden="true"></span>
+          </button>
         </div>
       </div>
     </header>

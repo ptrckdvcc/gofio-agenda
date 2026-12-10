@@ -10,16 +10,43 @@ const toggle = document.querySelector('[data-nav-toggle]')
 const year = document.querySelector('[data-year]')
 if (year) year.textContent = String(new Date().getFullYear())
 
-toggle?.addEventListener('click', () => {
-  const open = nav?.classList.toggle('is-open')
+function setNavOpen(open) {
+  if (!nav || !toggle) return
+  nav.classList.toggle('is-open', open)
   toggle.setAttribute('aria-expanded', open ? 'true' : 'false')
+  const en = document.documentElement.lang === 'en'
+  const dictKey = open ? 'navMenuClose' : 'navMenu'
+  toggle.setAttribute('data-i18n-aria', dictKey)
+  toggle.setAttribute(
+    'aria-label',
+    open
+      ? en
+        ? 'Close menu'
+        : 'Cerrar menú'
+      : en
+        ? 'Open menu'
+        : 'Abrir menú',
+  )
+}
+
+toggle?.addEventListener('click', () => {
+  setNavOpen(!nav?.classList.contains('is-open'))
 })
 
 nav?.querySelectorAll('a').forEach((link) => {
   link.addEventListener('click', () => {
-    nav.classList.remove('is-open')
-    toggle?.setAttribute('aria-expanded', 'false')
+    setNavOpen(false)
   })
+})
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') setNavOpen(false)
+})
+
+document.addEventListener('click', (event) => {
+  if (!nav?.classList.contains('is-open')) return
+  if (event.target instanceof Node && nav.contains(event.target)) return
+  setNavOpen(false)
 })
 
 /** Estimación educativa — no es un cálculo financiero. */
