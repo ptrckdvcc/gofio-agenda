@@ -120,7 +120,7 @@ const copy = {
     feature3Alt: 'Ejemplo de recordatorio de cita',
     feature4Title: 'Tipos de cita y equipo',
     feature4Body:
-      'Duración, precio y profesionales por tipo de servicio. Hasta 5 en el plan estándar.',
+      'Define duración y precio por tipo de cita, y qué profesionales pueden ofrecer cada uno. Así la reserva solo muestra opciones reales. El plan estándar incluye hasta 5 profesionales.',
     feature4Alt: 'Tipos de cita en ajustes',
     demoTitle: 'Prueba la demo',
     demoLead:
@@ -320,7 +320,7 @@ const copy = {
     feature3Alt: 'Example appointment reminder',
     feature4Title: 'Appointment types and team',
     feature4Body:
-      'Duration, price and professionals per service type. Up to 5 on the standard plan.',
+      'Set duration and price per appointment type, and which professionals can offer each one. Booking then only shows real options. The standard plan includes up to 5 professionals.',
     feature4Alt: 'Appointment types in settings',
     demoTitle: 'Try the demo',
     demoLead:
