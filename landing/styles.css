@@ -982,6 +982,14 @@ a {
   overflow: hidden;
 }
 
+/* Hero only: slight counter-clockwise tilt; offset shadow so it still reads. */
+.hero .phone {
+  transform: rotate(-5deg);
+  box-shadow:
+    12px 22px 36px #173a6b28,
+    -4px 10px 20px #173a6b14;
+}
+
 .feature .phone {
   width: min(559px, 94vw);
 }
