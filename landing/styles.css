@@ -574,10 +574,17 @@ a {
   color: var(--brand-dark);
 }
 
-.prof-grid,
 .compare {
   display: grid;
   gap: 1rem;
+}
+
+/* Compact cards like wide desktop — capped width, denser auto-fill (no 1fr stretch). */
+.prof-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 15.5rem));
+  justify-content: center;
 }
 
 .faq {
@@ -611,6 +618,8 @@ a {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: min(15.5rem, 100%);
 }
 
 .prof-card__media {
@@ -1317,10 +1326,6 @@ form[data-lead-form].card .btn[type='submit'] {
     width: 100%;
   }
 
-  .prof-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
   .steps {
     max-width: 480px;
   }
@@ -1373,10 +1378,6 @@ form[data-lead-form].card .btn[type='submit'] {
   .hero__grid {
     grid-template-columns: 1.15fr 0.85fr;
     gap: 3rem;
-  }
-
-  .prof-grid {
-    grid-template-columns: repeat(4, 1fr);
   }
 
 }
