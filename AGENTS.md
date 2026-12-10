@@ -28,26 +28,27 @@ File di regole condivise per Cursor agents e Build Lead.
 ## Database
 
 - Neon Postgres gratuito collegato da Vercel Storage
-- Store: `neon-pink-coin`, regione `fra1`
-- Collegato a Production e Preview **senza** branch per i deploy (anteprime = stesso DB di produzione)
+- **Production** store: `neon-pink-coin`, regione `fra1`
+- **Preview** store: `gofio-agenda-preview` (Preview env only) — DB separato, stesso schema/seed
+- Stessi nomi di variabili (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, …) con **valori diversi** per Production vs Preview
+- **Mai** puntare le anteprime al database di produzione
+- **Mai** abilitare Neon deployment branching (Neon Free: max 10 branch; i branch per anteprima hanno riempito il limite → «Resource provisioning failed» il 7 dicembre 2026)
 - Variabili (solo nomi): `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (diretta, `directUrl` Prisma), `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY` (sensitive)
 - Account Neon nato da Vercel con email privata Apple → console Neon non raggiungibile; gestione solo da Vercel Storage
-- Neon free: max 10 branch; i branch per anteprima sono stati rimossi il 7 dicembre 2026
 
 ## Migrazioni
 
 - `server/scripts/vercel-build.sh`: marca `0_init` come applicata solo se la tabella `Business` esiste e `0_init` non è registrata
-- `migrate deploy` + seed (`src/seed.ts`) solo con `VERCEL_ENV=production`
-- Anteprime: solo `prisma generate` + `migrate status` in sola lettura
-- Conseguenza: una PR con nuova migrazione non si prova del tutto sull'anteprima finché non è unita
+- `migrate deploy` + seed (`src/seed.ts`) con `VERCEL_ENV=production` **o** `VERCEL_ENV=preview` (stesso flusso; DB diversi via env)
+- Un `migrate deploy` fallito fa fallire il build (`set -e`); non lasciare il DB a metà in silenzio
+- Seed idempotente: upsert "Studio Teal" per telefono — sicuro su DB vuoto e su DB già migrato/seedato
 - Ogni migrazione nuova deve funzionare su DB vuoto e su DB già aggiornato
-- Seed: crea attività dimostrativa "Studio Teal"
 - `Business.slotStartIntervalMinutes` (15|30|60, default 60): cadenza di inizio citas su booking + agenda; indipendente dalla durata dei tipi
-- Disponibilidad cadence (`weekly` | `biweekly`, default `biweekly`) is stored inside `Business.availability` JSON as `"cadence"` (no separate column — previews share Neon and cannot migrate)
-- Cancel policy + generic waiting list also live in `Business.availability` JSON (`allowCancelWithin24h` default `false`, `waitingList: [{ customerId, joinedAt }]`) — same no-migrate approach; `packAvailability` must preserve those keys. Customer cancel blocked in last 24h unless policy on; owner always can. Waiting list auto-removes on customer book or owner-created cita for that customer.
+- Disponibilidad cadence (`weekly` | `biweekly`, default `biweekly`) is stored inside `Business.availability` JSON as `"cadence"` (no separate column — historical choice when previews shared Neon)
+- Cancel policy + generic waiting list also live in `Business.availability` JSON (`allowCancelWithin24h` default `false`, `waitingList: [{ customerId, joinedAt }]`) — same JSON approach; `packAvailability` must preserve those keys. Customer cancel blocked in last 24h unless policy on; owner always can. Waiting list auto-removes on customer book or owner-created cita for that customer.
 - Phone UI display (`formatPhoneDisplay`): always use `+` when a country prefix is shown; if the number’s country matches the business default calling prefix (Ajustes), omit the prefix and show national only. WhatsApp `wa.me` links keep full E.164 digits.
 - Owner customer directory (`GET /api/business/me/customers`): Customer accounts (phone+name) for the studio. Walk-ins with no phone never create a Customer and do not appear in Nueva cita / Lista de espera pickers.
-- `AppointmentType.specialistIds` (`String[]`, default `[]`): specialists allowed for that cita type; empty = all. Customer/public booking enforces the mapping; owner create and change-specialist may force any active specialist. Needs a prod migrate on merge (no JSON field existed on the type to embed into). Preview API falls back to reading types without that column (mapping writes with a non-empty list return 503 until merge)
+- `AppointmentType.specialistIds` (`String[]`, default `[]`): specialists allowed for that cita type; empty = all. Customer/public booking enforces the mapping; owner create and change-specialist may force any active specialist. Preview DB migrates on preview deploy; production still needs migrate on merge to `main`
 
 ## Flusso di lavoro
 
