@@ -417,6 +417,55 @@ a {
   color: #f0c48a;
 }
 
+/*
+ * Light islands inside dark bands inherit section color (#f4f7fb) by default —
+ * force dark type so tables/cards stay readable (pale-on-white bug).
+ */
+.section--alt .card,
+.section--alt .compare table,
+.section--alt .step__card,
+.section--alt .price__card,
+.section--alt .calc__fields,
+.section--alt .calc__result,
+.section--alt .faq details,
+.section--alt .contact form,
+.section--alt .field input,
+.section--alt .field select,
+.section--alt .field textarea {
+  color: var(--ink);
+}
+
+.section--alt .card h3,
+.section--alt .pain-slide__copy h3,
+.section--alt .step__copy h3,
+.section--alt .compare th,
+.section--alt .faq summary,
+.section--alt .price__amount,
+.section--alt .calc__result strong {
+  color: var(--brand-dark);
+}
+
+.section--alt .card p,
+.section--alt .pain-slide__copy p,
+.section--alt .step__copy p,
+.section--alt .compare td,
+.section--alt .faq details p,
+.section--alt .field label,
+.section--alt .calc__notice,
+.section--alt .price__amount span,
+.section--alt .price ul {
+  color: var(--muted);
+}
+
+.section--alt .compare th,
+.section--alt .compare td {
+  color: var(--ink);
+}
+
+.section--alt .compare th {
+  color: var(--brand-dark);
+}
+
 .prof-grid,
 .faq,
 .compare {
@@ -797,10 +846,13 @@ a {
   text-align: left;
   font-size: 0.92rem;
   vertical-align: top;
+  color: var(--ink);
+  background: #fff;
 }
 
 .compare th {
-  background: #173a6b0a;
+  background: #eef2f7;
+  color: var(--brand-dark);
   font-weight: 700;
 }
 
