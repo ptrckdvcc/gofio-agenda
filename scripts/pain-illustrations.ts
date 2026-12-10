@@ -46,33 +46,39 @@ const scenes: Scene[] = [
     file: 'pain-telefono.webp',
     html: `<!doctype html><html><head><meta charset="utf-8"><style>
 ${faces}
-body{background:radial-gradient(80% 50% at 50% 12%,#de923433,transparent 55%),linear-gradient(180deg,#f7fafc,#e8eef6);
-display:flex;flex-direction:column;padding:28px 22px 36px}
-.badge{align-self:center;background:#fff;border:1px solid #e4e9f0;border-radius:999px;padding:12px 18px;font-weight:700;
-box-shadow:0 12px 28px #173a6b18;margin-bottom:28px}
-.stage{flex:1;position:relative;border-radius:28px;background:#fff;border:1px solid #e4e9f0;box-shadow:0 18px 40px #173a6b14;
-overflow:hidden;min-height:0}
-.desk{position:absolute;inset:auto 0 0 0;height:42%;background:linear-gradient(180deg,#d7e0ea,#c5d0de)}
-.person{position:absolute;left:36px;bottom:64px;width:130px}
-.head{width:56px;height:56px;border-radius:999px;background:#f0c48a;margin:0 auto 10px;border:3px solid #173a6b22}
-.body{width:110px;height:140px;margin:0 auto;border-radius:28px 28px 18px 18px;background:#297ac9}
-.phone{position:absolute;right:40px;bottom:56px;width:120px;height:210px;border-radius:22px;background:#111827;
-padding:9px;box-shadow:0 18px 32px #173a6b33;transform:rotate(5deg)}
-.phone .screen{height:100%;border-radius:16px;background:linear-gradient(180deg,#fff,#f3f6fa);display:grid;place-items:center}
-.ring{width:52px;height:52px;border-radius:999px;background:#de9234;display:grid;place-items:center;color:#fff;font-size:24px}
-.waves{position:absolute;right:28px;top:120px;display:flex;gap:7px;align-items:flex-end}
-.waves span{display:block;width:8px;border-radius:999px;background:#de9234;opacity:.85}
-.waves span:nth-child(1){height:16px}.waves span:nth-child(2){height:28px}.waves span:nth-child(3){height:42px}
-.note{margin-top:22px;text-align:center;font-size:14px;font-weight:700;color:#5a6b7d}
+body{margin:0;width:${W}px;height:${H}px;font-family:Outfit,sans-serif;color:#fff;overflow:hidden;
+background:
+  radial-gradient(120% 80% at 50% 20%,#3d5a80aa,transparent 55%),
+  linear-gradient(180deg,#1a2740 0%,#0f172a 55%,#0b1220 100%);
+display:flex;flex-direction:column;align-items:center;padding:48px 28px 56px;box-sizing:border-box}
+.status{width:100%;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;opacity:.9;margin-bottom:56px}
+.status .dots{display:flex;gap:4px}.status .dots i{width:6px;height:6px;border-radius:999px;background:#fff;opacity:.75}
+.hint{font-size:15px;letter-spacing:.02em;opacity:.85;margin-bottom:28px}
+.avatar{width:118px;height:118px;border-radius:999px;background:linear-gradient(145deg,#de9234,#a8641a);
+display:grid;place-items:center;font-size:44px;font-weight:700;box-shadow:0 18px 40px #0006;margin-bottom:22px}
+.name{font-size:30px;font-weight:700;letter-spacing:-.02em;margin:0 0 8px;text-align:center}
+.sub{font-size:15px;opacity:.75;margin:0 0 8px}
+.msg{margin-top:18px;max-width:280px;text-align:center;font-size:14px;line-height:1.4;opacity:.9;
+background:#ffffff14;border:1px solid #ffffff22;border-radius:16px;padding:12px 16px}
+.spacer{flex:1}
+.actions{width:100%;display:flex;justify-content:space-around;align-items:flex-start;padding:0 12px 8px}
+.action{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:13px;opacity:.95}
+.btn{width:72px;height:72px;border-radius:999px;display:grid;place-items:center;font-size:28px;box-shadow:0 12px 28px #0005}
+.btn.decline{background:#ff3b30;transform:rotate(135deg)}
+.btn.accept{background:#34c759}
+.label{font-weight:600}
 </style></head><body>
-<div class="badge">¿Tienen hueco?</div>
-<div class="stage">
-  <div class="waves"><span></span><span></span><span></span></div>
-  <div class="desk"></div>
-  <div class="person"><div class="head"></div><div class="body"></div></div>
-  <div class="phone"><div class="screen"><div class="ring">☎</div></div></div>
+<div class="status"><span>9:41</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+<div class="hint">Llamada entrante…</div>
+<div class="avatar">M</div>
+<div class="name">María López</div>
+<div class="sub">móvil · Canarias</div>
+<div class="msg">«¿Tienen hueco esta tarde?»</div>
+<div class="spacer"></div>
+<div class="actions">
+  <div class="action"><div class="btn decline">📞</div><span class="label">Rechazar</span></div>
+  <div class="action"><div class="btn accept">📞</div><span class="label">Aceptar</span></div>
 </div>
-<div class="note">La llamada te saca del trabajo</div>
 </body></html>`,
   },
   {
