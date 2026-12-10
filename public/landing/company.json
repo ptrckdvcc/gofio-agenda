@@ -1,0 +1,17 @@
+{
+  "legalName": "Gofio Software S.L.",
+  "tradeName": "agenda",
+  "nif": "B00000000",
+  "address": "Calle del Ejemplo 1",
+  "postalCode": "35002",
+  "city": "Las Palmas de Gran Canaria",
+  "region": "Las Palmas",
+  "country": "España",
+  "email": "hola@gofio.app",
+  "phoneDisplay": "+34 928 000 000",
+  "phoneE164": "34928000000",
+  "siteUrl": "https://gofio-agenda.vercel.app",
+  "priceMonthlyEur": 29,
+  "maxProfessionals": 5,
+  "note": "FAKE DATA until launch — replace before public go-live (AGENTS.md launch blocker)."
+}

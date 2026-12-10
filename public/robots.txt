@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /
+
+# noindex until public launch. Flip Disallow and landing meta robots together.
+Sitemap: https://gofio-agenda.vercel.app/sitemap.xml

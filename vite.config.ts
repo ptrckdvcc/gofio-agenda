@@ -46,6 +46,10 @@ export default defineConfig({
       input: {
         landing: resolve(rootDir, 'index.html'),
         app: resolve(rootDir, 'app/index.html'),
+        avisoLegal: resolve(rootDir, 'aviso-legal.html'),
+        privacidad: resolve(rootDir, 'privacidad.html'),
+        cookies: resolve(rootDir, 'cookies.html'),
+        terminos: resolve(rootDir, 'terminos.html'),
       },
     },
   },
