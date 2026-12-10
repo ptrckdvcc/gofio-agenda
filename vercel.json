@@ -5,7 +5,18 @@
       "root": ".",
       "framework": "vite",
       "rewrites": [
-        { "source": "/(.*)", "destination": "/index.html" }
+        { "source": "/app/assets/(.*)", "destination": "/assets/$1" },
+        { "source": "/app/gofio-logo.png", "destination": "/gofio-logo.png" },
+        { "source": "/app/icons/(.*)", "destination": "/icons/$1" },
+        { "source": "/app/site.webmanifest", "destination": "/site.webmanifest" },
+        { "source": "/app/favicon.ico", "destination": "/favicon.ico" },
+        { "source": "/app/favicon.svg", "destination": "/favicon.svg" },
+        { "source": "/app/favicon-(.*)", "destination": "/favicon-$1" },
+        { "source": "/app/apple-touch-icon.png", "destination": "/apple-touch-icon.png" },
+        { "source": "/app", "destination": "/app/index.html" },
+        { "source": "/app/(.*)", "destination": "/app/index.html" },
+        { "source": "/reserva/(.*)", "destination": "/app/index.html" },
+        { "source": "/demo/(.*)", "destination": "/app/index.html" }
       ]
     },
     "server": {

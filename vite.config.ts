@@ -1,9 +1,54 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { defineConfig, type Plugin } from 'vite'
+
+const rootDir = fileURLToPath(new URL('.', import.meta.url))
+
+/** Serve the React app HTML for /reserva/* and /demo/* during dev/preview. */
+function spaFallback(): Plugin {
+  const rewrite = (url: string | undefined) => {
+    if (!url) return url
+    const path = url.split('?')[0] || ''
+    if (
+      path.startsWith('/reserva/') ||
+      path.startsWith('/demo/') ||
+      path === '/app' ||
+      (path.startsWith('/app/') && !path.includes('.'))
+    ) {
+      return '/app/index.html'
+    }
+    return url
+  }
+  return {
+    name: 'gofio-app-spa-fallback',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        req.url = rewrite(req.url) || req.url
+        next()
+      })
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        req.url = rewrite(req.url) || req.url
+        next()
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  base: '/app/',
+  plugins: [react(), spaFallback()],
+  build: {
+    rollupOptions: {
+      input: {
+        landing: resolve(rootDir, 'index.html'),
+        app: resolve(rootDir, 'app/index.html'),
+      },
+    },
+  },
   server: {
     host: true,
     port: 5173,

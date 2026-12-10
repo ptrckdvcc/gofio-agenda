@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { assetUrl } from '../lib/assets'
 import { useLocale } from '../lib/i18n'
 import { formatPhone } from '../lib/storage'
 
@@ -37,7 +38,7 @@ export function Onboarding({ phone, onComplete, onBack }: Props) {
         ←
       </button>
       <div className="onboarding__copy fade-in">
-        <img src="/gofio-logo.png" alt="" className="onboarding__mark" />
+        <img src={assetUrl('gofio-logo.png')} alt="" className="onboarding__mark" />
         <h1>{t('createAccountTitle')}</h1>
         <p>{t('bookWith', { phone: formatPhone(phone) })}</p>
       </div>

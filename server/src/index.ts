@@ -45,7 +45,6 @@ import {
 } from './openingHours.js'
 import {
   DEFAULT_DURATION_MINUTES,
-  DEFAULT_SLOT_START_INTERVAL_MINUTES,
   isAllowedDuration,
   isSlotStartInterval,
   isValidSlotStart,
@@ -316,6 +315,7 @@ function publicBusiness(
   business: {
     id: string
     name: string
+    slug?: string | null
     address: string
     category: string
     services: string[]
@@ -340,6 +340,7 @@ function publicBusiness(
   return {
     id: business.id,
     name: business.name,
+    slug: business.slug || undefined,
     address: business.address,
     category: business.category,
     services: business.services,
@@ -420,34 +421,33 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true })
 })
 
-app.get('/api/business/public', async (_req, res) => {
+app.get('/api/business/by-slug/:slug', async (req, res) => {
+  const slug = String(req.params.slug || '')
+    .trim()
+    .toLowerCase()
+  if (!slug || slug.length > 80 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    res.status(400).json({ error: 'Invalid slug' })
+    return
+  }
   try {
-    // After migrate-only deploys the Business table can be empty — seed demo owner.
-    const business = await ensureDemoBusiness()
+    // Empty DB after migrate-only: ensure Studio Teal exists for the reserved slug.
+    if (slug === 'studio-teal') {
+      await ensureDemoBusiness()
+    }
+    const business = await prisma.business.findUnique({ where: { slug } })
+    if (!business) {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
+    if (business.status === 'paused') {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
     const payload = await loadPublicBusiness(business.id)
     res.json(payload ?? publicBusiness(business, []))
   } catch (err) {
-    // Shared Neon may lag a Preview deploy before migrate finishes; never hang the UI.
-    console.error('public business failed', err)
-    const template = normalizeAvailabilityTemplate(null, DEFAULT_OPENING_HOURS)
-    res.json({
-      id: 'biz-studio-teal',
-      name: 'Studio Teal',
-      address: 'Calle Joaquin Costa 16, 35077',
-      category: 'physio',
-      services: ['initial', 'followup', 'massage'],
-      callingPrefix: '34',
-      phone: '34624995407',
-      openingHours: DEFAULT_OPENING_HOURS,
-      availability: template,
-      availabilityCadence: DEFAULT_AVAILABILITY_CADENCE,
-      allowCancelWithin24h: false,
-      specialists: [],
-      maxUpcomingAppointments: MIN_UPCOMING_APPOINTMENTS,
-      defaultPriceCents: null,
-      slotStartIntervalMinutes: DEFAULT_SLOT_START_INTERVAL_MINUTES,
-      ...publicClosedDays(null),
-    })
+    console.error('business by-slug failed', err)
+    res.status(500).json({ error: 'Server error' })
   }
 })
 

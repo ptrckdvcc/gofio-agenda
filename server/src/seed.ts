@@ -5,6 +5,7 @@ import { normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
 
 const DEMO_NAME = 'Studio Teal'
+const DEMO_SLUG = 'studio-teal'
 const DEMO_ADDRESS = 'Calle Joaquin Costa 16, 35077'
 const DEMO_CATEGORY = 'physio'
 const DEMO_SERVICES = ['initial', 'followup', 'massage'] as const
@@ -13,8 +14,23 @@ export function demoOwnerPhone() {
   return normalizePhone(process.env.DEMO_OWNER_PHONE || '34624995407', '34')
 }
 
+/** Requires DEMO_OWNER_PASSWORD in env. Never log the value. */
 export function demoOwnerPassword() {
-  return process.env.DEMO_OWNER_PASSWORD || 'agenda-demo'
+  const password = process.env.DEMO_OWNER_PASSWORD
+  if (!password || !password.trim()) {
+    throw new Error('DEMO_OWNER_PASSWORD env var is required for seed')
+  }
+  return password
+}
+
+export function slugifyBusinessName(name: string): string {
+  const slug = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  return slug || 'business'
 }
 
 /**
@@ -35,6 +51,7 @@ export async function ensureDemoBusiness() {
     return await prisma.business.create({
       data: {
         name: DEMO_NAME,
+        slug: DEMO_SLUG,
         address: DEMO_ADDRESS,
         category: DEMO_CATEGORY,
         services: [...DEMO_SERVICES],
@@ -46,6 +63,8 @@ export async function ensureDemoBusiness() {
   } catch {
     const raced = await prisma.business.findUnique({ where: { phone } })
     if (raced) return raced
+    const bySlug = await prisma.business.findUnique({ where: { slug: DEMO_SLUG } })
+    if (bySlug) return bySlug
     const any = await prisma.business.findFirst({
       orderBy: { createdAt: 'asc' },
     })
@@ -72,7 +91,8 @@ async function main() {
   const business = await prisma.business.upsert({
     where: { phone },
     update: {
-      // Keep owner-edited name/address; only refresh demo login fields.
+      // Keep owner-edited name/address; only refresh demo login fields + slug.
+      slug: DEMO_SLUG,
       category: DEMO_CATEGORY,
       services: [...DEMO_SERVICES],
       callingPrefix: '34',
@@ -80,6 +100,7 @@ async function main() {
     },
     create: {
       name: DEMO_NAME,
+      slug: DEMO_SLUG,
       address: DEMO_ADDRESS,
       category: DEMO_CATEGORY,
       services: [...DEMO_SERVICES],
@@ -89,7 +110,7 @@ async function main() {
     },
   })
 
-  console.log(`Seeded business ${business.id} phone=${business.phone}`)
+  console.log(`Seeded business ${business.id} phone=${business.phone} slug=${business.slug}`)
 }
 
 const executedDirectly =
