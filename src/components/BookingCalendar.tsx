@@ -928,7 +928,7 @@ export function BookingCalendar({
                   className="linkish"
                   onClick={() => requestCancel(apt)}
                 >
-                  {t('cancel')}
+                  {t('cancelAppointment')}
                 </button>
               </div>
             ))}

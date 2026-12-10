@@ -1440,7 +1440,7 @@ export function OwnerAgendaCalendar({
               disabled={busy}
               onClick={requestCancelFromViewing}
             >
-              {t('cancel')}
+              {t('cancelAppointment')}
             </button>
             <button
               type="button"
