@@ -2,6 +2,7 @@ import type {
   AvailabilityCadence,
   AvailabilityTemplate,
 } from './availability'
+import { getDemoMemoryToken, isDemoPath } from './demoAuth'
 import type { OpeningHours } from './openingHours'
 import type {
   Appointment,
@@ -65,6 +66,12 @@ function apiUrl(path: string) {
 }
 
 export function getAuthToken(): string | null {
+  const demoToken = getDemoMemoryToken()
+  if (demoToken) return demoToken
+  if (typeof window !== 'undefined' && isDemoPath()) {
+    // Demo routes never fall back to a persisted production token.
+    return null
+  }
   try {
     return localStorage.getItem(TOKEN_KEY)
   } catch {
@@ -73,12 +80,47 @@ export function getAuthToken(): string | null {
 }
 
 export function setAuthToken(token: string | null) {
+  // Demo memory tokens are managed by demoAuth — never write them to storage.
+  if (getDemoMemoryToken() && token === getDemoMemoryToken()) return
+  if (typeof window !== 'undefined' && isDemoPath()) return
   try {
     if (!token) localStorage.removeItem(TOKEN_KEY)
     else localStorage.setItem(TOKEN_KEY, token)
   } catch {
     /* ignore */
   }
+}
+
+export type DemoStartResponse = {
+  ticket: string
+  expiresIn: string
+  slug: string
+  businessName: string
+}
+
+export type DemoSessionResponse = {
+  token: string
+  session: Session
+  business: PublicBusiness
+  slug: string
+  ticket: string
+}
+
+export async function startDemoSandbox() {
+  return request<DemoStartResponse>('/api/demo/start', {
+    method: 'POST',
+    body: '{}',
+  })
+}
+
+export async function claimDemoSession(
+  ticket: string,
+  role: 'business' | 'customer',
+) {
+  return request<DemoSessionResponse>('/api/demo/session', {
+    method: 'POST',
+    body: JSON.stringify({ ticket, role }),
+  })
 }
 
 async function request<T>(

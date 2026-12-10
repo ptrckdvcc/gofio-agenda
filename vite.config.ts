@@ -2,6 +2,7 @@ import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
+import { landingInjectPlugin } from './scripts/vite-landing-inject.js'
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url))
 
@@ -12,6 +13,7 @@ function spaFallback(): Plugin {
     const path = url.split('?')[0] || ''
     if (
       path.startsWith('/reserva/') ||
+      path === '/demo' ||
       path.startsWith('/demo/') ||
       path === '/app' ||
       (path.startsWith('/app/') && !path.includes('.'))
@@ -40,7 +42,7 @@ function spaFallback(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   base: '/app/',
-  plugins: [react(), spaFallback()],
+  plugins: [react(), landingInjectPlugin(rootDir), spaFallback()],
   build: {
     rollupOptions: {
       input: {

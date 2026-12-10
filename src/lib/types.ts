@@ -4,6 +4,8 @@ export type Session = {
   role: Role
   phone: string
   name: string
+  /** Ephemeral Fase 2 sandbox — token must stay in memory/hash, not localStorage. */
+  demo?: boolean
 }
 
 export type Appointment = {

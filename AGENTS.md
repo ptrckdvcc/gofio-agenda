@@ -21,7 +21,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - `/` — Spanish marketing landing (Fase 1); `<meta name="robots" content="noindex">` until public launch
 - `/app/` — owner login + agenda (Vite `base` `/app/`, entry `app/index.html`)
 - `/reserva/:slug` — customer booking for that business (`GET /api/business/by-slug/:slug`)
-- `/demo/negocio`, `/demo/cliente` — demo stubs (full sandbox = Fase 2; landing demo CTAs disabled until then)
+- `/demo`, `/demo/negocio`, `/demo/cliente` — Fisioterapia Alisio interactive sandbox (Fase 2): `POST /api/demo/start` + `/api/demo/session`; ticket in URL hash; session token in memory only (never localStorage); landing demo CTAs enabled
 - Studio Teal reserved slug: `studio-teal` (production demo business; do not rename beyond slug backfill)
 - Public assets under the app use `import.meta.env.BASE_URL` via `src/lib/assets.ts` (`assetUrl`)
 - Landing leads: `POST /api/leads` (zod + IP rate limit + RGPD consent required) → `Lead` table
@@ -45,7 +45,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Stessi nomi di variabili (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, …) con **valori diversi** per Production vs Preview
 - **Mai** puntare le anteprime al database di produzione
 - **Mai** abilitare Neon deployment branching (Neon Free: max 10 branch; i branch per anteprima hanno riempito il limite → «Resource provisioning failed» il 7 dicembre 2026)
-- Variabili (solo nomi): `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (diretta, `directUrl` Prisma), `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DEMO_OWNER_PASSWORD` (sensitive; required for seed — never log)
+- Variabili (solo nomi): `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (diretta, `directUrl` Prisma), `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DEMO_OWNER_PASSWORD` (sensitive; required for seed — never log), optional `CRON_SECRET` (Vercel cron auth for `/api/demo/cleanup`)
 - Account Neon nato da Vercel con email privata Apple → console Neon non raggiungibile; gestione solo da Vercel Storage
 
 ## Migrazioni
@@ -57,6 +57,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Ogni migrazione nuova deve funzionare su DB vuoto e su DB già aggiornato
 - `Business.slug` (unique): public booking key; Studio Teal → `studio-teal`
 - `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`, default `active`), `trialEndsAt?`, `email?`
+- Demo sandboxes (`isDemo=true`, slug `demo-<hex>`): cloned Fisioterapia Alisio template; fake phones in unallocated `34555…` range; JWT ticket 24h; session claim `demo:true` with `signToken(..., '24h')`; no WhatsApp/SMS; forbidden: phone change, WhatsApp credentials, account delete; live cap ~200; IP rate limit on `/api/demo/start`; daily Hobby cron `GET|POST /api/demo/cleanup` (Vercel `crons` + optional `CRON_SECRET`)
 - `Lead` table: landing contact / trial requests (name, email, phone, businessName, profession, message, consent, ip, userAgent)
 - `Business.slotStartIntervalMinutes` (15|30|60, default 60): cadenza di inizio citas su booking + agenda; indipendente dalla durata dei tipi
 - Disponibilidad cadence (`weekly` | `biweekly`, default `biweekly`) is stored inside `Business.availability` JSON as `"cadence"` (no separate column — historical choice when previews shared Neon)
@@ -67,9 +68,12 @@ File di regole condivise per Cursor agents e Build Lead.
 
 ## Landing / company config
 
-- `landing/company.json` (+ `public/landing/company.json`): **fake** legal entity until launch — Gofio Software S.L., NIF B00000000, Calle del Ejemplo 1, 35002 Las Palmas de Gran Canaria, hola@gofio.app, +34 928 000 000
-- Audience: small appointment businesses (1–5 pros), multi-profession (not physio-only); demo example remains Fisioterapia Alisio (Fase 2)
-- Phone mockup screenshots: `scripts/screenshots.ts` (Playwright, local only — **not** in Vercel build); placeholders OK in `public/landing/*.webp` until demo sandbox exists
+- `landing/company.json` is the **single source** for legal/contact data. Vite plugin `scripts/vite-landing-inject.ts` injects `{{company.*}}` into landing + legal HTML (JSON-LD, footer, contact, aviso/privacidad/cookies/términos) and syncs `public/landing/company.json`
+- Current values are **fake** until launch — Gofio Software S.L., NIF B00000000, Calle del Ejemplo 1, 35002 Las Palmas de Gran Canaria, hola@gofio.app, +34 928 000 000
+- `landing/indexation.json` → `publicLaunch` (default `false`): drives `<meta name="robots">` on all Vite HTML entries + generated `public/robots.txt`. While private, `vercel.json` also sends `X-Robots-Tag: noindex, nofollow` (platform headers — remove that block when flipping `publicLaunch` to `true`)
+- Marketing copy: price upsell «¿Más de 5 profesionales? Escríbenos»; trial «Prueba 30 días gratis · Sin tarjeta · Sin permanencia»
+- Audience: small appointment businesses (1–5 pros), multi-profession (not physio-only); demo example remains Fisioterapia Alisio
+- Phone mockup screenshots: `scripts/screenshots.ts` (Playwright, local only — **not** in Vercel build); placeholders OK in `public/landing/*.webp`
 - No fake stats or testimonials on the landing (testimonials block hidden / omitted)
 
 ## Launch blockers (do not implement yet / must clear before public launch)
@@ -77,7 +81,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - **Fake company data** in `landing/company.json` must be replaced with real legal entity before public launch
 - **Reminders**: WhatsApp/SMS appointment reminders must work for real before public launch — landing may describe them as part of the product while `noindex` remains on
 - **Customer WhatsApp OTP**: before real customers, customer login must require a 6-digit verification code via WhatsApp (SMS fallback), no password; after verify, long-lived device session (~90 days). Flag only — not in scope until launch hardening.
-- Flip `robots` meta + `public/robots.txt` from noindex/Disallow when Patrick okays public launch
+- Public indexation: set `landing/indexation.json` `publicLaunch: true`, remove `X-Robots-Tag` headers from `vercel.json`, rebuild so meta robots + `robots.txt` Allow
 
 ## Flusso di lavoro
 

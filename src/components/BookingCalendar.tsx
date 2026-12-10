@@ -82,6 +82,8 @@ type Props = {
   session: Session | null
   business: PublicBusiness
   pendingBooking?: PendingBooking | null
+  /** Fase 2 sandbox — account delete forbidden. */
+  demo?: boolean
   onClearPendingBooking?: () => void
   onNeedAuth: (pending: PendingBooking) => void
   onOpenCustomerLogin: () => void
@@ -107,6 +109,7 @@ export function BookingCalendar({
   session,
   business,
   pendingBooking = null,
+  demo = false,
   onClearPendingBooking,
   onNeedAuth,
   onOpenCustomerLogin,
@@ -829,17 +832,19 @@ export function BookingCalendar({
                 <button type="button" className="linkish" onClick={openEditName}>
                   {t('editName')}
                 </button>
-                <button
-                  type="button"
-                  className="linkish linkish--danger"
-                  onClick={() => {
-                    setConfirmDelete(true)
-                    setEditingName(false)
-                    setConfirming(false)
-                  }}
-                >
-                  {t('deleteAccount')}
-                </button>
+                {!demo ? (
+                  <button
+                    type="button"
+                    className="linkish linkish--danger"
+                    onClick={() => {
+                      setConfirmDelete(true)
+                      setEditingName(false)
+                      setConfirming(false)
+                    }}
+                  >
+                    {t('deleteAccount')}
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : null}
