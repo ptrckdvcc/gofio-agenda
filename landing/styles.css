@@ -294,7 +294,6 @@ a {
   margin: 0.75rem 0 0;
 }
 
-.pain-grid,
 .prof-grid,
 .steps,
 .faq,
@@ -321,6 +320,105 @@ a {
   color: var(--muted);
   line-height: 1.45;
   font-size: 0.98rem;
+}
+
+/* ¿Te suena? — mobile-first horizontal swipe carousel */
+.pain-carousel {
+  margin-inline: calc(50% - 50vw);
+  width: 100vw;
+}
+
+.pain-carousel__track {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  padding: 0.25rem max(1rem, calc((100vw - var(--max)) / 2 + 1rem)) 0.75rem;
+  scrollbar-width: none;
+}
+
+.pain-carousel__track:focus-visible {
+  outline: 2px solid var(--brand-secondary);
+  outline-offset: 4px;
+}
+
+.pain-carousel__track::-webkit-scrollbar {
+  display: none;
+}
+
+.pain-slide {
+  flex: 0 0 min(86vw, 360px);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.pain-slide__img {
+  width: 100%;
+  aspect-ratio: 720 / 480;
+  object-fit: cover;
+  background: var(--bg-wash);
+}
+
+.pain-slide__copy {
+  padding: 1.15rem 1.2rem 1.3rem;
+}
+
+.pain-slide__copy h3 {
+  margin: 0 0 0.55rem;
+  font-size: 1.15rem;
+  color: var(--brand-dark);
+}
+
+.pain-slide__copy p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+  font-size: 0.98rem;
+}
+
+.pain-carousel__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: min(var(--max), calc(100% - 2rem));
+  margin: 0.35rem auto 0;
+}
+
+.pain-carousel__hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.pain-carousel__dots {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.pain-carousel__dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  background: #c9d3df;
+  cursor: pointer;
+  transition: width 0.2s ease, background 0.2s ease;
+}
+
+.pain-carousel__dot.is-active {
+  width: 1.35rem;
+  background: var(--brand-fill);
 }
 
 .calc {
@@ -659,7 +757,24 @@ a {
     display: inline-flex;
   }
 
-  .pain-grid,
+  .pain-carousel {
+    margin-inline: 0;
+    width: auto;
+  }
+
+  .pain-carousel__track {
+    padding-inline: 0;
+    gap: 1.25rem;
+  }
+
+  .pain-slide {
+    flex-basis: min(420px, 70%);
+  }
+
+  .pain-carousel__footer {
+    width: 100%;
+  }
+
   .prof-grid {
     grid-template-columns: repeat(2, 1fr);
   }

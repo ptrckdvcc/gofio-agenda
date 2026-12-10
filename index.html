@@ -174,23 +174,99 @@
             <h2 id="te-suena-title">¿Te suena?</h2>
             <p>El día a día de quien vive de las citas — sin dramatizar, con hechos.</p>
           </div>
-          <div class="pain-grid">
-            <article class="card">
-              <h3>El teléfono suena mientras atiendes</h3>
-              <p>Cada llamada para «¿tienen hueco?» te saca del trabajo que sí facturas.</p>
-            </article>
-            <article class="card">
-              <h3>Huecos vacíos por no-shows</h3>
-              <p>Una ausencia sin avisar es dinero y tiempo que no vuelven.</p>
-            </article>
-            <article class="card">
-              <h3>WhatsApp infinito</h3>
-              <p>Confirmar, reprogramar y recordar a mano no escala cuando creces.</p>
-            </article>
-            <article class="card">
-              <h3>Agenda de papel o Excel</h3>
-              <p>Sirve hasta que hay dos profesionales, vacaciones o un error de lápiz.</p>
-            </article>
+          <div
+            class="pain-carousel"
+            data-pain-carousel
+            aria-roledescription="carrusel"
+            aria-label="Situaciones del día a día"
+          >
+            <div class="pain-carousel__track" data-pain-track tabindex="0">
+              <article class="pain-slide card" aria-label="1 de 4">
+                <img
+                  class="pain-slide__img"
+                  src="/landing/pain-telefono.webp"
+                  alt="Ilustración de una llamada interrumpiendo el trabajo"
+                  width="720"
+                  height="480"
+                  loading="eager"
+                />
+                <div class="pain-slide__copy">
+                  <h3>El teléfono suena mientras atiendes</h3>
+                  <p>
+                    Cada llamada para «¿tienen hueco?» te saca del trabajo que sí
+                    facturas. Entre sesión y sesión acabas negociando horarios en vez
+                    de atender. Al final del día has facturado menos y contestado más.
+                  </p>
+                </div>
+              </article>
+              <article class="pain-slide card" aria-label="2 de 4">
+                <img
+                  class="pain-slide__img"
+                  src="/landing/pain-noshows.webp"
+                  alt="Ilustración de un hueco vacío por no-show"
+                  width="720"
+                  height="480"
+                  loading="lazy"
+                />
+                <div class="pain-slide__copy">
+                  <h3>Huecos vacíos por no-shows</h3>
+                  <p>
+                    Una ausencia sin avisar es dinero y tiempo que no vuelven. Ese
+                    hueco ya no se rellena a última hora y el profesional se queda
+                    esperando. Sin un recordatorio automático, las ausencias se cuelan
+                    en la agenda cada semana.
+                  </p>
+                </div>
+              </article>
+              <article class="pain-slide card" aria-label="3 de 4">
+                <img
+                  class="pain-slide__img"
+                  src="/landing/pain-whatsapp.webp"
+                  alt="Ilustración de un chat de WhatsApp interminable"
+                  width="720"
+                  height="480"
+                  loading="lazy"
+                />
+                <div class="pain-slide__copy">
+                  <h3>WhatsApp infinito</h3>
+                  <p>
+                    Confirmar, reprogramar y recordar a mano no escala cuando creces.
+                    Los hilos se mezclan con mensajes personales y es fácil perder una
+                    confirmación. Cuando el equipo crece, el chat deja de ser una
+                    agenda fiable.
+                  </p>
+                </div>
+              </article>
+              <article class="pain-slide card" aria-label="4 de 4">
+                <img
+                  class="pain-slide__img"
+                  src="/landing/pain-gcal.webp"
+                  alt="Ilustración de Google Calendar y WhatsApp desincronizados"
+                  width="720"
+                  height="480"
+                  loading="lazy"
+                />
+                <div class="pain-slide__copy">
+                  <h3>Google Calendar no basta</h3>
+                  <p>
+                    Gestionar Calendar por un lado y WhatsApp por otro invita a
+                    dobles reservas y huecos fantasma. Cada cambio hay que repetirlo
+                    en dos sitios — y alguien se entera tarde. No es una agenda de
+                    citas: es un calendario genérico que no cierra el círculo contigo
+                    y tu cliente.
+                  </p>
+                </div>
+              </article>
+            </div>
+            <div class="pain-carousel__footer">
+              <p class="pain-carousel__hint" aria-hidden="true">Desliza ←</p>
+              <div
+                class="pain-carousel__dots"
+                data-pain-dots
+                role="tablist"
+                aria-label="Casos"
+              ></div>
+            </div>
           </div>
         </div>
       </section>

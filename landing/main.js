@@ -42,6 +42,83 @@ document.querySelectorAll('[data-calc] input').forEach((el) => {
 })
 updateCalc()
 
+/** ¿Te suena? — snap carousel dots + keyboard nudge */
+function initPainCarousel() {
+  const root = document.querySelector('[data-pain-carousel]')
+  const track = root?.querySelector('[data-pain-track]')
+  const dotsHost = root?.querySelector('[data-pain-dots]')
+  if (!(track instanceof HTMLElement) || !(dotsHost instanceof HTMLElement)) return
+
+  const slides = Array.from(track.querySelectorAll('.pain-slide'))
+  if (slides.length === 0) return
+
+  const dots = slides.map((_, index) => {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'pain-carousel__dot'
+    btn.setAttribute('role', 'tab')
+    btn.setAttribute('aria-label', `Caso ${index + 1} de ${slides.length}`)
+    btn.addEventListener('click', () => {
+      slides[index]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+    })
+    dotsHost.appendChild(btn)
+    return btn
+  })
+
+  function setActive(index) {
+    dots.forEach((dot, i) => {
+      const on = i === index
+      dot.classList.toggle('is-active', on)
+      dot.setAttribute('aria-selected', on ? 'true' : 'false')
+      dot.tabIndex = on ? 0 : -1
+    })
+  }
+
+  function nearestIndex() {
+    const mid = track.scrollLeft + track.clientWidth / 2
+    let best = 0
+    let bestDist = Infinity
+    slides.forEach((slide, i) => {
+      if (!(slide instanceof HTMLElement)) return
+      const center = slide.offsetLeft + slide.offsetWidth / 2
+      const dist = Math.abs(center - mid)
+      if (dist < bestDist) {
+        bestDist = dist
+        best = i
+      }
+    })
+    return best
+  }
+
+  let ticking = false
+  track.addEventListener(
+    'scroll',
+    () => {
+      if (ticking) return
+      ticking = true
+      requestAnimationFrame(() => {
+        setActive(nearestIndex())
+        ticking = false
+      })
+    },
+    { passive: true },
+  )
+
+  track.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    const next =
+      event.key === 'ArrowLeft'
+        ? Math.max(0, nearestIndex() - 1)
+        : Math.min(slides.length - 1, nearestIndex() + 1)
+    slides[next]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+  })
+
+  setActive(0)
+}
+
+initPainCarousel()
+
 const DEMO_TICKET_KEY = 'agenda.demoTicket'
 
 async function ensureDemoTicket() {

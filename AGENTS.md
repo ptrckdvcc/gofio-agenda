@@ -86,7 +86,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - `landing/indexation.json` → `publicLaunch` (default `false`) + `signupOpen` (default `false`) + `paymentsOpen` (default `false`). Single source; Vite writes `public/landing/indexation.json` at build (gitignored). `publicLaunch` drives meta robots + `public/robots.txt`; `vercel.json` `X-Robots-Tag` must stay in lockstep. `signupOpen` is the flag third of the registro gate (flag ∧ real OTP messenger ∧ mail). `paymentsOpen` gates Stripe Checkout/Portal (like signup — closed in production until Patrick flips it)
 - Marketing copy: price upsell «¿Más de 5 profesionales? Escríbenos»; trial «Prueba 30 días gratis · Sin tarjeta · Sin permanencia»; landing trial CTAs → `/registro`; contact keeps mailto in the aside (no «o escríbenos» next to Empieza la prueba gratis). When signup closed, `/registro` shows only «Registro disponible muy pronto»
 - Audience: small appointment businesses (1–5 pros), multi-profession (not physio-only); demo example remains Fisioterapia Alisio
-- Phone mockup screenshots: `scripts/screenshots.ts` (Playwright, local only — **not** in Vercel build); placeholders OK in `public/landing/*.webp`
+- Phone mockup screenshots: `scripts/screenshots.ts` (Playwright → WebP via sharp, local only — **not** in Vercel build); demo sandbox against `SCREENSHOT_BASE_URL` (default production). ¿Te suena? carousel art: `scripts/pain-illustrations.ts` → `public/landing/pain-*.webp`
 - No fake stats or testimonials on the landing (testimonials block hidden / omitted)
 
 ## Launch checklist (do in order — do not flip flags early)
