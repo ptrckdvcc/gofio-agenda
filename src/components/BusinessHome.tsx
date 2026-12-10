@@ -437,7 +437,7 @@ export function BusinessHome({
                   }
                 }}
               >
-                <option value="" />
+                <option value="">{t('waitingListPickCustomer')}</option>
                 {waitingCustomerOptions.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name} · {item.phone}

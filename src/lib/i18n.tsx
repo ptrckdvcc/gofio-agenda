@@ -247,7 +247,7 @@ const messages = {
     settingsSectionBookings: 'Reservas',
     settingsSectionBookingsHelp:
       'Tipos de cita, precios y límite de citas por cliente.',
-    settingsSectionCancellations: 'Cancellaciones',
+    settingsSectionCancellations: 'Cancelaciones',
     settingsSectionCancellationsHelp:
       'Si los clientes pueden cancelar en las 24 horas antes de la cita.',
     allowCancelWithin24h: 'Permitir cancelar en las últimas 24 horas',
@@ -262,6 +262,7 @@ const messages = {
       'Clientes que quieren una cita cuando no hay huecos en los días abiertos.',
     waitingListEmpty: 'Nadie en la lista de espera.',
     waitingListAdd: 'Añadir a la lista',
+    waitingListPickCustomer: 'Elegir cliente…',
     waitingListRemove: 'Quitar',
     waitingListJoin: 'Unirme a la lista de espera',
     waitingListJoinHelp:
@@ -564,6 +565,7 @@ const messages = {
       'Customers who want a spot when no slots are open on available days.',
     waitingListEmpty: 'No one on the waiting list.',
     waitingListAdd: 'Add to list',
+    waitingListPickCustomer: 'Choose a customer…',
     waitingListRemove: 'Remove',
     waitingListJoin: 'Join the waiting list',
     waitingListJoinHelp:
