@@ -1,5 +1,6 @@
 {
   "publicLaunch": false,
   "signupOpen": false,
-  "note": "Single source (Vite generates public/landing/indexation.json at build). publicLaunch: false → meta robots noindex + robots.txt Disallow; vercel.json X-Robots-Tag must match on launch. signupOpen: false → /registro shows only «Registro disponible muy pronto»; server 403 until signupOpen ∧ real OTP messenger implemented ∧ Resend (preview FakeOtpMessenger E2E)."
+  "paymentsOpen": false,
+  "note": "Single source (Vite generates public/landing/indexation.json at build). publicLaunch: false → meta robots noindex + robots.txt Disallow; vercel.json X-Robots-Tag must match on launch. signupOpen: false → /registro shows only «Registro disponible muy pronto»; server 403 until signupOpen ∧ real OTP messenger implemented ∧ Resend (preview FakeOtpMessenger E2E). paymentsOpen: false → Stripe Checkout/Portal 403 PAYMENTS_CLOSED until Patrick flips flag + sandbox/live keys."
 }

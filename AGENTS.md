@@ -125,7 +125,7 @@ Monthly SaaS subscription for gofio.app / agenda. Prefer Stripe Checkout + Custo
 ### Trial vs Stripe
 
 - App trial stays **card-free** (existing signup → `status=trial`, `trialEndsAt` +30d). No Stripe Customer/Subscription during trial until Checkout.
-- After trial (or on owner CTA): Checkout Session `mode=subscription`, one line item = `STRIPE_PRICE_ID_MONTHLY`, `customer_email` / create-or-reuse Customer with `metadata.businessId`, attach `Business.nif` as Customer tax id (`es_cif` / `es_nif` as applicable).
+- After trial (or on owner CTA): Checkout Session `mode=subscription`, one line item = `STRIPE_PRICE_ID_MONTHLY`, create-or-reuse Customer with `metadata.businessId`, attach `Business.nif` as Customer tax id (Stripe type `es_cif` covers Spanish NIF and CIF).
 - Success → webhook provisions `stripeCustomerId` + `stripeSubscriptionId` and sets `status=active`.
 - Customer Portal for card update, invoices, cancel (`POST` portal session → redirect). Demo businesses (`isDemo`) never hit Stripe.
 

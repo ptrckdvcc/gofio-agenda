@@ -4,12 +4,16 @@ import {
   createAppointmentType,
   deleteAppointmentType,
   exportBusinessData,
+  getBillingStatus,
   getWhatsAppSettings,
   listMyAppointmentTypes,
   listMySpecialists,
+  openBillingPortal,
   saveWhatsAppSettings,
+  startBillingCheckout,
   updateAppointmentType,
   updateBusinessProfile,
+  type BillingStatus,
   type PublicBusiness,
 } from '../lib/api'
 import { BookingLinkPanel } from './BookingLinkPanel'
@@ -49,6 +53,7 @@ type SettingsPanel =
   | 'hoursSpecialists'
   | 'bookings'
   | 'cancellations'
+  | 'billing'
 
 const SETTINGS_HUB_ITEMS: {
   id: Exclude<SettingsPanel, 'hub'>
@@ -74,6 +79,11 @@ const SETTINGS_HUB_ITEMS: {
     id: 'cancellations',
     title: 'settingsSectionCancellations',
     help: 'settingsSectionCancellationsHelp',
+  },
+  {
+    id: 'billing',
+    title: 'settingsSectionBilling',
+    help: 'settingsSectionBillingHelp',
   },
 ]
 
@@ -150,8 +160,79 @@ export function BusinessSettings({
   )
   const [closedDaysRevision, setClosedDaysRevision] = useState(0)
   const [panel, setPanel] = useState<SettingsPanel>('hub')
-  const readOnly = business.status === 'paused'
+  const readOnly =
+    business.status === 'paused' || business.status === 'canceled'
   const [exportBusy, setExportBusy] = useState(false)
+  const [billing, setBilling] = useState<BillingStatus | null>(null)
+  const [billingBusy, setBillingBusy] = useState(false)
+  const [billingError, setBillingError] = useState('')
+
+  useEffect(() => {
+    if (panel !== 'billing') return
+    let cancelled = false
+    void getBillingStatus()
+      .then((data) => {
+        if (!cancelled) setBilling(data)
+      })
+      .catch(() => {
+        if (!cancelled) setBillingError(t('apiUnavailable'))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [panel, t])
+
+  function billingStatusLabel(status: string): string {
+    switch (status) {
+      case 'trial':
+        return t('billingStatusTrial')
+      case 'active':
+        return t('billingStatusActive')
+      case 'past_due':
+        return t('billingStatusPastDue')
+      case 'paused':
+        return t('billingStatusPaused')
+      case 'canceled':
+        return t('billingStatusCanceled')
+      default:
+        return status
+    }
+  }
+
+  async function handleCheckout() {
+    setBillingError('')
+    setBillingBusy(true)
+    try {
+      const { url } = await startBillingCheckout()
+      window.location.assign(url)
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: string }).code)
+          : ''
+      if (code === 'PAYMENTS_CLOSED') setBillingError(t('billingPaymentsSoon'))
+      else if (code === 'BILLING_DEMO') setBillingError(t('billingDemoBlocked'))
+      else setBillingError(t('billingCheckoutFailed'))
+      setBillingBusy(false)
+    }
+  }
+
+  async function handlePortal() {
+    setBillingError('')
+    setBillingBusy(true)
+    try {
+      const { url } = await openBillingPortal()
+      window.location.assign(url)
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: string }).code)
+          : ''
+      if (code === 'PAYMENTS_CLOSED') setBillingError(t('billingPaymentsSoon'))
+      else setBillingError(t('billingPortalFailed'))
+      setBillingBusy(false)
+    }
+  }
 
   async function handleExport() {
     setExportBusy(true)
@@ -574,8 +655,16 @@ export function BusinessSettings({
       {readOnly ? (
         <section className="trial-paused-banner slide-up" role="status">
           <div>
-            <p className="trial-paused-banner__title">{t('trialPausedTitle')}</p>
-            <p className="trial-paused-banner__body">{t('trialPausedBody')}</p>
+            <p className="trial-paused-banner__title">
+              {business.status === 'canceled'
+                ? t('billingCanceledTitle')
+                : t('trialPausedTitle')}
+            </p>
+            <p className="trial-paused-banner__body">
+              {business.status === 'canceled'
+                ? t('billingCanceledBody')
+                : t('trialPausedBody')}
+            </p>
           </div>
           <button
             type="button"
@@ -584,6 +673,26 @@ export function BusinessSettings({
             onClick={() => void handleExport()}
           >
             {t('exportData')}
+          </button>
+        </section>
+      ) : null}
+
+      {business.status === 'past_due' ? (
+        <section className="trial-paused-banner slide-up" role="status">
+          <div>
+            <p className="trial-paused-banner__title">
+              {t('billingPastDueTitle')}
+            </p>
+            <p className="trial-paused-banner__body">
+              {t('billingPastDueBody')}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => setPanel('billing')}
+          >
+            {t('billingManage')}
           </button>
         </section>
       ) : null}
@@ -1113,6 +1222,72 @@ export function BusinessSettings({
                 {t('allowCancelWithin24hOff')}
               </button>
             </div>
+          </section>
+        </div>
+      ) : null}
+
+      {panel === 'billing' ? (
+        <div className="settings-section slide-up">
+          <section className="panel">
+            <h3>{t('billingPlanTitle')}</h3>
+            <p className="muted">
+              {t('billingPlanPrice').replace(
+                '{price}',
+                String(billing?.priceMonthlyEur ?? 29),
+              )}
+            </p>
+            <p className="muted">
+              {t('billingPlanPros').replace(
+                '{n}',
+                String(business.maxSpecialists ?? 5),
+              )}
+            </p>
+            <p>
+              <strong>
+                {billingStatusLabel(billing?.status || business.status || '')}
+              </strong>
+            </p>
+            {demo || billing?.isDemo ? (
+              <p className="muted">{t('billingDemoBlocked')}</p>
+            ) : !billing?.paymentsOpen ? (
+              <p className="muted">{t('billingPaymentsSoon')}</p>
+            ) : (
+              <div className="type-admin-actions" style={{ marginTop: 12 }}>
+                {billing.hasStripeCustomer ? (
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    disabled={billingBusy}
+                    onClick={() => void handlePortal()}
+                  >
+                    {t('billingManage')}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    disabled={billingBusy}
+                    onClick={() => void handleCheckout()}
+                  >
+                    {t('billingActivate')}
+                  </button>
+                )}
+                {billing.hasStripeCustomer &&
+                (billing.status === 'trial' ||
+                  billing.status === 'paused' ||
+                  billing.status === 'canceled') ? (
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    disabled={billingBusy}
+                    onClick={() => void handleCheckout()}
+                  >
+                    {t('billingActivate')}
+                  </button>
+                ) : null}
+              </div>
+            )}
+            {billingError ? <p className="form-error">{billingError}</p> : null}
           </section>
         </div>
       ) : null}

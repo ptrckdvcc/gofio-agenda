@@ -46,6 +46,15 @@ import {
   signupStatusPayload,
 } from './signupOpen.js'
 import {
+  billingStatusPayload,
+  createCheckoutSessionForBusiness,
+  createPortalSessionForBusiness,
+  handleStripeWebhook,
+  isBillingReadOnly,
+} from './billing.js'
+import { isPaymentsOpen, paymentsClosedPayload } from './paymentsOpen.js'
+import { priceMonthlyEur } from './companyPrice.js'
+import {
   isSerializationConflict,
   SPECIALIST_CONFLICT_ES,
   SPECIALIST_TX_OPTIONS,
@@ -146,14 +155,14 @@ async function businessStatus(businessId: string): Promise<string | null> {
   return row?.status ?? null
 }
 
-/** Paused trial: owner read-only (export still allowed). */
+/** Paused trial or canceled subscription: owner read-only (export still allowed). */
 async function blockIfPaused(
   req: express.Request,
   res: express.Response,
 ): Promise<boolean> {
   if (req.user?.role !== 'business') return false
   const status = await businessStatus(req.user.businessId)
-  if (status === 'paused') {
+  if (isBillingReadOnly(status)) {
     res.status(403).json({
       error: 'Trial paused — read-only. Export available in settings.',
       code: 'TRIAL_PAUSED',
@@ -223,6 +232,28 @@ async function resolveAvailabilityTemplate(
 
 const app = express()
 app.use(cors({ origin: true }))
+
+/** Stripe webhooks need the raw body for signature verification — before json(). */
+app.post(
+  '/api/stripe/webhook',
+  express.raw({ type: 'application/json' }),
+  async (req, res) => {
+    const signature = req.header('stripe-signature') || undefined
+    const raw =
+      Buffer.isBuffer(req.body)
+        ? req.body
+        : Buffer.from(
+            typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}),
+          )
+    const result = await handleStripeWebhook(raw, signature)
+    if (!result.ok) {
+      res.status(result.status).json(result.body)
+      return
+    }
+    res.json({ received: true, duplicate: result.duplicate === true })
+  },
+)
+
 app.use(express.json())
 /** Soft-auth + demo sandbox tenancy on every /api call (skips when not demo). */
 app.use('/api', attachUserIfPresent)
@@ -547,7 +578,7 @@ app.get('/api/business/by-slug/:slug', async (req, res) => {
       res.status(404).json({ error: 'Not found' })
       return
     }
-    if (business.status === 'paused') {
+    if (isBillingReadOnly(business.status)) {
       res.status(404).json({ error: 'Not found' })
       return
     }
@@ -557,6 +588,68 @@ app.get('/api/business/by-slug/:slug', async (req, res) => {
     console.error('business by-slug failed', err)
     res.status(500).json({ error: 'Server error' })
   }
+})
+
+/** Billing status for owner Ajustes → Suscripción. */
+app.get('/api/billing/status', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const business = await prisma.business.findUnique({
+    where: { id: req.user.businessId },
+    select: {
+      status: true,
+      trialEndsAt: true,
+      stripeCustomerId: true,
+      stripeSubscriptionId: true,
+      isDemo: true,
+    },
+  })
+  if (!business) {
+    res.status(404).json({ error: 'Not found' })
+    return
+  }
+  res.json(billingStatusPayload(business))
+})
+
+app.post('/api/billing/checkout', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  if (rejectDemoMutation(req, res)) return
+  const result = await createCheckoutSessionForBusiness(req.user.businessId)
+  if (!result.ok) {
+    res.status(result.status).json(result.body)
+    return
+  }
+  res.json({ url: result.url })
+})
+
+app.post('/api/billing/portal', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  if (rejectDemoMutation(req, res)) return
+  const result = await createPortalSessionForBusiness(req.user.businessId)
+  if (!result.ok) {
+    res.status(result.status).json(result.body)
+    return
+  }
+  res.json({ url: result.url })
+})
+
+/** Public flag for UI (no auth). */
+app.get('/api/billing/payments-open', (_req, res) => {
+  res.json({
+    paymentsOpen: isPaymentsOpen(),
+    priceMonthlyEur: priceMonthlyEur(),
+    ...(isPaymentsOpen()
+      ? {}
+      : { message: paymentsClosedPayload().message }),
+  })
 })
 
 /** Authenticated owner profile — registered before /:id routes. */
@@ -1437,7 +1530,7 @@ app.get('/api/business/:id/availability', async (req, res) => {
       where: { id: req.params.id },
       select: { status: true },
     })
-    if (studioStatus?.status === 'paused') {
+    if (isBillingReadOnly(studioStatus?.status)) {
       res.status(404).json({ error: 'Not found' })
       return
     }
@@ -1618,7 +1711,7 @@ app.get('/api/business/:id/specialists', async (req, res) => {
       where: { id: req.params.id },
       select: { status: true },
     })
-    if (studio?.status === 'paused') {
+    if (isBillingReadOnly(studio?.status)) {
       res.status(404).json({ error: 'Not found' })
       return
     }
@@ -2251,7 +2344,7 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
     where: { id: body.data.businessId },
     select: { status: true },
   })
-  if (!bookable || bookable.status === 'paused') {
+  if (!bookable || isBillingReadOnly(bookable.status)) {
     res.status(404).json({ error: 'Not found' })
     return
   }

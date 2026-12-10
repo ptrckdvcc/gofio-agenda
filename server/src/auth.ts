@@ -137,7 +137,7 @@ export async function rejectPausedMutation(
 ): Promise<boolean> {
   if (req.user?.role !== 'business') return false
   const status = await loadStatus(req.user.businessId)
-  if (status === 'paused') {
+  if (status === 'paused' || status === 'canceled') {
     res.status(403).json({
       error: 'Trial paused — read-only. Export available in settings.',
       code: 'TRIAL_PAUSED',

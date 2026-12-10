@@ -15,7 +15,7 @@ model Business {
   slug          String   @unique
   /// Sandbox / marketing demo business (Fase 2).
   isDemo        Boolean  @default(false)
-  /// Lifecycle: trial | active | paused.
+  /// Lifecycle: trial | active | paused | past_due | canceled.
   status        String   @default("active")
   trialEndsAt   DateTime?
   email         String?  @unique
@@ -28,6 +28,10 @@ model Business {
   trialDay23EmailedAt DateTime?
   trialExpiredEmailedAt DateTime?
   pausedAt      DateTime?
+  /// Stripe Customer id (cus_…) after Checkout; null during card-free trial.
+  stripeCustomerId String? @unique
+  /// Stripe Subscription id (sub_…) while billing is linked.
+  stripeSubscriptionId String? @unique
   /// Plan cap for active specialists (Patrick may raise per studio).
   maxSpecialists Int @default(5)
   address       String   @default("")
@@ -192,4 +196,11 @@ model OtpSendLog {
   createdAt   DateTime @default(now())
 
   @@index([purpose, destination, createdAt])
+}
+
+/// Stripe webhook idempotency — primary key is the Stripe event id (evt_…).
+model StripeEvent {
+  id        String   @id
+  type      String
+  createdAt DateTime @default(now())
 }
