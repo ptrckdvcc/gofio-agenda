@@ -1054,6 +1054,14 @@ a {
   font-weight: 700;
 }
 
+/* Match header wordmark (.nav__brand-product). */
+.compare th.compare__brand {
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
 .compare tr:last-child td {
   border-bottom: 0;
 }
