@@ -40,6 +40,8 @@ export function isSignupFlagOpen(): boolean {
   const env = process.env.SIGNUP_OPEN?.trim().toLowerCase()
   if (env === 'true' || env === '1') return true
   if (env === 'false' || env === '0') return false
+  // Vercel Preview: E2E with FakeOtpMessenger without flipping production JSON/env.
+  if (process.env.VERCEL_ENV === 'preview') return true
   const json = readIndexation()
   return json?.signupOpen === true
 }

@@ -61,7 +61,9 @@ async function main() {
   const prevEnv = process.env.VERCEL_ENV
   const prevWa = process.env.WHATSAPP_OTP_PROVIDER
   const prevSms = process.env.SMS_OTP_PROVIDER
+  const prevSignup = process.env.SIGNUP_OPEN
   process.env.VERCEL_ENV = 'production'
+  process.env.SIGNUP_OPEN = 'true'
   delete process.env.WHATSAPP_OTP_PROVIDER
   delete process.env.SMS_OTP_PROVIDER
   assert(!isOtpMessengerConfigured(), 'prod without provider → messaging off')
@@ -71,12 +73,20 @@ async function main() {
   assert(isSignupOpen(), 'prod with flag+provider → open')
   process.env.WHATSAPP_OTP_PROVIDER = 'fake'
   assert(!isOtpMessengerConfigured(), 'prod fake provider → messaging off')
+  // Preview auto-opens flag (E2E) without SIGNUP_OPEN / JSON
+  process.env.VERCEL_ENV = 'preview'
+  delete process.env.SIGNUP_OPEN
+  delete process.env.WHATSAPP_OTP_PROVIDER
+  assert(isSignupFlagOpen(), 'preview auto flag')
+  assert(isSignupOpen(), 'preview open with fake messenger')
   if (prevEnv === undefined) delete process.env.VERCEL_ENV
   else process.env.VERCEL_ENV = prevEnv
   if (prevWa === undefined) delete process.env.WHATSAPP_OTP_PROVIDER
   else process.env.WHATSAPP_OTP_PROVIDER = prevWa
   if (prevSms === undefined) delete process.env.SMS_OTP_PROVIDER
   else process.env.SMS_OTP_PROVIDER = prevSms
+  if (prevSignup === undefined) delete process.env.SIGNUP_OPEN
+  else process.env.SIGNUP_OPEN = prevSignup
 
   const status = await json('/api/signup/status')
   assert(status.status === 200, `status ${status.status}`)
