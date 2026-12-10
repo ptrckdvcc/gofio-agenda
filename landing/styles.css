@@ -927,7 +927,7 @@ a {
 .feature__copy {
   min-width: 0;
   width: 100%;
-  max-width: 40rem;
+  max-width: 28rem;
 }
 
 .feature__copy h3 {
@@ -958,7 +958,7 @@ a {
 }
 
 .feature .phone {
-  width: min(322px, 84vw);
+  width: min(420px, 90vw);
 }
 
 .phone__screen {
@@ -1314,15 +1314,15 @@ form[data-lead-form].card .btn[type='submit'] {
 
   .feature .phone {
     flex: 0 0 auto;
-    width: min(340px, 36%);
+    width: min(442px, 47%);
     margin-inline: 0;
   }
 
   .feature__copy {
     flex: 1 1 0;
     width: auto;
-    /* Almost 2× the old ~28rem desktop cap */
-    max-width: min(52rem, 100%);
+    /* ~30% narrower than prior 52rem cap; gutters stay equal via --feature-gutter */
+    max-width: min(36.4rem, 100%);
   }
 
   .calc {
