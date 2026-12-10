@@ -52,9 +52,10 @@ export function Login({
   const [error, setError] = useState('')
   const [shake, setShake] = useState(false)
   const [busy, setBusy] = useState(false)
+  // Empty ownerPhone (e.g. /app/ before login) falls back to DEMO_OWNER_PHONE.
   const resetWhatsAppUrl = getPasswordResetWhatsAppUrl(
     t('forgotPasswordMessage'),
-    ownerPhone,
+    ownerPhone.trim() || undefined,
   )
 
   function flashError(message: string) {
@@ -216,16 +217,14 @@ export function Login({
           <button type="submit" className="btn btn--primary" disabled={busy}>
             {t('signIn')}
           </button>
-          {ownerPhone ? (
-            <a
-              className="forgot-link"
-              href={resetWhatsAppUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t('forgotPassword')}
-            </a>
-          ) : null}
+          <a
+            className="forgot-link"
+            href={resetWhatsAppUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {t('forgotPassword')}
+          </a>
         </form>
       )}
 

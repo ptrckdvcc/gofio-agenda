@@ -75,12 +75,12 @@ export async function ensureDemoBusiness() {
 
 /**
  * Vercel build seed (production + preview) and local `db:seed`.
- * Idempotent: upserts Studio Teal by phone — safe on empty DB and re-runs
- * (no duplicate rows; refreshes demo login fields only).
+ * Idempotent by phone. Password (and other owner data) is set only on create
+ * (empty DB). Re-runs never touch passwordHash or overwrite Studio Teal owner
+ * fields — only ensure the reserved slug.
  */
 async function main() {
   const phone = demoOwnerPhone()
-  const passwordHash = await bcrypt.hash(demoOwnerPassword(), 10)
 
   // Migrate older seed rows that stored national-only or +prefixed phones.
   const legacyPhones = ['624995407', '0034624995407']
@@ -88,17 +88,21 @@ async function main() {
     where: { phone: { in: legacyPhones } },
   })
 
-  const business = await prisma.business.upsert({
-    where: { phone },
-    update: {
-      // Keep owner-edited name/address; only refresh demo login fields + slug.
-      slug: DEMO_SLUG,
-      category: DEMO_CATEGORY,
-      services: [...DEMO_SERVICES],
-      callingPrefix: '34',
-      passwordHash,
-    },
-    create: {
+  const existing = await prisma.business.findUnique({ where: { phone } })
+  if (existing) {
+    const business = await prisma.business.update({
+      where: { phone },
+      data: { slug: DEMO_SLUG },
+    })
+    console.log(
+      `Seeded business ${business.id} phone=${business.phone} slug=${business.slug} (existing; password untouched)`,
+    )
+    return
+  }
+
+  const passwordHash = await bcrypt.hash(demoOwnerPassword(), 10)
+  const business = await prisma.business.create({
+    data: {
       name: DEMO_NAME,
       slug: DEMO_SLUG,
       address: DEMO_ADDRESS,

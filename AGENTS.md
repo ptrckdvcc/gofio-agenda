@@ -50,7 +50,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - `server/scripts/vercel-build.sh`: marca `0_init` come applicata solo se la tabella `Business` esiste e `0_init` non è registrata
 - `migrate deploy` + seed (`src/seed.ts`) con `VERCEL_ENV=production` **o** `VERCEL_ENV=preview` (stesso flusso; DB diversi via env)
 - Un `migrate deploy` fallito fa fallire il build (`set -e`); non lasciare il DB a metà in silenzio
-- Seed idempotente: upsert "Studio Teal" per telefono — sicuro su DB vuoto e su DB già migrato/seedato; password only from `DEMO_OWNER_PASSWORD`
+- Seed idempotente: "Studio Teal" per telefono — su DB vuoto crea con password da `DEMO_OWNER_PASSWORD`; su DB già popolato non tocca `passwordHash` né altri owner fields (solo assicura slug `studio-teal`)
 - Ogni migrazione nuova deve funzionare su DB vuoto e su DB già aggiornato
 - `Business.slug` (unique): public booking key; Studio Teal → `studio-teal`
 - `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`, default `active`), `trialEndsAt?`, `email?`

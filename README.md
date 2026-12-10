@@ -48,10 +48,10 @@ npm run db:seed
 cd ..
 ```
 
-Seed creates the demo business owner (slug `studio-teal`):
+Seed creates the demo business owner (slug `studio-teal`) only when missing:
 
 - Phone: `+34 624 995 407` (`34624995407`)
-- Password: **required** `DEMO_OWNER_PASSWORD` in `server/.env` (never logged)
+- Password: set from `DEMO_OWNER_PASSWORD` **only on create** (never logged; re-seed never overwrites `passwordHash`)
 
 WhatsApp access tokens are encrypted at rest with `TOKEN_ENCRYPTION_KEY` (AES-256-GCM) and are **never** returned to the client.
 
