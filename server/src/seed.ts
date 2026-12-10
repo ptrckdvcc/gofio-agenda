@@ -73,6 +73,23 @@ export async function ensureDemoBusiness() {
   }
 }
 
+/** Preview-only: remove Build Lead #45 verify studio (cascade specialists). */
+async function cleanupPreviewVerifyStudio() {
+  if (process.env.VERCEL_ENV !== 'preview') return
+  const deleted = await prisma.business.deleteMany({
+    where: {
+      slug: 'zz-test-pr45-verify',
+      name: 'ZZ TEST PR45 Verify',
+      isDemo: false,
+    },
+  })
+  if (deleted.count > 0) {
+    console.log(
+      `Preview cleanup: deleted ${deleted.count} ZZ TEST PR45 Verify studio(s)`,
+    )
+  }
+}
+
 /**
  * Vercel build seed (production + preview) and local `db:seed`.
  * Idempotent by phone. Password (and other owner data) is set only on create
@@ -80,6 +97,8 @@ export async function ensureDemoBusiness() {
  * fields — only ensure the reserved slug.
  */
 async function main() {
+  await cleanupPreviewVerifyStudio()
+
   const phone = demoOwnerPhone()
 
   // Migrate older seed rows that stored national-only or +prefixed phones.

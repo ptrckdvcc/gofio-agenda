@@ -572,9 +572,11 @@ export function BusinessSettings({
       </header>
 
       {readOnly ? (
-        <section className="panel slide-up">
-          <h3>{t('trialPausedTitle')}</h3>
-          <p className="muted">{t('trialPausedBody')}</p>
+        <section className="trial-paused-banner slide-up" role="status">
+          <div>
+            <p className="trial-paused-banner__title">{t('trialPausedTitle')}</p>
+            <p className="trial-paused-banner__body">{t('trialPausedBody')}</p>
+          </div>
           <button
             type="button"
             className="btn btn--primary"

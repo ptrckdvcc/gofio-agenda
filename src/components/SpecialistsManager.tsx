@@ -97,7 +97,9 @@ export function SpecialistsManager({
     } catch (err) {
       const message = err instanceof Error ? err.message : ''
       if (message.includes('limit') || message.includes('MAX_SPECIALISTS')) {
-        setNameError(t('specialistPlanLimit'))
+        setNameError(
+          'Tu plan incluye hasta 5 profesionales. ¿Necesitas más? Escríbenos',
+        )
         setAtLimit(true)
       } else {
         setNameError(t('specialistNameRequired'))
@@ -208,7 +210,9 @@ export function SpecialistsManager({
     } catch (err) {
       const message = err instanceof Error ? err.message : ''
       if (message.includes('limit') || message.includes('MAX_SPECIALISTS')) {
-        showToast(t('specialistPlanLimit'))
+        showToast(
+          'Tu plan incluye hasta 5 profesionales. ¿Necesitas más? Escríbenos',
+        )
         setAtLimit(true)
       } else {
         showToast(t('apiUnavailable'))
@@ -340,8 +344,8 @@ export function SpecialistsManager({
 
       {atLimit || active.length >= maxSpecialists ? (
         <p className="muted">
-          {t('specialistPlanLimit')}{' '}
-          <a href={`mailto:${CONTACT_MAIL}`}>{t('specialistPlanLimitCta')}</a>
+          Tu plan incluye hasta 5 profesionales. ¿Necesitas más?{' '}
+          <a href={`mailto:${CONTACT_MAIL}`}>Escríbenos</a>
         </p>
       ) : null}
 

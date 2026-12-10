@@ -38,6 +38,8 @@ jobs:
       DEMO_TEST_BASE: http://127.0.0.1:3001
       PORT: '3001'
       HOST: 127.0.0.1
+      # Override landing/indexation.json signupOpen:false so signup HTTP tests can run.
+      SIGNUP_OPEN: 'true'
 
     steps:
       - uses: actions/checkout@v4

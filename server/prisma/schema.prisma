@@ -163,3 +163,20 @@ model Lead {
   @@index([createdAt])
   @@index([email])
 }
+
+/// Hashed one-time codes (signup phone/email, customer WhatsApp login).
+model OtpChallenge {
+  id          String   @id @default(cuid())
+  /// signup_phone | signup_email | customer_login
+  purpose     String
+  /// Normalized phone digits or lowercased email.
+  destination String
+  codeHash    String
+  expiresAt   DateTime
+  attempts    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([purpose, destination])
+  @@index([expiresAt])
+}

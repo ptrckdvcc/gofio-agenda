@@ -102,6 +102,7 @@ export default function App() {
   const [view, setView] = useState<View>('login')
   const [session, setLocalSession] = useState<Session | null>(null)
   const [pendingPhone, setPendingPhone] = useState('')
+  const [pendingOtpCode, setPendingOtpCode] = useState('')
   const [pendingBooking, setPendingBooking] = useState<PendingBooking | null>(
     null,
   )
@@ -533,8 +534,9 @@ export default function App() {
             setLoginMode('customer')
             setView('customer')
           }}
-          onCustomerNeedsName={(phone) => {
+          onCustomerNeedsName={(phone, code) => {
             setPendingPhone(phone)
+            setPendingOtpCode(code)
             setView('onboarding')
           }}
           onCustomerReady={(token, next) => {
@@ -555,7 +557,11 @@ export default function App() {
           phone={pendingPhone}
           onBack={() => openLogin('customer')}
           onComplete={async (name) => {
-            const result = await customerRegister(pendingPhone, name)
+            const result = await customerRegister(
+              pendingPhone,
+              name,
+              pendingOtpCode,
+            )
             finishCustomerAuth(result.token, result.session)
           }}
         />

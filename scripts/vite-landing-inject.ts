@@ -26,7 +26,26 @@ export type CompanyConfig = {
 
 export type IndexationConfig = {
   publicLaunch: boolean
+  /** Self-service trial signup. Closed until real OTP provider + launch. */
+  signupOpen?: boolean
   note?: string
+}
+
+export const SIGNUP_SOON_MESSAGE =
+  'Muy pronto. ¿Quieres probarlo antes? Escríbenos'
+
+/** When signupOpen is false, turn /app/?signup=1 CTAs into mailto with closed copy. */
+export function injectSignupCtas(
+  html: string,
+  signupOpen: boolean,
+  contactEmail: string,
+): string {
+  if (signupOpen) return html
+  const mailto = `mailto:${contactEmail}?subject=${encodeURIComponent('Quiero probar agenda')}`
+  return html.replace(
+    /<a(\s[^>]*?)href="\/app\/\?signup=1"([^>]*)>[\s\S]*?<\/a>/g,
+    `<a$1href="${mailto}"$2>${SIGNUP_SOON_MESSAGE}</a>`,
+  )
 }
 
 function loadJson<T>(rootDir: string, rel: string): T {
@@ -124,13 +143,23 @@ export function writeRobotsTxt(rootDir: string): void {
     resolve(rootDir, 'public/landing/company.json'),
     readFileSync(resolve(rootDir, 'landing/company.json'), 'utf8'),
   )
+  writeFileSync(
+    resolve(rootDir, 'public/landing/indexation.json'),
+    readFileSync(resolve(rootDir, 'landing/indexation.json'), 'utf8'),
+  )
 }
 
 export function landingInjectPlugin(rootDir: string): Plugin {
   const transformHtml = (html: string) => {
     const company = loadCompany(rootDir)
     const indexation = loadIndexation(rootDir)
-    return injectRobotsMeta(injectCompanyHtml(html, company), indexation.publicLaunch)
+    const withCompany = injectCompanyHtml(html, company)
+    const withSignup = injectSignupCtas(
+      withCompany,
+      indexation.signupOpen === true,
+      company.email,
+    )
+    return injectRobotsMeta(withSignup, indexation.publicLaunch)
   }
 
   return {

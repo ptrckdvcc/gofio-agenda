@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   businessLogin,
-  customerLookup,
+  requestCustomerOtp,
+  verifyCustomerOtp,
   type PublicBusiness,
 } from '../lib/api'
 import { assetUrl } from '../lib/assets'
@@ -27,7 +28,7 @@ type Props = {
   onBackToCalendar?: () => void
   /** Owner signup entry (Fase 3 trial). */
   onSignup?: () => void
-  onCustomerNeedsName: (phone: string) => void
+  onCustomerNeedsName: (phone: string, code: string) => void
   onCustomerReady: (token: string, session: Session) => void
   onBusinessReady: (
     token: string,
@@ -52,6 +53,10 @@ export function Login({
   // Production: never prefill demo phone/password. Demo sandbox (Fase 2) may.
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
+  const [otpCode, setOtpCode] = useState('')
+  const [otpStep, setOtpStep] = useState(false)
+  const [devCode, setDevCode] = useState('')
+  const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
   const [shake, setShake] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -77,9 +82,23 @@ export function Login({
     setError('')
     setPhone('')
     setPassword('')
+    setOtpStep(false)
+    setOtpCode('')
+    setDevCode('')
   }
 
-  async function handleCustomer(e: FormEvent) {
+  async function copyDevCode() {
+    if (!devCode) return
+    try {
+      await navigator.clipboard.writeText(devCode)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1600)
+    } catch {
+      flashError(t('otpCopyFailed'))
+    }
+  }
+
+  async function handleCustomerPhone(e: FormEvent) {
     e.preventDefault()
     const digits = normalizePhone(phone)
     if (!isValidPhone(digits)) {
@@ -88,14 +107,43 @@ export function Login({
     }
     setBusy(true)
     try {
-      const result = await customerLookup(digits)
-      if (!result.exists) {
-        onCustomerNeedsName(digits)
-        return
-      }
-      onCustomerReady(result.token, result.session)
+      const result = await requestCustomerOtp(digits)
+      setPhone(result.phone)
+      setDevCode(result.devCode || '')
+      if (result.devCode) setOtpCode(result.devCode)
+      setOtpStep(true)
+      setError('')
     } catch (err) {
       flashError(err instanceof Error ? err.message : t('invalidPhone'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleCustomerOtp(e: FormEvent) {
+    e.preventDefault()
+    const digits = normalizePhone(phone)
+    const code = otpCode.trim()
+    if (code.length < 4) {
+      flashError(t('otpInvalid'))
+      return
+    }
+    setBusy(true)
+    try {
+      const result = await verifyCustomerOtp({ phone: digits, code })
+      onCustomerReady(result.token, result.session)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      if (message === 'Name required' || message.includes('Name required')) {
+        onCustomerNeedsName(digits, code)
+        return
+      }
+      // request() only surfaces `error` string — 404 needsName may say "Name required"
+      if (message === 'Request failed (404)') {
+        onCustomerNeedsName(digits, code)
+        return
+      }
+      flashError(message || t('otpInvalid'))
     } finally {
       setBusy(false)
     }
@@ -157,8 +205,8 @@ export function Login({
         </p>
       </div>
 
-      {mode === 'customer' ? (
-        <form className="panel slide-up" onSubmit={handleCustomer}>
+      {mode === 'customer' && !otpStep ? (
+        <form className="panel slide-up" onSubmit={(e) => void handleCustomerPhone(e)}>
           {bookingContext ? (
             <h2 className="panel__title">{t('signInToBook')}</h2>
           ) : null}
@@ -176,13 +224,65 @@ export function Login({
               aria-label={t('phone')}
             />
           </label>
+          <p className="muted">{t('customerOtpHelp')}</p>
           {error ? <p className="form-error">{error}</p> : null}
           <button type="submit" className="btn btn--primary" disabled={busy}>
-            {t('continue')}
+            {t('sendOtp')}
           </button>
         </form>
-      ) : (
-        <form className="panel slide-up" onSubmit={handleBusiness}>
+      ) : null}
+
+      {mode === 'customer' && otpStep ? (
+        <form className="panel slide-up" onSubmit={(e) => void handleCustomerOtp(e)}>
+          <h2 className="panel__title">{t('enterOtp')}</h2>
+          <p className="muted">{t('customerOtpSent')}</p>
+          {devCode ? (
+            <div className="otp-dev-row">
+              <code className="otp-dev-code">{devCode}</code>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => void copyDevCode()}
+              >
+                {copied ? t('otpCopied') : t('copyOtp')}
+              </button>
+            </div>
+          ) : null}
+          <label className="field">
+            <span>{t('otpCode')}</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={otpCode}
+              onChange={(e) => {
+                setOtpCode(e.target.value)
+                setError('')
+              }}
+              aria-label={t('otpCode')}
+            />
+          </label>
+          {error ? <p className="form-error">{error}</p> : null}
+          <button type="submit" className="btn btn--primary" disabled={busy}>
+            {t('verifyOtp')}
+          </button>
+          <button
+            type="button"
+            className="linkish"
+            onClick={() => {
+              setOtpStep(false)
+              setOtpCode('')
+              setDevCode('')
+              setError('')
+            }}
+          >
+            {t('back')}
+          </button>
+        </form>
+      ) : null}
+
+      {mode === 'business' ? (
+        <form className="panel slide-up" onSubmit={(e) => void handleBusiness(e)}>
           <div className="panel__header">
             <h2>{t('businessLogin')}</h2>
             {allowModeSwitch ? (
@@ -229,9 +329,9 @@ export function Login({
             {t('forgotPassword')}
           </a>
         </form>
-      )}
+      ) : null}
 
-      {mode === 'customer' && allowModeSwitch ? (
+      {mode === 'customer' && allowModeSwitch && !otpStep ? (
         <button
           type="button"
           className="login__owner fade-in delay-3"

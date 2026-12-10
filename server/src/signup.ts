@@ -4,8 +4,6 @@ import { sendMail, signupNotifyAddress } from './mail.js'
 import {
   generateOtpCode,
   getOtpMessenger,
-  peekEmailOtpForDev,
-  peekPhoneOtpForDev,
   storeEmailOtp,
   storePhoneOtp,
   verifyEmailOtp,
@@ -50,6 +48,10 @@ export async function allocateUniqueSlug(name: string): Promise<string> {
   return `${base}-${Date.now().toString(36)}`
 }
 
+/**
+ * Uniform OTP response: never reveal whether phone is already registered.
+ * Still stores+sends a throwaway code so timing stays similar.
+ */
 export async function sendSignupPhoneOtp(input: {
   phone: string
   channel?: OtpChannel
@@ -58,40 +60,26 @@ export async function sendSignupPhoneOtp(input: {
   if (phone.length < 10) {
     return { ok: false as const, error: 'Invalid phone' }
   }
-  const existing = await prisma.business.findUnique({
-    where: { phone },
-    select: { id: true },
-  })
-  if (existing) {
-    return { ok: false as const, error: 'Phone already registered' }
-  }
   const code = generateOtpCode()
-  storePhoneOtp(phone, code)
+  const stored = await storePhoneOtp(phone, code)
   const messenger = getOtpMessenger(input.channel || 'whatsapp')
   await messenger.sendOtp(phone, code)
   return {
     ok: true as const,
     phone,
     channel: messenger.channel,
-    /** Only in non-production — UI can auto-fill for preview testing. */
-    devCode: peekPhoneOtpForDev(phone),
+    devCode: stored.devCode,
   }
 }
 
+/** Uniform email-code response: never reveal whether email is registered. */
 export async function sendSignupEmailCode(input: { email: string }) {
   const email = input.email.trim().toLowerCase()
   if (!email || !email.includes('@')) {
     return { ok: false as const, error: 'Invalid email' }
   }
-  const existing = await prisma.business.findFirst({
-    where: { email },
-    select: { id: true },
-  })
-  if (existing) {
-    return { ok: false as const, error: 'Email already registered' }
-  }
   const code = generateOtpCode()
-  storeEmailOtp(email, code)
+  const stored = await storeEmailOtp(email, code)
   await sendMail({
     to: email,
     subject: 'Código de verificación — agenda',
@@ -100,7 +88,7 @@ export async function sendSignupEmailCode(input: { email: string }) {
   return {
     ok: true as const,
     email,
-    devCode: peekEmailOtpForDev(email),
+    devCode: stored.devCode,
   }
 }
 
@@ -127,10 +115,10 @@ export async function createTrialSignup(input: SignupInput) {
   const ownerName = input.name.trim()
   const category = input.category.trim().slice(0, 80) || 'otro'
 
-  if (!verifyPhoneOtp(phone, input.phoneOtp)) {
+  if (!(await verifyPhoneOtp(phone, input.phoneOtp))) {
     return { ok: false as const, status: 400, error: 'Invalid phone OTP' }
   }
-  if (!verifyEmailOtp(email, input.emailCode)) {
+  if (!(await verifyEmailOtp(email, input.emailCode))) {
     return { ok: false as const, status: 400, error: 'Invalid email code' }
   }
   if (!isValidNif(nif)) {
@@ -233,9 +221,7 @@ export async function createTrialSignup(input: SignupInput) {
     console.log('[signup-notify]', {
       businessId: business.id,
       slug,
-      email,
-      phone,
-      to: notifyTo,
+      // No phone / email / NIF in logs when mail fell back to log path.
     })
   }
 

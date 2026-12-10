@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import indexation from '../../landing/indexation.json'
 import {
   requestSignupEmailCode,
   requestSignupOtp,
@@ -23,6 +24,10 @@ const CATEGORIES = [
   'otro',
 ] as const
 
+const CONTACT_MAIL = 'hola@gofio.app'
+const SIGNUP_SOON =
+  'Muy pronto. ¿Quieres probarlo antes? Escríbenos'
+
 type Props = {
   onBack: () => void
   onComplete: (
@@ -33,6 +38,8 @@ type Props = {
 }
 
 type Step = 'details' | 'verify'
+
+const signupOpen = (indexation as { signupOpen?: boolean }).signupOpen === true
 
 export function Signup({ onBack, onComplete }: Props) {
   const { t } = useLocale()
@@ -49,7 +56,19 @@ export function Signup({ onBack, onComplete }: Props) {
   const [emailCode, setEmailCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [devHint, setDevHint] = useState('')
+  const [devPhoneCode, setDevPhoneCode] = useState('')
+  const [devEmailCode, setDevEmailCode] = useState('')
+  const [copied, setCopied] = useState('')
+
+  async function copyCode(kind: 'phone' | 'email', value: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(kind)
+      window.setTimeout(() => setCopied(''), 1600)
+    } catch {
+      setError(t('otpCopyFailed'))
+    }
+  }
 
   async function handleDetails(e: FormEvent) {
     e.preventDefault()
@@ -68,10 +87,8 @@ export function Signup({ onBack, onComplete }: Props) {
         requestSignupOtp(mobile),
         requestSignupEmailCode(email),
       ])
-      const hints: string[] = []
-      if (otp.devCode) hints.push(`OTP móvil: ${otp.devCode}`)
-      if (mail.devCode) hints.push(`Email: ${mail.devCode}`)
-      setDevHint(hints.join(' · '))
+      setDevPhoneCode(otp.devCode || '')
+      setDevEmailCode(mail.devCode || '')
       if (otp.devCode) setPhoneOtp(otp.devCode)
       if (mail.devCode) setEmailCode(mail.devCode)
       setStep('verify')
@@ -104,6 +121,32 @@ export function Signup({ onBack, onComplete }: Props) {
       setError(err instanceof Error ? err.message : t('signupFailed'))
       setBusy(false)
     }
+  }
+
+  if (!signupOpen) {
+    return (
+      <main className="screen onboarding">
+        <button
+          type="button"
+          className="back-btn"
+          onClick={onBack}
+          aria-label={t('back')}
+        >
+          ←
+        </button>
+        <div className="onboarding__copy fade-in">
+          <img src={assetUrl('gofio-logo.png')} alt="" className="onboarding__mark" />
+          <h1>{t('signupTitle')}</h1>
+          <p>{SIGNUP_SOON}</p>
+        </div>
+        <div className="panel slide-up">
+          <p>{SIGNUP_SOON}</p>
+          <a className="btn btn--primary" href={`mailto:${CONTACT_MAIL}`}>
+            Escríbenos
+          </a>
+        </div>
+      </main>
+    )
   }
 
   return (
@@ -221,7 +264,32 @@ export function Signup({ onBack, onComplete }: Props) {
       ) : (
         <form className="panel slide-up" onSubmit={(e) => void handleVerify(e)}>
           <p className="muted">{t('signupVerifyHelp')}</p>
-          {devHint ? <p className="muted">{devHint}</p> : null}
+          {devPhoneCode ? (
+            <div className="otp-dev-row">
+              <span className="muted">{t('signupPhoneOtp')}:</span>
+              <code className="otp-dev-code">{devPhoneCode}</code>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => void copyCode('phone', devPhoneCode)}
+              >
+                {copied === 'phone' ? t('otpCopied') : t('copyOtp')}
+              </button>
+            </div>
+          ) : null}
+          {devEmailCode ? (
+            <div className="otp-dev-row">
+              <span className="muted">{t('signupEmailCode')}:</span>
+              <code className="otp-dev-code">{devEmailCode}</code>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => void copyCode('email', devEmailCode)}
+              >
+                {copied === 'email' ? t('otpCopied') : t('copyOtp')}
+              </button>
+            </div>
+          ) : null}
           <label className="field">
             <span>{t('signupPhoneOtp')}</span>
             <input

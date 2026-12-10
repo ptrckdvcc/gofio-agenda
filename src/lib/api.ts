@@ -169,8 +169,15 @@ async function request<T>(
     }
     let message = `Request failed (${res.status})`
     try {
-      const data = (await res.json()) as { error?: string }
-      if (data.error) message = data.error
+      const data = (await res.json()) as {
+        error?: string
+        code?: string
+        message?: string
+        needsName?: boolean
+      }
+      if (data.needsName) message = 'Name required'
+      else if (data.code === 'SIGNUP_CLOSED' && data.message) message = data.message
+      else if (data.error) message = data.error
     } catch {
       throw new Error('API_UNAVAILABLE')
     }
@@ -195,21 +202,48 @@ export function fetchMe() {
 }
 
 export function customerLookup(phone: string) {
-  return request<
-    | { exists: false; phone: string }
-    | { exists: true; token: string; session: Session }
-  >('/api/auth/customer', {
+  return request<{ exists: boolean; phone: string }>('/api/auth/customer', {
     method: 'POST',
     body: JSON.stringify({ phone }),
   })
 }
 
-export function customerRegister(phone: string, name: string) {
+export function requestCustomerOtp(
+  phone: string,
+  channel?: 'whatsapp' | 'sms',
+) {
+  return request<{
+    ok: true
+    phone: string
+    channel: string
+    devCode?: string
+  }>('/api/auth/customer/otp', {
+    method: 'POST',
+    body: JSON.stringify({ phone, channel }),
+  })
+}
+
+export function verifyCustomerOtp(input: {
+  phone: string
+  code: string
+  name?: string
+}) {
+  return request<{
+    exists: true
+    token: string
+    session: Session
+  }>('/api/auth/customer/verify', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function customerRegister(phone: string, name: string, code: string) {
   return request<{ token: string; session: Session }>(
     '/api/auth/customer/register',
     {
       method: 'POST',
-      body: JSON.stringify({ phone, name }),
+      body: JSON.stringify({ phone, name, code }),
     },
   )
 }

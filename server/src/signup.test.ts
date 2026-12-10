@@ -1,6 +1,7 @@
 /**
- * Fase 3 signup / maxSpecialists / trial pause regressions.
+ * Fase 3 signup / maxSpecialists / trial pause / signupOpen regressions.
  * Run via `npm test` (expects API on DEMO_TEST_BASE, default :3001).
+ * Set SIGNUP_OPEN=true so HTTP signup endpoints are reachable in CI.
  */
 import 'dotenv/config'
 import bcrypt from 'bcryptjs'
@@ -13,6 +14,7 @@ import {
   sendSignupEmailCode,
   sendSignupPhoneOtp,
 } from './signup.js'
+import { isSignupOpen } from './signupOpen.js'
 
 const base = process.env.DEMO_TEST_BASE || 'http://127.0.0.1:3001'
 
@@ -40,10 +42,12 @@ async function main() {
   assert(isValidNif('12345678Z'), 'NIF pattern should accept 12345678Z')
   assert(!isValidNif('bad'), 'invalid NIF rejected')
 
+  // CI sets SIGNUP_OPEN=true; production/indexation defaults closed.
+  assert(isSignupOpen(), 'SIGNUP_OPEN must be true for signup HTTP tests')
+
   const suffix = uniqueSuffix()
   const phone = `34612${String(Date.now()).slice(-6)}`.slice(0, 11)
   const email = `fase3-${suffix}@example.com`
-  // Rotate NIF-like id: 8 digits + letter
   const nifDigits = String(10000000 + (Date.now() % 80000000)).slice(0, 8)
   const nif = `${nifDigits}A`
 
@@ -53,6 +57,15 @@ async function main() {
   const mail = await sendSignupEmailCode({ email })
   assert(mail.ok, `email-code failed: ${'error' in mail ? mail.error : ''}`)
   assert(mail.devCode, 'dev email code missing')
+
+  // Hashed OTP row exists in DB
+  const otpRow = await prisma.otpChallenge.findUnique({
+    where: {
+      purpose_destination: { purpose: 'signup_phone', destination: phone },
+    },
+  })
+  assert(otpRow, 'OtpChallenge row missing')
+  assert(otpRow.codeHash.length === 64, 'expected sha256 hex hash')
 
   const created = await createTrialSignup({
     businessName: `Fase3 Test ${suffix}`,
@@ -74,9 +87,9 @@ async function main() {
   )
   assert(created.business.trialEndsAt, 'trialEndsAt required')
 
-  // One trial per phone / email / NIF
+  // Uniform OTP: duplicate phone still returns ok (no 409 reveal)
   const otp2 = await sendSignupPhoneOtp({ phone })
-  assert(!otp2.ok, 'duplicate phone OTP should fail')
+  assert(otp2.ok, 'duplicate phone OTP should still look successful')
 
   const ownerToken = signToken({
     role: 'business',
@@ -85,7 +98,6 @@ async function main() {
     name: created.business.name,
   })
 
-  // maxSpecialists: create up to limit then reject
   const listed = await json('/api/business/me/specialists', { token: ownerToken })
   assert(listed.status === 200, `list specialists ${listed.status}`)
   const activeStart = Number(listed.body.activeCount || 0)
@@ -106,7 +118,6 @@ async function main() {
   assert(over.status === 403, `expected 403 over limit, got ${over.status}`)
   assert(over.body.code === 'MAX_SPECIALISTS', 'expected MAX_SPECIALISTS code')
 
-  // Soft-deactivate then reactivate at limit still blocked
   const after = await json('/api/business/me/specialists', { token: ownerToken })
   const activeIds = (after.body.specialists as { id: string; active?: boolean }[])
     .filter((s) => s.active !== false)
@@ -117,7 +128,6 @@ async function main() {
     token: ownerToken,
   })
   assert(deactivate.status === 200, `deactivate ${deactivate.status}`)
-  // Fill the free slot
   const refill = await json('/api/business/me/specialists', {
     method: 'POST',
     token: ownerToken,
@@ -132,7 +142,6 @@ async function main() {
   assert(reactivate.status === 403, `reactivate at limit ${reactivate.status}`)
   assert(reactivate.body.code === 'MAX_SPECIALISTS', 'reactivate MAX_SPECIALISTS')
 
-  // Pause trial → mutations blocked; export still ok
   await prisma.business.update({
     where: { id: created.business.id },
     data: { status: 'paused', pausedAt: new Date() },
@@ -149,15 +158,15 @@ async function main() {
   assert(exp.status === 200, `export ${exp.status}`)
   assert(exp.body.business?.id === created.business.id, 'export business id')
 
-  // Public booking hidden when paused
   const bySlug = await json(`/api/business/by-slug/${created.business.slug}`)
   assert(bySlug.status === 404, `paused by-slug ${bySlug.status}`)
 
-  // Cleanup test studio (cascade)
   await prisma.business.delete({ where: { id: created.business.id } })
 
-  // Sanity: bcrypt still works for a throwaway hash (keeps dep warm in CI)
-  assert(await bcrypt.compare('secret12', await bcrypt.hash('secret12', 4)))
+  assert(
+    await bcrypt.compare('secret12', await bcrypt.hash('secret12', 4)),
+    'bcrypt round-trip',
+  )
 
   console.log('signup.test.ts OK')
 }

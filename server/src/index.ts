@@ -26,11 +26,17 @@ import {
 } from './demo.js'
 import { enforceDemoIsolation } from './demoIsolation.js'
 import {
+  CUSTOMER_SESSION_TTL,
+  sendCustomerLoginOtp,
+  verifyCustomerLogin,
+} from './customerAuth.js'
+import {
   createTrialSignup,
   DEFAULT_MAX_SPECIALISTS,
   sendSignupEmailCode,
   sendSignupPhoneOtp,
 } from './signup.js'
+import { isSignupOpen } from './signupOpen.js'
 import { runTrialMaintenance } from './trial.js'
 import { encryptSecret } from './crypto.js'
 import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
@@ -1109,46 +1115,68 @@ app.post('/api/business/me/specialists', requireBusiness, async (req, res) => {
     res.status(400).json({ error: 'Invalid payload' })
     return
   }
-  const business = await prisma.business.findUnique({
-    where: { id: req.user.businessId },
-    select: {
-      openingHours: true,
-      availability: true,
-      maxSpecialists: true,
-    },
-  })
-  const maxSpecialists = business?.maxSpecialists ?? DEFAULT_MAX_SPECIALISTS
-  const activeCount = await countActiveSpecialists(req.user.businessId)
-  if (activeCount >= maxSpecialists) {
-    res.status(403).json({
-      error: 'Specialist limit reached',
-      code: 'MAX_SPECIALISTS',
-      maxSpecialists,
-    })
-    return
+  const businessId = req.user.businessId
+  try {
+    const result = await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT id FROM "Business" WHERE id = ${businessId} FOR UPDATE`
+        const business = await tx.business.findUnique({
+          where: { id: businessId },
+          select: {
+            openingHours: true,
+            availability: true,
+            maxSpecialists: true,
+          },
+        })
+        const maxSpecialists = business?.maxSpecialists ?? DEFAULT_MAX_SPECIALISTS
+        const activeCount = await tx.specialist.count({
+          where: { businessId, active: true },
+        })
+        if (activeCount >= maxSpecialists) {
+          return {
+            blocked: true as const,
+            maxSpecialists,
+          }
+        }
+        const seedTemplate = normalizeAvailabilityTemplate(
+          business?.availability,
+          business?.openingHours ?? DEFAULT_OPENING_HOURS,
+        )
+        const count = await tx.specialist.count({
+          where: { businessId },
+        })
+        const created = await tx.specialist.create({
+          data: {
+            businessId,
+            name: body.data.name.trim(),
+            sortOrder: count,
+            availability: seedTemplate,
+            active: true,
+          },
+        })
+        return {
+          blocked: false as const,
+          specialist: {
+            ...publicSpecialist(created),
+            availability: seedTemplate,
+          },
+        }
+      },
+      { isolationLevel: 'Serializable' },
+    )
+    if (result.blocked) {
+      res.status(403).json({
+        error: 'Specialist limit reached',
+        code: 'MAX_SPECIALISTS',
+        maxSpecialists: result.maxSpecialists,
+      })
+      return
+    }
+    res.status(201).json({ specialist: result.specialist })
+  } catch (err) {
+    console.error('create specialist failed', err)
+    res.status(500).json({ error: 'Server error' })
   }
-  const seedTemplate = normalizeAvailabilityTemplate(
-    business?.availability,
-    business?.openingHours ?? DEFAULT_OPENING_HOURS,
-  )
-  const count = await prisma.specialist.count({
-    where: { businessId: req.user.businessId },
-  })
-  const created = await prisma.specialist.create({
-    data: {
-      businessId: req.user.businessId,
-      name: body.data.name.trim(),
-      sortOrder: count,
-      availability: seedTemplate,
-      active: true,
-    },
-  })
-  res.status(201).json({
-    specialist: {
-      ...publicSpecialist(created),
-      availability: seedTemplate,
-    },
-  })
 })
 
 app.patch(
@@ -1171,74 +1199,95 @@ app.patch(
       res.status(400).json({ error: 'Invalid payload' })
       return
     }
-    const existing = await prisma.specialist.findFirst({
-      where: { id: req.params.id, businessId: req.user.businessId },
-    })
-    if (!existing) {
-      res.status(404).json({ error: 'Not found' })
-      return
-    }
-    const business = await prisma.business.findUnique({
-      where: { id: req.user.businessId },
-      select: {
-        openingHours: true,
-        availability: true,
-        maxSpecialists: true,
-      },
-    })
-    if (body.data.active === true && existing.active === false) {
-      const maxSpecialists = business?.maxSpecialists ?? DEFAULT_MAX_SPECIALISTS
-      const activeCount = await countActiveSpecialists(req.user.businessId)
-      if (activeCount >= maxSpecialists) {
+    try {
+      const result = await prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT id FROM "Business" WHERE id = ${req.user!.businessId} FOR UPDATE`
+          const locked = await tx.specialist.findFirst({
+            where: { id: req.params.id, businessId: req.user!.businessId },
+          })
+          if (!locked) return { missing: true as const }
+
+          const biz = await tx.business.findUnique({
+            where: { id: req.user!.businessId },
+            select: {
+              openingHours: true,
+              availability: true,
+              maxSpecialists: true,
+            },
+          })
+          if (body.data.active === true && locked.active === false) {
+            const maxSpecialists = biz?.maxSpecialists ?? DEFAULT_MAX_SPECIALISTS
+            const activeCount = await tx.specialist.count({
+              where: { businessId: req.user!.businessId, active: true },
+            })
+            if (activeCount >= maxSpecialists) {
+              return { blocked: true as const, maxSpecialists }
+            }
+          }
+          const data: {
+            name?: string
+            availability?: AvailabilityTemplate
+            active?: boolean
+          } = {}
+          if (body.data.name !== undefined) data.name = body.data.name.trim()
+          if (body.data.active !== undefined) data.active = body.data.active
+          if (body.data.availability !== undefined) {
+            let template = normalizeAvailabilityTemplate(
+              body.data.availability,
+              biz?.openingHours ?? DEFAULT_OPENING_HOURS,
+            )
+            if (cadenceFromAvailabilityRaw(biz?.availability) === 'weekly') {
+              template = syncTemplateToWeekly(template)
+            }
+            data.availability = template
+          }
+          const updated = await tx.specialist.update({
+            where: { id: locked.id },
+            data,
+          })
+          if (updated.active === false) {
+            try {
+              await tx.$executeRaw`
+                UPDATE "AppointmentType"
+                SET "specialistIds" = array_remove("specialistIds", ${locked.id})
+                WHERE "businessId" = ${req.user!.businessId}
+              `
+            } catch (err) {
+              if (!isMissingSpecialistIdsColumn(err)) throw err
+            }
+          }
+          return {
+            missing: false as const,
+            blocked: false as const,
+            specialist: {
+              ...publicSpecialist(updated),
+              availability: normalizeAvailabilityTemplate(
+                updated.availability,
+                biz?.openingHours ?? DEFAULT_OPENING_HOURS,
+              ),
+            },
+          }
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      if ('missing' in result && result.missing) {
+        res.status(404).json({ error: 'Not found' })
+        return
+      }
+      if ('blocked' in result && result.blocked) {
         res.status(403).json({
           error: 'Specialist limit reached',
           code: 'MAX_SPECIALISTS',
-          maxSpecialists,
+          maxSpecialists: result.maxSpecialists,
         })
         return
       }
+      res.json({ specialist: result.specialist })
+    } catch (err) {
+      console.error('patch specialist failed', err)
+      res.status(500).json({ error: 'Server error' })
     }
-    const data: {
-      name?: string
-      availability?: AvailabilityTemplate
-      active?: boolean
-    } = {}
-    if (body.data.name !== undefined) data.name = body.data.name.trim()
-    if (body.data.active !== undefined) data.active = body.data.active
-    if (body.data.availability !== undefined) {
-      let template = normalizeAvailabilityTemplate(
-        body.data.availability,
-        business?.openingHours ?? DEFAULT_OPENING_HOURS,
-      )
-      if (cadenceFromAvailabilityRaw(business?.availability) === 'weekly') {
-        template = syncTemplateToWeekly(template)
-      }
-      data.availability = template
-    }
-    const updated = await prisma.specialist.update({
-      where: { id: existing.id },
-      data,
-    })
-    if (updated.active === false) {
-      try {
-        await prisma.$executeRaw`
-          UPDATE "AppointmentType"
-          SET "specialistIds" = array_remove("specialistIds", ${existing.id})
-          WHERE "businessId" = ${req.user.businessId}
-        `
-      } catch (err) {
-        if (!isMissingSpecialistIdsColumn(err)) throw err
-      }
-    }
-    res.json({
-      specialist: {
-        ...publicSpecialist(updated),
-        availability: normalizeAvailabilityTemplate(
-          updated.availability,
-          business?.openingHours ?? DEFAULT_OPENING_HOURS,
-        ),
-      },
-    })
   },
 )
 
@@ -1563,6 +1612,7 @@ app.get('/api/business/:id/appointment-types', async (req, res) => {
   }
 })
 
+/** @deprecated Prefer OTP flow; kept as exists probe without issuing a session. */
 app.post('/api/auth/customer', async (req, res) => {
   const body = z.object({ phone: z.string().min(8) }).safeParse(req.body)
   if (!body.success) {
@@ -1575,44 +1625,133 @@ app.post('/api/auth/customer', async (req, res) => {
     res.json({ exists: false, phone })
     return
   }
-  const token = signToken({
-    role: 'customer',
-    customerId: existing.id,
-    phone: existing.phone,
-    name: existing.name,
-  })
-  res.json({
-    exists: true,
-    token,
-    session: { role: 'customer', phone: existing.phone, name: existing.name },
-  })
+  res.json({ exists: true, phone: existing.phone })
 })
 
-app.post('/api/auth/customer/register', async (req, res) => {
+app.post('/api/auth/customer/otp', async (req, res) => {
   const body = z
-    .object({ phone: z.string().min(8), name: z.string().min(2) })
+    .object({
+      phone: z.string().min(8).max(40),
+      channel: z.enum(['whatsapp', 'sms']).optional(),
+    })
     .safeParse(req.body)
   if (!body.success) {
     res.status(400).json({ error: 'Invalid payload' })
     return
   }
-  const phone = digits(body.data.phone)
-  const name = body.data.name.trim()
-  const customer = await prisma.customer.upsert({
-    where: { phone },
-    update: { name },
-    create: { phone, name },
-  })
-  const token = signToken({
-    role: 'customer',
-    customerId: customer.id,
-    phone: customer.phone,
-    name: customer.name,
-  })
-  res.json({
-    token,
-    session: { role: 'customer', phone: customer.phone, name: customer.name },
-  })
+  try {
+    const result = await sendCustomerLoginOtp(body.data)
+    if (!result.ok) {
+      res.status(400).json({ error: result.error })
+      return
+    }
+    res.json({
+      ok: true,
+      phone: result.phone,
+      channel: result.channel,
+      ...(result.devCode ? { devCode: result.devCode } : {}),
+    })
+  } catch (err) {
+    console.error('customer otp failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+app.post('/api/auth/customer/verify', async (req, res) => {
+  const body = z
+    .object({
+      phone: z.string().min(8).max(40),
+      code: z.string().trim().min(4).max(10),
+      name: z.string().trim().min(2).max(120).optional(),
+    })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  try {
+    const result = await verifyCustomerLogin(body.data)
+    if (!result.ok) {
+      if ('needsName' in result && result.needsName) {
+        res.status(404).json({
+          exists: false,
+          needsName: true,
+          phone: result.phone,
+          error: result.error,
+        })
+        return
+      }
+      res.status(result.status).json({ error: result.error })
+      return
+    }
+    const token = signToken(
+      {
+        role: 'customer',
+        customerId: result.customer.id,
+        phone: result.customer.phone,
+        name: result.customer.name,
+      },
+      CUSTOMER_SESSION_TTL,
+    )
+    res.json({
+      exists: true,
+      token,
+      session: {
+        role: 'customer',
+        phone: result.customer.phone,
+        name: result.customer.name,
+      },
+    })
+  } catch (err) {
+    console.error('customer verify failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+/** Register after OTP: same verify endpoint with name — kept for older clients. */
+app.post('/api/auth/customer/register', async (req, res) => {
+  const body = z
+    .object({
+      phone: z.string().min(8),
+      name: z.string().min(2),
+      code: z.string().trim().min(4).max(10),
+    })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  try {
+    const result = await verifyCustomerLogin({
+      phone: body.data.phone,
+      code: body.data.code,
+      name: body.data.name,
+    })
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error })
+      return
+    }
+    const token = signToken(
+      {
+        role: 'customer',
+        customerId: result.customer.id,
+        phone: result.customer.phone,
+        name: result.customer.name,
+      },
+      CUSTOMER_SESSION_TTL,
+    )
+    res.json({
+      token,
+      session: {
+        role: 'customer',
+        phone: result.customer.phone,
+        name: result.customer.name,
+      },
+    })
+  } catch (err) {
+    console.error('customer register failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
 })
 
 app.post('/api/auth/business/login', async (req, res) => {
@@ -2611,14 +2750,11 @@ function allowDemoStart(ip: string): boolean {
   return allowIpRequest(demoRateHits, ip, demoRateMax, demoRateWindowMs)
 }
 
+/** Cron auth: Bearer CRON_SECRET only. Reject if secret missing or header wrong. */
 function cronAuthorized(req: express.Request): boolean {
-  const cronSecret = process.env.CRON_SECRET
-  if (cronSecret) {
-    const header = req.headers.authorization
-    if (header === `Bearer ${cronSecret}`) return true
-  }
-  // Vercel Cron sends this header on Hobby/Pro scheduled invocations.
-  return req.headers['x-vercel-cron'] === '1'
+  const cronSecret = process.env.CRON_SECRET?.trim()
+  if (!cronSecret) return false
+  return req.headers.authorization === `Bearer ${cronSecret}`
 }
 
 /**
@@ -2800,6 +2936,14 @@ function allowSignupRequest(ip: string): boolean {
 }
 
 app.post('/api/signup/otp', async (req, res) => {
+  if (!isSignupOpen()) {
+    res.status(403).json({
+      error: 'Signup closed',
+      code: 'SIGNUP_CLOSED',
+      message: 'Muy pronto. ¿Quieres probarlo antes? Escríbenos',
+    })
+    return
+  }
   const ip = clientIp(req)
   if (!allowSignupRequest(ip)) {
     res.status(429).json({ error: 'Too many requests' })
@@ -2818,7 +2962,7 @@ app.post('/api/signup/otp', async (req, res) => {
   try {
     const result = await sendSignupPhoneOtp(body.data)
     if (!result.ok) {
-      res.status(409).json({ error: result.error })
+      res.status(400).json({ error: result.error })
       return
     }
     res.json({
@@ -2834,6 +2978,14 @@ app.post('/api/signup/otp', async (req, res) => {
 })
 
 app.post('/api/signup/email-code', async (req, res) => {
+  if (!isSignupOpen()) {
+    res.status(403).json({
+      error: 'Signup closed',
+      code: 'SIGNUP_CLOSED',
+      message: 'Muy pronto. ¿Quieres probarlo antes? Escríbenos',
+    })
+    return
+  }
   const ip = clientIp(req)
   if (!allowSignupRequest(ip)) {
     res.status(429).json({ error: 'Too many requests' })
@@ -2849,7 +3001,7 @@ app.post('/api/signup/email-code', async (req, res) => {
   try {
     const result = await sendSignupEmailCode(body.data)
     if (!result.ok) {
-      res.status(409).json({ error: result.error })
+      res.status(400).json({ error: result.error })
       return
     }
     res.json({
@@ -2864,6 +3016,14 @@ app.post('/api/signup/email-code', async (req, res) => {
 })
 
 app.post('/api/signup', async (req, res) => {
+  if (!isSignupOpen()) {
+    res.status(403).json({
+      error: 'Signup closed',
+      code: 'SIGNUP_CLOSED',
+      message: 'Muy pronto. ¿Quieres probarlo antes? Escríbenos',
+    })
+    return
+  }
   const ip = clientIp(req)
   if (!allowSignupRequest(ip)) {
     res.status(429).json({ error: 'Too many requests' })

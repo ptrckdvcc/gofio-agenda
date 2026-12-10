@@ -1,6 +1,6 @@
 /**
  * Lightweight outbound mail. Uses Resend when RESEND_API_KEY is set;
- * otherwise logs (dev / Hobby without mailbox).
+ * otherwise logs a masked recipient + subject only (never OTP/NIF/phone/email body).
  */
 
 export type MailMessage = {
@@ -15,6 +15,24 @@ export function signupNotifyAddress(): string {
     process.env.PATRICK_EMAIL ||
     'hola@gofio.app'
   )
+}
+
+/** Mask email for logs: a***@example.com */
+export function maskEmail(email: string): string {
+  const trimmed = email.trim()
+  const at = trimmed.indexOf('@')
+  if (at <= 0) return '***'
+  const local = trimmed.slice(0, at)
+  const domain = trimmed.slice(at + 1)
+  const keep = local.slice(0, Math.min(1, local.length))
+  return `${keep}***@${domain || '***'}`
+}
+
+function logMailFallback(message: MailMessage, tag: string) {
+  console.log(tag, {
+    to: maskEmail(message.to),
+    subject: message.subject,
+  })
 }
 
 export async function sendMail(message: MailMessage): Promise<'sent' | 'logged'> {
@@ -40,21 +58,17 @@ export async function sendMail(message: MailMessage): Promise<'sent' | 'logged'>
       if (!res.ok) {
         const body = await res.text().catch(() => '')
         console.error('[mail] resend failed', res.status, body.slice(0, 200))
-        console.log('[mail:fallback]', message)
+        logMailFallback(message, '[mail:fallback]')
         return 'logged'
       }
       return 'sent'
     } catch (err) {
       console.error('[mail] resend error', err)
-      console.log('[mail:fallback]', message)
+      logMailFallback(message, '[mail:fallback]')
       return 'logged'
     }
   }
 
-  console.log('[mail]', {
-    to: message.to,
-    subject: message.subject,
-    text: message.text,
-  })
+  logMailFallback(message, '[mail]')
   return 'logged'
 }

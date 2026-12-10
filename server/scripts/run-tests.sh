@@ -20,4 +20,5 @@ done
 
 npx tsx src/demoIsolation.test.ts
 npx tsx src/signup.test.ts
+npx tsx src/customerOtp.test.ts
 echo "run-tests: all OK"
