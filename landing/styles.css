@@ -1092,6 +1092,17 @@ form[data-lead-form].card .btn[type='submit'] {
   text-decoration: none;
 }
 
+.site-footer__brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.85rem 1.25rem;
+}
+
+.site-footer__brand p {
+  margin: 0;
+}
+
 .sticky-cta {
   position: fixed;
   left: 0;
