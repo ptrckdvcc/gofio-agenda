@@ -999,8 +999,8 @@ a {
 }
 
 .feature .phone {
-  /* ~33% smaller than prior min(559px, 94vw) */
-  width: min(374px, 78vw);
+  /* another ~20% smaller than prior min(374px, 78vw) */
+  width: min(299px, 62vw);
 }
 
 .phone__screen {
@@ -1359,8 +1359,8 @@ form[data-lead-form].card .btn[type='submit'] {
 
   .feature .phone {
     flex: 0 0 auto;
-    /* ~33% smaller than prior min(588px, 55%) */
-    width: min(394px, 37%);
+    /* another ~20% smaller than prior min(394px, 37%) */
+    width: min(315px, 30%);
     margin-inline: 0;
   }
 
