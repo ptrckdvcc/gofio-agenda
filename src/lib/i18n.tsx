@@ -197,7 +197,7 @@ const messages = {
     billingStatusCanceled: 'Cancelada',
     billingActivate: 'Activar suscripción',
     billingManage: 'Gestionar facturación',
-    billingPaymentsSoon: 'Muy pronto. ¿Quieres seguir? Escríbenos',
+    billingPaymentsSoon: 'Los pagos estarán disponibles muy pronto.',
     billingCheckoutFailed: 'No se pudo abrir el pago. Inténtalo de nuevo.',
     billingPortalFailed: 'No se pudo abrir el portal. Inténtalo de nuevo.',
     billingDemoBlocked: 'La demo no admite pagos reales.',
@@ -593,8 +593,7 @@ const messages = {
     billingStatusCanceled: 'Canceled',
     billingActivate: 'Activate subscription',
     billingManage: 'Manage billing',
-    billingPaymentsSoon:
-      'Payments will be available soon. Want to continue? Write to us',
+    billingPaymentsSoon: 'Payments will be available soon.',
     billingCheckoutFailed: 'Could not open checkout. Try again.',
     billingPortalFailed: 'Could not open the portal. Try again.',
     billingDemoBlocked: 'Demo does not support real payments.',

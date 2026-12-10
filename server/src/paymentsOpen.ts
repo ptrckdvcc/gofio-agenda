@@ -17,9 +17,9 @@ type Indexation = {
   paymentsOpen?: boolean
 }
 
-/** Closed-copy for UI / 403 — keep «Escríbenos» (contact, not auto-open). */
+/** Closed-copy for UI / 403. */
 export const PAYMENTS_SOON_ES =
-  'Muy pronto. ¿Quieres seguir? Escríbenos'
+  'Los pagos estarán disponibles muy pronto.'
 
 function readIndexation(): Indexation | null {
   const candidates = [

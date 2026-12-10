@@ -96,8 +96,8 @@ async function main() {
   assert(stripeTaxIdTypeForNif('12345678Z') === 'es_cif', 'personal NIF→es_cif')
   assert(stripeTaxIdTypeForNif('B12345678') === 'es_cif', 'CIF→es_cif')
   assert(
-    PAYMENTS_SOON_ES.includes('Escríbenos'),
-    'PAYMENTS_SOON_ES must include Escríbenos',
+    PAYMENTS_SOON_ES === 'Los pagos estarán disponibles muy pronto.',
+    'PAYMENTS_SOON_ES copy',
   )
   assert(paymentsClosedPayload().message === PAYMENTS_SOON_ES, 'closed copy')
 
@@ -169,7 +169,8 @@ async function main() {
       status: 'trial',
       trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       email: `billing-${suffix}@example.com`,
-      nif: '12345678Z',
+      // Unique per run — NIF column is unique when set.
+      nif: `B${suffix.replace(/[^a-z0-9]/gi, '').slice(0, 7).toUpperCase().padEnd(7, '0')}`,
       ownerName: 'Billing Owner',
     },
   })
@@ -196,7 +197,7 @@ async function main() {
   const openFlag = await json('/api/billing/payments-open')
   assert(openFlag.body.paymentsOpen === false, 'payments-open false without keys')
   assert(
-    String(openFlag.body.message || '').includes('Escríbenos'),
+    openFlag.body.message === PAYMENTS_SOON_ES,
     'payments-open soon copy',
   )
 
@@ -379,6 +380,8 @@ async function main() {
   process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET
   let taxIdCalls = 0
   let lastCheckoutTrialEnd: number | undefined
+  const expiredSessions: string[] = []
+  let checkoutCreateCount = 0
   setStripeMock({
     customers: {
       create: async () => ({ id: `cus_mock_${suffix}` }),
@@ -391,18 +394,23 @@ async function main() {
     },
     checkout: {
       sessions: {
+        expire: async (id: string) => {
+          expiredSessions.push(id)
+          return { id, status: 'expired' }
+        },
         create: async (params: {
           subscription_data?: { trial_end?: number }
           automatic_tax?: { enabled?: boolean }
         }) => {
+          checkoutCreateCount += 1
           lastCheckoutTrialEnd = params.subscription_data?.trial_end
           assert(
             params.automatic_tax?.enabled === false,
             'automatic_tax off unless STRIPE_TAX_ENABLED',
           )
           return {
-            id: 'cs_mock',
-            url: 'https://checkout.stripe.com/c/pay/cs_mock',
+            id: `cs_mock_${checkoutCreateCount}_${suffix}`,
+            url: `https://checkout.stripe.com/c/pay/cs_mock_${checkoutCreateCount}`,
           }
         },
       },
@@ -417,6 +425,7 @@ async function main() {
     },
     subscriptions: {
       retrieve: async () => ({ id: 'sub_x', status: 'active' }),
+      cancel: async () => ({ id: 'sub_canceled', status: 'canceled' }),
     },
   } as unknown as Stripe)
 
@@ -426,6 +435,7 @@ async function main() {
       status: 'trial',
       stripeCustomerId: null,
       stripeSubscriptionId: null,
+      stripeCheckoutSessionId: null,
       stripeLastEventCreated: null,
       pausedAt: null,
       trialEndsAt: new Date(Date.now() + 2 * 60 * 60 * 1000), // +2h → bump trial_end
@@ -439,6 +449,81 @@ async function main() {
       lastCheckoutTrialEnd >= Math.floor(Date.now() / 1000) + 48 * 3600,
     'trial_end respects 48h+10s floor',
   )
+  const afterFirst = await prisma.business.findUniqueOrThrow({
+    where: { id: business.id },
+  })
+  assert(
+    afterFirst.stripeCheckoutSessionId === `cs_mock_1_${suffix}`,
+    'open checkout session id stored',
+  )
+
+  // Double-click: second Checkout expires the previous open session.
+  const checkout2 = await createCheckoutSessionForBusiness(business.id)
+  assert(checkout2.ok === true, 'second checkout ok')
+  assert(
+    expiredSessions.includes(`cs_mock_1_${suffix}`),
+    'previous open session expired',
+  )
+  const afterSecond = await prisma.business.findUniqueOrThrow({
+    where: { id: business.id },
+  })
+  assert(
+    afterSecond.stripeCheckoutSessionId === `cs_mock_2_${suffix}`,
+    'new open session id stored',
+  )
+
+  // Duplicate checkout.session.completed while another active sub exists → cancel new sub.
+  const canceledSubs: string[] = []
+  setStripeMock({
+    subscriptions: {
+      retrieve: async () => ({ id: 'sub_keep', status: 'active' }),
+      cancel: async (id: string) => {
+        canceledSubs.push(id)
+        return { id, status: 'canceled' }
+      },
+    },
+  } as unknown as Stripe)
+  await prisma.business.update({
+    where: { id: business.id },
+    data: {
+      status: 'active',
+      stripeCustomerId: `cus_mock_${suffix}`,
+      stripeSubscriptionId: `sub_keep_${suffix}`,
+      stripeCheckoutSessionId: `cs_dup_${suffix}`,
+      stripeLastEventCreated: 5_000,
+    },
+  })
+  const dup = await processStripeEvent({
+    id: `evt_dup_cs_${suffix}`,
+    object: 'event',
+    type: 'checkout.session.completed',
+    created: 6_000,
+    data: {
+      object: {
+        id: `cs_dup_${suffix}`,
+        object: 'checkout.session',
+        mode: 'subscription',
+        client_reference_id: business.id,
+        customer: `cus_mock_${suffix}`,
+        subscription: `sub_dup_new_${suffix}`,
+        metadata: { businessId: business.id },
+      },
+    },
+  } as unknown as Stripe.Event)
+  assert(dup.canceledDuplicate === true, 'duplicate checkout flagged')
+  assert(
+    canceledSubs.includes(`sub_dup_new_${suffix}`),
+    'new duplicate subscription canceled',
+  )
+  const afterDup = await prisma.business.findUniqueOrThrow({
+    where: { id: business.id },
+  })
+  assert(
+    afterDup.stripeSubscriptionId === `sub_keep_${suffix}`,
+    'kept existing subscription',
+  )
+  assert(afterDup.status === 'active', 'status stays active')
+  assert(afterDup.stripeCheckoutSessionId == null, 'open session cleared')
 
   // S2: already active + subscription → portal / 409, not second checkout
   await prisma.business.update({
@@ -513,6 +598,7 @@ async function main() {
           `evt_stale_upd_${suffix}`,
           `evt_stale_paid_${suffix}`,
           `evt_new_paid_${suffix}`,
+          `evt_dup_cs_${suffix}`,
         ],
       },
     },

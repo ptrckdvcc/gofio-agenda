@@ -149,8 +149,8 @@ Webhook (raw body + `STRIPE_WEBHOOK_SECRET` signature; reject unsigned / missing
 
 ### Feature gate (payments closed by default)
 
-- `isPaymentsOpen()` = flag (`paymentsOpen` / `PAYMENTS_OPEN`) **∧** `STRIPE_SECRET_KEY` **∧** `STRIPE_WEBHOOK_SECRET` **∧** `STRIPE_PRICE_ID_MONTHLY`. Missing any key → report `paymentsOpen: false` on status/payments-open; Checkout/Portal **403** `PAYMENTS_CLOSED` («Muy pronto. ¿Quieres seguir? Escríbenos»).
-- Checkout: `trial_end = max(trialEndsAt, now+48h+10s)`; already `active`/`past_due` → Portal or **409** `BILLING_ALREADY_SUBSCRIBED` (never a second sub). Wrap Checkout/Portal create failures → **503** `BILLING_UNAVAILABLE`.
+- `isPaymentsOpen()` = flag (`paymentsOpen` / `PAYMENTS_OPEN`) **∧** `STRIPE_SECRET_KEY` **∧** `STRIPE_WEBHOOK_SECRET` **∧** `STRIPE_PRICE_ID_MONTHLY`. Missing any key → report `paymentsOpen: false` on status/payments-open; Checkout/Portal **403** `PAYMENTS_CLOSED` («Los pagos estarán disponibles muy pronto.»).
+- Checkout: `trial_end = max(trialEndsAt, now+48h+10s)`; store open `stripeCheckoutSessionId` and **expire** it on double-click before creating another; already `active`/`past_due` → Portal or **409** `BILLING_ALREADY_SUBSCRIBED`. If `checkout.session.completed` brings a **different** sub while one is already active → cancel the new sub and log (keep existing). Wrap Checkout/Portal create failures → **503** `BILLING_UNAVAILABLE`. Live `subscriptions.retrieve` runs **before** the Prisma transaction.
 - Preview may set flag + sandbox keys; **agent never writes Vercel env**.
 
 ### API surface (owner JWT unless noted)
@@ -162,7 +162,7 @@ Webhook (raw body + `STRIPE_WEBHOOK_SECRET` signature; reject unsigned / missing
 
 ### Schema / migrations
 
-- Additive: `Business.stripeCustomerId`, `stripeSubscriptionId`, `stripeLastEventCreated`; `StripeEvent` `{ id, type, createdAt }`. Safe on empty + migrated DBs.
+- Additive: `Business.stripeCustomerId`, `stripeSubscriptionId`, `stripeCheckoutSessionId`, `stripeLastEventCreated`; `StripeEvent` `{ id, type, createdAt }`. Safe on empty + migrated DBs.
 
 ### Tests & ops
 

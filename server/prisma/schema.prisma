@@ -32,6 +32,8 @@ model Business {
   stripeCustomerId String? @unique
   /// Stripe Subscription id (sub_…) while billing is linked.
   stripeSubscriptionId String? @unique
+  /// Open Checkout Session id (cs_…) — expire on double-click before creating another.
+  stripeCheckoutSessionId String?
   /// Last applied Stripe Event.created (unix sec) — ignore older out-of-order webhooks.
   stripeLastEventCreated Int?
   /// Plan cap for active specialists (Patrick may raise per studio).

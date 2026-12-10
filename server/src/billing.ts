@@ -217,6 +217,7 @@ export async function createCheckoutSessionForBusiness(businessId: string): Prom
       isDemo: true,
       stripeCustomerId: true,
       stripeSubscriptionId: true,
+      stripeCheckoutSessionId: true,
       trialEndsAt: true,
       status: true,
     },
@@ -277,6 +278,19 @@ export async function createCheckoutSessionForBusiness(businessId: string): Prom
     }
   }
 
+  // Double-click: expire any previous open Checkout Session for this business.
+  if (business.stripeCheckoutSessionId) {
+    try {
+      await stripe.checkout.sessions.expire(business.stripeCheckoutSessionId)
+    } catch (err) {
+      console.error('expire previous checkout session failed', {
+        businessId,
+        sessionId: business.stripeCheckoutSessionId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+
   const urls = checkoutUrls()
   const taxEnabled = isStripeTaxEnabled()
   const trialEnd = stripeTrialEndUnix(business.trialEndsAt)
@@ -305,6 +319,10 @@ export async function createCheckoutSessionForBusiness(businessId: string): Prom
         body: { error: BILLING_UNAVAILABLE_ES, code: 'BILLING_UNAVAILABLE' },
       }
     }
+    await prisma.business.update({
+      where: { id: business.id },
+      data: { stripeCheckoutSessionId: session.id },
+    })
     return { ok: true, url: session.url }
   } catch (err) {
     console.error('checkout.sessions.create failed', err)
@@ -432,6 +450,68 @@ async function resolveLiveSubscriptionStatus(
   }
 }
 
+type LiveStatusHints = Map<string, string | null | undefined>
+
+/** Stripe API calls before the Prisma transaction (avoids ~5s interactive tx timeout). */
+async function prefetchLiveStatusHints(
+  event: Stripe.Event,
+): Promise<LiveStatusHints> {
+  const hints: LiveStatusHints = new Map()
+  if (event.type === 'customer.subscription.updated') {
+    const sub = event.data.object as Stripe.Subscription
+    const live = await resolveLiveSubscriptionStatus(sub.id, sub.status)
+    hints.set(sub.id, live)
+  } else if (
+    event.type === 'invoice.paid' ||
+    event.type === 'invoice.payment_failed'
+  ) {
+    const invoice = event.data.object as Stripe.Invoice
+    const subscriptionId =
+      typeof invoice.subscription === 'string'
+        ? invoice.subscription
+        : invoice.subscription?.id || null
+    if (subscriptionId) {
+      const fallback =
+        event.type === 'invoice.paid' ? 'active' : 'past_due'
+      const live = await resolveLiveSubscriptionStatus(
+        subscriptionId,
+        fallback,
+      )
+      hints.set(subscriptionId, live)
+    }
+  }
+  return hints
+}
+
+async function cancelDuplicateCheckoutSubscription(
+  subscriptionId: string,
+  businessId: string,
+  existingSubscriptionId: string,
+): Promise<void> {
+  const stripe = getStripe()
+  if (!stripe?.subscriptions?.cancel) {
+    console.error(
+      'duplicate checkout subscription — cannot cancel (no Stripe client)',
+      { businessId, subscriptionId, existingSubscriptionId },
+    )
+    return
+  }
+  try {
+    await stripe.subscriptions.cancel(subscriptionId)
+    console.error(
+      'canceled duplicate checkout subscription (business already has active sub)',
+      { businessId, canceledSubscriptionId: subscriptionId, existingSubscriptionId },
+    )
+  } catch (err) {
+    console.error('failed to cancel duplicate checkout subscription', {
+      businessId,
+      subscriptionId,
+      existingSubscriptionId,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+}
+
 async function applySubscriptionToBusiness(
   tx: Tx,
   businessId: string,
@@ -495,7 +575,11 @@ async function shouldIgnoreStaleEvent(
 async function applyStripeEventHandlers(
   tx: Tx,
   event: Stripe.Event,
-): Promise<{ ignored?: boolean }> {
+  liveHints: LiveStatusHints,
+): Promise<{ ignored?: boolean; cancelSubscriptionId?: string; cancelMeta?: {
+  businessId: string
+  existingSubscriptionId: string
+} }> {
   if (failNextHandler) {
     failNextHandler = false
     throw new Error('BILLING_TEST_HANDLER_FAIL')
@@ -527,15 +611,52 @@ async function applyStripeEventHandlers(
       if (await shouldIgnoreStaleEvent(tx, id, eventCreated)) {
         return { ignored: true }
       }
+
+      const current = await tx.business.findUnique({
+        where: { id },
+        select: {
+          status: true,
+          stripeSubscriptionId: true,
+          stripeCheckoutSessionId: true,
+        },
+      })
+      // Race / double Checkout: already linked to a different active sub → cancel the new one.
+      if (
+        subscriptionId &&
+        current?.stripeSubscriptionId &&
+        current.stripeSubscriptionId !== subscriptionId &&
+        (current.status === 'active' || current.status === 'past_due')
+      ) {
+        await tx.business.update({
+          where: { id },
+          data: {
+            stripeCheckoutSessionId: null,
+            ...(typeof eventCreated === 'number'
+              ? { stripeLastEventCreated: eventCreated }
+              : {}),
+          },
+        })
+        return {
+          ignored: true,
+          cancelSubscriptionId: subscriptionId,
+          cancelMeta: {
+            businessId: id,
+            existingSubscriptionId: current.stripeSubscriptionId,
+          },
+        }
+      }
+
       const data: {
         status: string
         pausedAt: null
         stripeCustomerId?: string
         stripeSubscriptionId?: string
+        stripeCheckoutSessionId: null
         stripeLastEventCreated?: number
       } = {
         status: 'active',
         pausedAt: null,
+        stripeCheckoutSessionId: null,
       }
       if (customerId) data.stripeCustomerId = customerId
       if (subscriptionId) data.stripeSubscriptionId = subscriptionId
@@ -574,10 +695,10 @@ async function applyStripeEventHandlers(
           },
         })
       } else {
-        const liveStatus = await resolveLiveSubscriptionStatus(
-          sub.id,
-          sub.status,
-        )
+        const liveStatus =
+          liveHints.get(sub.id) !== undefined
+            ? liveHints.get(sub.id)
+            : sub.status
         await applySubscriptionToBusiness(
           tx,
           id,
@@ -607,10 +728,10 @@ async function applyStripeEventHandlers(
         return { ignored: true }
       }
       if (event.type === 'invoice.paid' && subscriptionId) {
-        const liveStatus = await resolveLiveSubscriptionStatus(
-          subscriptionId,
-          'active',
-        )
+        const liveStatus =
+          liveHints.get(subscriptionId) !== undefined
+            ? liveHints.get(subscriptionId)
+            : 'active'
         const mapped = mapSubscriptionStatus(liveStatus)
         if (mapped === 'canceled' || mapped === null) {
           if (mapped === 'canceled') {
@@ -660,10 +781,10 @@ async function applyStripeEventHandlers(
         }
       }
       if (event.type === 'invoice.payment_failed') {
-        const liveStatus = await resolveLiveSubscriptionStatus(
-          subscriptionId,
-          'past_due',
-        )
+        const liveStatus =
+          subscriptionId && liveHints.get(subscriptionId) !== undefined
+            ? liveHints.get(subscriptionId)
+            : 'past_due'
         const mapped = mapSubscriptionStatus(liveStatus) || 'past_due'
         if (mapped === 'canceled') {
           await tx.business.update({
@@ -708,31 +829,50 @@ export async function processStripeEvent(event: Stripe.Event): Promise<{
   handled: boolean
   duplicate?: boolean
   ignored?: boolean
+  canceledDuplicate?: boolean
 }> {
-  try {
-    return await prisma.$transaction(async (tx) => {
-      try {
-        await tx.stripeEvent.create({
-          data: { id: event.id, type: event.type },
-        })
-      } catch (err: unknown) {
-        const code =
-          err && typeof err === 'object' && 'code' in err
-            ? String((err as { code?: string }).code)
-            : ''
-        if (code === 'P2002') {
-          return { handled: true, duplicate: true }
-        }
-        throw err
-      }
+  // Live Stripe retrieves happen before the interactive transaction.
+  const liveHints = await prefetchLiveStatusHints(event)
 
-      const result = await applyStripeEventHandlers(tx, event)
-      return { handled: true, ignored: result.ignored }
-    })
-  } catch (err) {
-    // Transaction rolled back → StripeEvent row gone; Stripe can retry.
-    throw err
+  const result = await prisma.$transaction(async (tx) => {
+    try {
+      await tx.stripeEvent.create({
+        data: { id: event.id, type: event.type },
+      })
+    } catch (err: unknown) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: string }).code)
+          : ''
+      if (code === 'P2002') {
+        return { handled: true as const, duplicate: true as const }
+      }
+      throw err
+    }
+
+    const applied = await applyStripeEventHandlers(tx, event, liveHints)
+    return {
+      handled: true as const,
+      ignored: applied.ignored,
+      cancelSubscriptionId: applied.cancelSubscriptionId,
+      cancelMeta: applied.cancelMeta,
+    }
+  })
+
+  if (result.duplicate) {
+    return { handled: true, duplicate: true }
   }
+
+  if (result.cancelSubscriptionId && result.cancelMeta) {
+    await cancelDuplicateCheckoutSubscription(
+      result.cancelSubscriptionId,
+      result.cancelMeta.businessId,
+      result.cancelMeta.existingSubscriptionId,
+    )
+    return { handled: true, ignored: true, canceledDuplicate: true }
+  }
+
+  return { handled: true, ignored: result.ignored }
 }
 
 export async function handleStripeWebhook(
