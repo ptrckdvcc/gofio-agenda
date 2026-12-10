@@ -66,7 +66,7 @@ import {
   timelinePxPerMinute,
   type BusyInterval,
 } from '../lib/slots'
-import { specialistsForType } from '../lib/specialists'
+import { isSpecialistAllowedForType } from '../lib/specialists'
 import { specialistColorAt } from '../lib/specialistColors'
 import type { Appointment, AppointmentType, Specialist } from '../lib/types'
 import { BottomSheet } from './BottomSheet'
@@ -416,8 +416,8 @@ export function OwnerAgendaCalendar({
   const freeSpecialistsByTime = useMemo(() => {
     const map = new Map<string, string[]>()
     if (!hasSpecialists || moving || dayClosed || selectedIsHoliday) return map
-    const eligible = specialistsForType(specialists, selectedType)
-    for (const item of eligible) {
+    // Owner can force any specialist; do not filter by type mapping here.
+    for (const item of specialists) {
       const windows = windowsForAvailabilityDate(
         templateOf(item.id),
         selectedDate,
@@ -443,7 +443,6 @@ export function OwnerAgendaCalendar({
     dayClosed,
     selectedIsHoliday,
     specialists,
-    selectedType,
     specialistTemplates,
     businessTemplate,
     availabilityCadence,
@@ -631,19 +630,11 @@ export function OwnerAgendaCalendar({
 
   function openSpecialistSheet() {
     if (!viewing || !hasSpecialists || busy) return
-    const typeId =
-      viewing.appointmentTypeId ||
-      appointmentTypes.find((item) => item.title === viewing.service)?.id ||
-      null
-    const type =
-      appointmentTypes.find((item) => item.id === typeId) ?? null
-    const eligible = specialistsForType(specialists, type)
     const current = viewing.specialistId
     setSheetSpecialistId(
-      (current && eligible.some((item) => item.id === current)
+      (current && specialists.some((item) => item.id === current)
         ? current
         : null) ??
-        eligible[0]?.id ??
         specialists[0]?.id ??
         null,
     )
@@ -820,13 +811,10 @@ export function OwnerAgendaCalendar({
     setPendingCreate((prev) => {
       if (!prev) return prev
       const nextDuration = type.durationMinutes
-      const eligible = specialistsForType(specialists, type)
       let specialistId = prev.specialistId
       if (hasSpecialists) {
-        const stillAllowed =
-          specialistId && eligible.some((item) => item.id === specialistId)
         const stillFits =
-          stillAllowed &&
+          specialistId &&
           durationFitsCreateSlot(
             prev.time,
             nextDuration,
@@ -835,7 +823,7 @@ export function OwnerAgendaCalendar({
           )
         if (!stillFits) {
           specialistId =
-            eligible.find((item) =>
+            specialists.find((item) =>
               durationFitsCreateSlot(
                 prev.time,
                 nextDuration,
@@ -843,7 +831,7 @@ export function OwnerAgendaCalendar({
                 item.id,
               ),
             )?.id ??
-            eligible[0]?.id ??
+            specialists[0]?.id ??
             null
         }
       }
@@ -867,13 +855,8 @@ export function OwnerAgendaCalendar({
       showToast(t('slotUnavailable'))
       return
     }
-    const eligibleIds = new Set(
-      specialistsForType(specialists, selectedType).map((item) => item.id),
-    )
     const freeIds = hasSpecialists
-      ? (freeSpecialistsByTime.get(time) ?? []).filter((id) =>
-          eligibleIds.has(id),
-        )
+      ? (freeSpecialistsByTime.get(time) ?? [])
       : []
     if (hasSpecialists && freeIds.length === 0) {
       showToast(t('slotUnavailable'))
@@ -905,11 +888,8 @@ export function OwnerAgendaCalendar({
 
   const createSpecialistOptions = useMemo(() => {
     if (!pendingCreate || !hasSpecialists) return [] as Specialist[]
-    const createType =
-      appointmentTypes.find(
-        (item) => item.id === pendingCreate.appointmentTypeId,
-      ) ?? null
-    return specialistsForType(specialists, createType).filter((item) =>
+    // Owner create: any active specialist who fits the slot (mapping is soft).
+    return specialists.filter((item) =>
       durationFitsCreateSlot(
         pendingCreate.time,
         pendingCreate.durationMinutes,
@@ -921,12 +901,26 @@ export function OwnerAgendaCalendar({
     pendingCreate,
     hasSpecialists,
     specialists,
-    appointmentTypes,
     specialistTemplates,
     businessTemplate,
     appointments,
     selectedKey,
   ])
+
+  const createTypeForPending =
+    pendingCreate?.appointmentTypeId
+      ? (appointmentTypes.find(
+          (item) => item.id === pendingCreate.appointmentTypeId,
+        ) ?? null)
+      : null
+  const createSpecialistOutsideMapping = Boolean(
+    pendingCreate?.specialistId &&
+      createTypeForPending &&
+      !isSpecialistAllowedForType(
+        pendingCreate.specialistId,
+        createTypeForPending,
+      ),
+  )
 
   function proposeMove(time: string) {
     if (!moving || busy) return
@@ -1083,7 +1077,13 @@ export function OwnerAgendaCalendar({
     null
   const viewingType =
     appointmentTypes.find((item) => item.id === viewingTypeId) ?? null
-  const changeSpecialistOptions = specialistsForType(specialists, viewingType)
+  // Owner change-specialist: list every active specialist (force allowed).
+  const changeSpecialistOptions = specialists
+  const changeSpecialistOutsideMapping = Boolean(
+    sheetSpecialistId &&
+      viewingType &&
+      !isSpecialistAllowedForType(sheetSpecialistId, viewingType),
+  )
 
   return (
     <section className="owner-agenda slide-up">
@@ -1477,6 +1477,9 @@ export function OwnerAgendaCalendar({
                 ))}
               </div>
             </section>
+            {changeSpecialistOutsideMapping ? (
+              <p className="muted">{t('ownerForceSpecialistHint')}</p>
+            ) : null}
             {specialistSheetDirty ? (
               <p>
                 {t('confirmChangeSpecialistBody', {
@@ -1636,6 +1639,9 @@ export function OwnerAgendaCalendar({
                     </button>
                   ))}
                 </div>
+                {createSpecialistOutsideMapping ? (
+                  <p className="muted">{t('ownerForceSpecialistHint')}</p>
+                ) : null}
               </section>
             ) : null}
 

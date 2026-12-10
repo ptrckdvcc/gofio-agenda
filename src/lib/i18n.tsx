@@ -158,6 +158,8 @@ const messages = {
     confirmChangeSpecialistAction: 'Sí, cambiar',
     specialistChanged: 'Especialista actualizado',
     specialistChangeFailed: 'No se pudo cambiar el especialista.',
+    ownerForceSpecialistHint:
+      'Este especialista no está en el tipo; la cita se guardará igual.',
     unassignedSpecialist: 'Sin asignar',
     appointmentDetailsTitle: 'Cita',
     moveAppointmentAction: 'Mover cita',
@@ -432,6 +434,8 @@ const messages = {
     confirmChangeSpecialistAction: 'Yes, change',
     specialistChanged: 'Specialist updated',
     specialistChangeFailed: 'Couldn’t change the specialist.',
+    ownerForceSpecialistHint:
+      'This specialist isn’t mapped to the type; the appointment will still be saved.',
     unassignedSpecialist: 'Unassigned',
     appointmentDetailsTitle: 'Appointment',
     moveAppointmentAction: 'Move appointment',
