@@ -427,7 +427,7 @@ a {
 .section--alt .price__card,
 .section--alt .calc__fields,
 .section--alt .calc__result,
-.section--alt .faq details,
+.section--alt .faq__item,
 .section--alt .contact form,
 .section--alt .field input,
 .section--alt .field select,
@@ -439,7 +439,7 @@ a {
 .section--alt .pain-slide__copy h3,
 .section--alt .step__copy h3,
 .section--alt .compare th,
-.section--alt .faq summary,
+.section--alt .faq__item h3,
 .section--alt .price__amount,
 .section--alt .calc__result strong {
   color: var(--brand-dark);
@@ -449,7 +449,7 @@ a {
 .section--alt .pain-slide__copy p,
 .section--alt .step__copy p,
 .section--alt .compare td,
-.section--alt .faq details p,
+.section--alt .faq__item p,
 .section--alt .field label,
 .section--alt .calc__notice,
 .section--alt .price__amount span,
@@ -894,19 +894,22 @@ a {
   line-height: 1.55;
 }
 
-.faq details {
+.faq__item {
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 0.95rem 1.1rem;
 }
 
-.faq summary {
-  cursor: pointer;
+.faq__item h3 {
+  margin: 0;
+  font-size: 1.02rem;
   font-weight: 700;
+  color: var(--brand-dark);
+  line-height: 1.35;
 }
 
-.faq details p {
+.faq__item p {
   margin: 0.7rem 0 0;
   color: var(--muted);
   line-height: 1.5;
