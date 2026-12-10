@@ -662,17 +662,19 @@ a {
   border-radius: 0;
 }
 
+/* Same phone silhouette as feature `.phone` / step frames (no landscape squash). */
 .pain-slide__media {
   display: grid;
   place-items: center;
-  width: 100%;
-  aspect-ratio: 720 / 480;
-  background: #f3f6fa;
+  width: min(240px, 68%);
+  margin: 1.25rem auto 0.85rem;
+  aspect-ratio: 390 / 844;
+  background: #111827;
   overflow: hidden;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
+  border: 10px solid #111827;
+  border-radius: 2.15rem;
   box-sizing: border-box;
+  box-shadow: 0 18px 40px #173a6b22;
 }
 
 .pain-slide__img {
@@ -681,8 +683,9 @@ a {
   height: 100%;
   max-width: 100%;
   max-height: 100%;
-  object-fit: contain;
-  object-position: center;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 1.45rem;
 }
 
 .pain-slide__copy {
