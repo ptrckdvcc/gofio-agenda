@@ -18,13 +18,15 @@ File di regole condivise per Cursor agents e Build Lead.
 
 ## Multi-tenant routing
 
+- L'app è mobile first; su desktop si mostra identica in colonna centrata, mai schermate di blocco
 - `/` — Spanish marketing landing (Fase 1); `<meta name="robots" content="noindex">` until public launch
 - `/app/` — owner login + agenda (Vite `base` `/app/`, entry `app/index.html`)
 - `/registro` — multi-step Spanish self-service trial signup (SPA → `app/index.html`); legacy `/app/?signup=1` redirects here
 - `/reserva/:slug` — customer booking for that business (`GET /api/business/by-slug/:slug`)
 - `/demo`, `/demo/negocio`, `/demo/cliente` — Fisioterapia Alisio interactive sandbox (Fase 2): `POST /api/demo/start` + `/api/demo/session`; JWT ticket 24h in URL hash + `sessionStorage` (`agenda.demoTicket`) so landing «Probar como negocio/cliente» and `/demo/*` reuse the same sandbox in one browser; session token in memory only (never localStorage)
+- Desktop phone column: `.app-shell` max `--app-column-max` / `APP_COLUMN_MAX_PX` (430px), full viewport height, brand-neutral side background; outer frame has `transform` (fixed containing block) and **no** overflow — page scroll is `.app-shell__scroll`; `#app-portal` (sheets/toasts/lang) is a direct child of the frame outside the scroller. Dual-frame `/demo` uses `AppShell wide` and must not replace the normal app column. Use `getAppScrollRoot` / `getAppScrollTop` when reading scroll position on wide viewports.
 - Demo tenancy: JWT claim `demo:true` → `enforceDemoIsolation` on `/api` rejects **403** any read/write whose `businessId` (path/body) or appointment/type/specialist id resolves outside the sandbox (`server/src/demoIsolation.ts`; regressions via `npm test` in `/server`: `demoIsolation.test.ts`, `signup.test.ts`, `customerOtp.test.ts`)
-- CI: `.github/workflows/ci.yml` Postgres 16 + `SIGNUP_OPEN=true` runs those suites against a live API
+- CI: `.github/workflows/ci.yml` Postgres 16 + `SIGNUP_OPEN=true` runs those suites against a live API; also `npm run test:app-shell` + `test:desktop-column` (1440×900 phone column, no block screen)
 - Studio Teal reserved slug: `studio-teal` (production demo business; do not rename beyond slug backfill)
 - Public assets under the app use `import.meta.env.BASE_URL` via `src/lib/assets.ts` (`assetUrl`)
 - Landing leads: `POST /api/leads` (zod + IP rate limit + RGPD consent required) → `Lead` table

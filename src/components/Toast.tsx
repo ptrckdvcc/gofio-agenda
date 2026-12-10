@@ -1,12 +1,13 @@
 import { createPortal } from 'react-dom'
+import { getAppPortalRoot } from '../lib/appShell'
 
 type Props = {
   message: string
 }
 
 /**
- * Viewport-fixed toast rendered on document.body so mounting it never
- * changes Settings layout height or scrolls a parent list.
+ * Column-fixed toast portaled into `#app-portal` so mounting it never
+ * changes Settings layout height, and it stays inside the phone column.
  */
 export function Toast({ message }: Props) {
   if (typeof document === 'undefined') return null
@@ -14,6 +15,6 @@ export function Toast({ message }: Props) {
     <div className="toast" role="status" aria-live="polite">
       {message}
     </div>,
-    document.body,
+    getAppPortalRoot(),
   )
 }
