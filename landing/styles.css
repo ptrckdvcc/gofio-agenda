@@ -839,19 +839,20 @@ a {
   box-shadow: 0 6px 16px #173a6b28;
 }
 
-/* Phone bezel cropped to ~top 55% of the 390×844 screen (shorter step cards). */
+/* Phone bezel cropped to ~top 55%; bottom bezel clipped (no black bar into copy). */
 .step__media {
   display: grid;
   place-items: center;
   width: min(280px, 72%);
-  margin: 1.35rem auto 0.35rem;
+  margin: 1.35rem auto 0;
   aspect-ratio: 390 / 464;
   background: #111827;
   overflow: hidden;
   border: 10px solid #111827;
-  border-radius: 2.15rem 2.15rem 1.25rem 1.25rem;
+  border-bottom: 0;
+  border-radius: 2.15rem 2.15rem 0 0;
   box-sizing: border-box;
-  box-shadow: 0 18px 40px #173a6b22;
+  box-shadow: 0 14px 32px #173a6b1a;
 }
 
 .step__img {
@@ -862,11 +863,13 @@ a {
   max-height: 100%;
   object-fit: cover;
   object-position: top center;
-  border-radius: 1.45rem 1.45rem 0.85rem 0.85rem;
+  border-radius: 1.45rem 1.45rem 0 0;
 }
 
 .step__copy {
+  margin-top: 1.1rem;
   padding: 1.15rem 1.2rem 1.35rem;
+  border-top: 1px solid var(--line);
 }
 
 .step__copy h3 {
