@@ -178,6 +178,7 @@ Webhook (raw body + `STRIPE_WEBHOOK_SECRET` signature; reject unsigned / missing
 - Stacked phase PRs OK; Build Lead merges after verifying previews — Grok Build never merges
 - Merge in `main` solo dopo che Patrick / Build Lead ha scritto «ok, merge»
 - Dopo ogni merge: verificare deploy produzione READY e `/api/health` → `{"ok":true}`
+- Raggruppare le correzioni della landing e le modifiche piccole in un unico commit e push per giro, per non superare i 100 deploy al giorno del piano Hobby di Vercel.
 
 ## Errori da non ripetere
 
