@@ -105,7 +105,7 @@ export function robotsTxtBody(company: CompanyConfig, publicLaunch: boolean): st
     'Disallow: /',
     '',
     '# Generated from landing/indexation.json (publicLaunch=false).',
-    '# Flip publicLaunch + remove vercel.json X-Robots-Tag when launching.',
+    '# Launch: flip publicLaunch true AND remove vercel.json X-Robots-Tag headers.',
     `Sitemap: ${site}/sitemap.xml`,
     '',
   ].join('\n')

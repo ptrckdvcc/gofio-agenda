@@ -67,6 +67,24 @@ export function verifyDemoTicket(token: string): DemoTicketClaims | null {
   }
 }
 
+/** Soft-parse Bearer JWT when present (public routes still work without auth). */
+export function attachUserIfPresent(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+) {
+  const header = req.headers.authorization
+  const token = header?.startsWith('Bearer ') ? header.slice(7) : null
+  if (token) {
+    try {
+      req.user = jwt.verify(token, secret()) as AuthUser
+    } catch {
+      /* leave req.user unset */
+    }
+  }
+  next()
+}
+
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization
   const token = header?.startsWith('Bearer ') ? header.slice(7) : null

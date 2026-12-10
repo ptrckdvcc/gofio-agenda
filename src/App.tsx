@@ -19,10 +19,12 @@ import {
 import { assetUrl } from './lib/assets'
 import type { PendingBooking } from './lib/booking'
 import {
+  clearTicketStorage,
   getDemoMemoryBusiness,
   getDemoTicket,
   isEmbeddedFrame,
   readTicketFromHash,
+  readTicketFromStorage,
   writeTicketHash,
 } from './lib/demoAuth'
 import { LanguageSwitcher, useLocale } from './lib/i18n'
@@ -126,17 +128,32 @@ export default function App() {
           return
         }
         try {
-          let ticket = readTicketFromHash() || getDemoTicket()
-          if (!ticket) {
+          const role =
+            route.kind === 'demo-negocio' ? 'business' : 'customer'
+          let ticket =
+            readTicketFromHash() ||
+            getDemoTicket() ||
+            readTicketFromStorage()
+          let claimed = null as Awaited<
+            ReturnType<typeof claimDemoSession>
+          > | null
+          if (ticket) {
+            try {
+              claimed = await claimDemoSession(ticket, role)
+            } catch {
+              // Expired / cleaned sandbox — mint a fresh ticket.
+              clearTicketStorage()
+              ticket = null
+            }
+          }
+          if (!claimed) {
             const started = await startDemoSandbox()
             ticket = started.ticket
             writeTicketHash(ticket)
+            claimed = await claimDemoSession(ticket, role)
           } else {
-            writeTicketHash(ticket)
+            writeTicketHash(claimed.ticket)
           }
-          const role =
-            route.kind === 'demo-negocio' ? 'business' : 'customer'
-          const claimed = await claimDemoSession(ticket, role)
           if (cancelled) return
           persistDemoAuth({
             token: claimed.token,

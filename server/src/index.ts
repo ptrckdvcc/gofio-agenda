@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import {
+  attachUserIfPresent,
   rejectDemoMutation,
   requireAuth,
   requireBusiness,
@@ -23,6 +24,7 @@ import {
   DEMO_LIVE_CAP,
   loadDemoBusiness,
 } from './demo.js'
+import { enforceDemoIsolation } from './demoIsolation.js'
 import { encryptSecret } from './crypto.js'
 import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
@@ -162,6 +164,11 @@ async function resolveAvailabilityTemplate(
 const app = express()
 app.use(cors({ origin: true }))
 app.use(express.json())
+/** Soft-auth + demo sandbox tenancy on every /api call (skips when not demo). */
+app.use('/api', attachUserIfPresent)
+app.use('/api', (req, res, next) => {
+  void enforceDemoIsolation(req, res, next)
+})
 
 function digits(phone: string, prefix = DEFAULT_CALLING_PREFIX) {
   return normalizePhone(phone, prefix)
@@ -1488,7 +1495,12 @@ app.delete('/api/customers/me', requireCustomer, async (req, res) => {
 app.get('/api/appointments', requireAuth, async (req, res) => {
   if (req.user?.role === 'customer') {
     const list = await prisma.appointment.findMany({
-      where: { customerId: req.user.customerId },
+      where: {
+        customerId: req.user.customerId,
+        ...(req.user.demo && req.user.businessId
+          ? { businessId: req.user.businessId }
+          : {}),
+      },
       orderBy: [{ date: 'asc' }, { time: 'asc' }],
     })
     res.json({ appointments: list })
@@ -1506,10 +1518,10 @@ app.get('/api/appointments', requireAuth, async (req, res) => {
 })
 
 /**
- * Owner customer directory: Customer accounts (phone + name).
- * Includes anyone who booked this business or is on its waiting list, plus
- * other Customer accounts on this shared studio DB (single-tenant directory).
- * Walk-ins with no phone never create a Customer row and are not listed.
+ * Owner customer directory: Customer accounts (phone + name) that booked this
+ * business or are on its waiting list. Intentional: Customer has no business
+ * link, so /reserva registrants without appointment/waitlist stay invisible
+ * (documented in AGENTS.md). Walk-ins with no phone never create a Customer.
  */
 app.get('/api/business/me/customers', requireBusiness, async (req, res) => {
   if (req.user?.role !== 'business') {

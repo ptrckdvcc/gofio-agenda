@@ -6,12 +6,39 @@ import type { PublicBusiness } from './api'
 import type { Session } from './types'
 
 const HASH_TICKET_KEY = 'ticket'
+/** Shared across tabs in the same browser (landing ↔ /demo/*). */
+const STORAGE_TICKET_KEY = 'agenda.demoTicket'
 
 let memoryToken: string | null = null
 let memorySession: Session | null = null
 let memoryBusiness: PublicBusiness | null = null
 let memoryTicket: string | null = null
 let memorySlug: string | null = null
+
+export function readTicketFromStorage(): string | null {
+  try {
+    const ticket = sessionStorage.getItem(STORAGE_TICKET_KEY)
+    return ticket && ticket.length > 20 ? ticket : null
+  } catch {
+    return null
+  }
+}
+
+export function writeTicketToStorage(ticket: string) {
+  try {
+    sessionStorage.setItem(STORAGE_TICKET_KEY, ticket)
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearTicketStorage() {
+  try {
+    sessionStorage.removeItem(STORAGE_TICKET_KEY)
+  } catch {
+    /* ignore */
+  }
+}
 
 export function isDemoPath(pathname = window.location.pathname): boolean {
   const path = pathname.replace(/\/+$/, '') || '/'
@@ -42,6 +69,7 @@ export function writeTicketHash(ticket: string) {
     )
   }
   memoryTicket = ticket
+  writeTicketToStorage(ticket)
 }
 
 export function getDemoMemoryToken(): string | null {
@@ -57,7 +85,7 @@ export function getDemoMemoryBusiness(): PublicBusiness | null {
 }
 
 export function getDemoTicket(): string | null {
-  return memoryTicket || readTicketFromHash()
+  return memoryTicket || readTicketFromHash() || readTicketFromStorage()
 }
 
 export function getDemoSlug(): string | null {
@@ -85,6 +113,8 @@ export function clearDemoAuth() {
   memoryBusiness = null
   memoryTicket = null
   memorySlug = null
+  // Keep sessionStorage ticket so landing can reopen the same sandbox;
+  // only clear on explicit expiry (invalid ticket) from callers.
 }
 
 export function demoNegocioPath(ticket?: string | null) {

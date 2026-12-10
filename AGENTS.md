@@ -21,7 +21,8 @@ File di regole condivise per Cursor agents e Build Lead.
 - `/` — Spanish marketing landing (Fase 1); `<meta name="robots" content="noindex">` until public launch
 - `/app/` — owner login + agenda (Vite `base` `/app/`, entry `app/index.html`)
 - `/reserva/:slug` — customer booking for that business (`GET /api/business/by-slug/:slug`)
-- `/demo`, `/demo/negocio`, `/demo/cliente` — Fisioterapia Alisio interactive sandbox (Fase 2): `POST /api/demo/start` + `/api/demo/session`; ticket in URL hash; session token in memory only (never localStorage); landing demo CTAs enabled
+- `/demo`, `/demo/negocio`, `/demo/cliente` — Fisioterapia Alisio interactive sandbox (Fase 2): `POST /api/demo/start` + `/api/demo/session`; JWT ticket 24h in URL hash + `sessionStorage` (`agenda.demoTicket`) so landing «Probar como negocio/cliente» and `/demo/*` reuse the same sandbox in one browser; session token in memory only (never localStorage)
+- Demo tenancy: JWT claim `demo:true` → `enforceDemoIsolation` on `/api` rejects **403** any read/write whose `businessId` (path/body) or appointment/type/specialist id resolves outside the sandbox (`server/src/demoIsolation.ts`; regression `server/src/demoIsolation.test.ts`)
 - Studio Teal reserved slug: `studio-teal` (production demo business; do not rename beyond slug backfill)
 - Public assets under the app use `import.meta.env.BASE_URL` via `src/lib/assets.ts` (`assetUrl`)
 - Landing leads: `POST /api/leads` (zod + IP rate limit + RGPD consent required) → `Lead` table
@@ -57,21 +58,21 @@ File di regole condivise per Cursor agents e Build Lead.
 - Ogni migrazione nuova deve funzionare su DB vuoto e su DB già aggiornato
 - `Business.slug` (unique): public booking key; Studio Teal → `studio-teal`
 - `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`, default `active`), `trialEndsAt?`, `email?`
-- Demo sandboxes (`isDemo=true`, slug `demo-<hex>`): cloned Fisioterapia Alisio template; fake phones in unallocated `34555…` range; JWT ticket 24h; session claim `demo:true` with `signToken(..., '24h')`; no WhatsApp/SMS; forbidden: phone change, WhatsApp credentials, account delete; live cap ~200; IP rate limit on `/api/demo/start`; daily Hobby cron `GET|POST /api/demo/cleanup` (Vercel `crons` + optional `CRON_SECRET`)
+- Demo sandboxes (`isDemo=true`, slug `demo-<hex>`): cloned Fisioterapia Alisio template (CP **35002**, 5 tipos: valoración inicial, sesión de fisioterapia, masaje terapéutico, punción seca, rehabilitación deportiva); fake phones in unallocated `34555…` range; JWT ticket 24h; session claim `demo:true` with `signToken(..., '24h')`; no WhatsApp/SMS; forbidden: phone change, WhatsApp credentials, account delete; live cap ~200; IP rate limit on `/api/demo/start`; daily Hobby cron `GET|POST /api/demo/cleanup` (Vercel `crons` + optional `CRON_SECRET`) — orphan customer delete is **hard-filtered** to phones starting with `34555` (never real Studio Teal / production customers)
 - `Lead` table: landing contact / trial requests (name, email, phone, businessName, profession, message, consent, ip, userAgent)
 - `Business.slotStartIntervalMinutes` (15|30|60, default 60): cadenza di inizio citas su booking + agenda; indipendente dalla durata dei tipi
 - Disponibilidad cadence (`weekly` | `biweekly`, default `biweekly`) is stored inside `Business.availability` JSON as `"cadence"` (no separate column — historical choice when previews shared Neon)
 - Cancel policy + generic waiting list also live in `Business.availability` JSON (`allowCancelWithin24h` default `false`, `waitingList: [{ customerId, joinedAt }]`) — same JSON approach; `packAvailability` must preserve those keys. Customer cancel blocked in last 24h unless policy on; owner always can. Waiting list auto-removes on customer book or owner-created cita for that customer.
 - Phone UI display (`formatPhoneDisplay`): always use `+` when a country prefix is shown; if the number’s country matches the business default calling prefix (Ajustes), omit the prefix and show national only. WhatsApp `wa.me` links keep full E.164 digits.
-- Owner customer directory (`GET /api/business/me/customers`): Customer accounts (phone+name) for the studio. Walk-ins with no phone never create a Customer and do not appear in Nueva cita / Lista de espera pickers.
+- Owner customer directory (`GET /api/business/me/customers`): only customers with an appointment at this business **or** an entry on its waiting list. Walk-ins with no phone never create a Customer and do not appear in Nueva cita / Lista de espera pickers. **Intentional:** `Customer` has no business link in the schema — someone who registers via `/reserva/<slug>` but never books and never joins the waitlist is not listed. Leave as-is until a Business↔Customer relation exists.
 - `AppointmentType.specialistIds` (`String[]`, default `[]`): specialists allowed for that cita type; empty = all. Customer/public booking enforces the mapping; owner create and change-specialist may force any active specialist. Preview DB migrates on preview deploy; production still needs migrate on merge to `main`
 
 ## Landing / company config
 
 - `landing/company.json` is the **single source** for legal/contact data. Vite plugin `scripts/vite-landing-inject.ts` injects `{{company.*}}` into landing + legal HTML (JSON-LD, footer, contact, aviso/privacidad/cookies/términos) and syncs `public/landing/company.json`
 - Current values are **fake** until launch — Gofio Software S.L., NIF B00000000, Calle del Ejemplo 1, 35002 Las Palmas de Gran Canaria, hola@gofio.app, +34 928 000 000
-- `landing/indexation.json` → `publicLaunch` (default `false`): drives `<meta name="robots">` on all Vite HTML entries + generated `public/robots.txt`. While private, `vercel.json` also sends `X-Robots-Tag: noindex, nofollow` (platform headers — remove that block when flipping `publicLaunch` to `true`)
-- Marketing copy: price upsell «¿Más de 5 profesionales? Escríbenos»; trial «Prueba 30 días gratis · Sin tarjeta · Sin permanencia»
+- `landing/indexation.json` → `publicLaunch` (default `false`): **single indexation flag**. Drives `<meta name="robots">` on all Vite HTML entries + generated `public/robots.txt`. Platform `X-Robots-Tag` in `vercel.json` must stay in lockstep (Vercel reads headers from repo config, not the Vite build — not auto-generated)
+- Marketing copy: price upsell «¿Más de 5 profesionales? Escríbenos»; trial «Prueba 30 días gratis · Sin tarjeta · Sin permanencia»; landing CTAs «Probar como negocio» / «Probar como cliente»
 - Audience: small appointment businesses (1–5 pros), multi-profession (not physio-only); demo example remains Fisioterapia Alisio
 - Phone mockup screenshots: `scripts/screenshots.ts` (Playwright, local only — **not** in Vercel build); placeholders OK in `public/landing/*.webp`
 - No fake stats or testimonials on the landing (testimonials block hidden / omitted)
@@ -81,7 +82,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - **Fake company data** in `landing/company.json` must be replaced with real legal entity before public launch
 - **Reminders**: WhatsApp/SMS appointment reminders must work for real before public launch — landing may describe them as part of the product while `noindex` remains on
 - **Customer WhatsApp OTP**: before real customers, customer login must require a 6-digit verification code via WhatsApp (SMS fallback), no password; after verify, long-lived device session (~90 days). Flag only — not in scope until launch hardening.
-- Public indexation: set `landing/indexation.json` `publicLaunch: true`, remove `X-Robots-Tag` headers from `vercel.json`, rebuild so meta robots + `robots.txt` Allow
+- **Public indexation (two required changes together):** (1) set `landing/indexation.json` `publicLaunch: true` and rebuild so meta robots + `robots.txt` Allow; (2) **remove** the `X-Robots-Tag: noindex, nofollow` headers block from `vercel.json`. Skipping (2) leaves the site noindexed at the CDN even after flipping the flag.
 
 ## Flusso di lavoro
 

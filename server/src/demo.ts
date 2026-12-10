@@ -19,7 +19,7 @@ export const DEMO_PHONE_PREFIX = '34555'
 
 const ALISIO = {
   name: 'Fisioterapia Alisio',
-  address: 'Calle del Gofio 7, 35018 Las Palmas de Gran Canaria',
+  address: 'Calle del Gofio 7, 35002 Las Palmas de Gran Canaria',
   category: 'physio',
   services: ['initial', 'followup', 'massage'] as string[],
 }
@@ -30,7 +30,7 @@ const SPECIALIST_NAMES = [
   'Elena Rivero',
 ] as const
 
-/** Appointment types shown in the Alisio sandbox. */
+/** Appointment types shown in the Alisio sandbox (brief: 5 tipos). */
 const APPOINTMENT_TYPES: {
   title: string
   durationMinutes: number
@@ -39,7 +39,8 @@ const APPOINTMENT_TYPES: {
   { title: 'Valoración inicial', durationMinutes: 60, priceCents: 4500 },
   { title: 'Sesión de fisioterapia', durationMinutes: 45, priceCents: 3800 },
   { title: 'Masaje terapéutico', durationMinutes: 45, priceCents: 4000 },
-  { title: 'Fisioterapia deportiva', durationMinutes: 60, priceCents: 4200 },
+  { title: 'Punción seca', durationMinutes: 30, priceCents: 3500 },
+  { title: 'Rehabilitación deportiva', durationMinutes: 60, priceCents: 4200 },
 ]
 
 /** Canarian-leaning client names (12). Lucía Santana is the demo-customer persona. */
@@ -189,20 +190,34 @@ export async function cleanupExpiredDemoSandboxes(): Promise<{
 
   let deletedOrphanCustomers = 0
   if (customerIds.length > 0) {
-    // Drop demo customers that no longer have any appointments (other sandboxes may share none).
-    const stillLinked = await prisma.appointment.findMany({
-      where: { customerId: { in: customerIds } },
-      select: { customerId: true },
+    // Only delete orphan customers in the fictional 34555… demo phone range —
+    // never touch real Studio Teal / production customers.
+    const candidates = await prisma.customer.findMany({
+      where: {
+        id: { in: customerIds },
+        phone: { startsWith: DEMO_PHONE_PREFIX },
+      },
+      select: { id: true },
     })
-    const linked = new Set(
-      stillLinked.map((a) => a.customerId).filter(Boolean) as string[],
-    )
-    const orphans = customerIds.filter((id) => !linked.has(id))
-    if (orphans.length > 0) {
-      const delCust = await prisma.customer.deleteMany({
-        where: { id: { in: orphans } },
+    const candidateIds = candidates.map((c) => c.id)
+    if (candidateIds.length > 0) {
+      const stillLinked = await prisma.appointment.findMany({
+        where: { customerId: { in: candidateIds } },
+        select: { customerId: true },
       })
-      deletedOrphanCustomers = delCust.count
+      const linked = new Set(
+        stillLinked.map((a) => a.customerId).filter(Boolean) as string[],
+      )
+      const orphans = candidateIds.filter((id) => !linked.has(id))
+      if (orphans.length > 0) {
+        const delCust = await prisma.customer.deleteMany({
+          where: {
+            id: { in: orphans },
+            phone: { startsWith: DEMO_PHONE_PREFIX },
+          },
+        })
+        deletedOrphanCustomers = delCust.count
+      }
     }
   }
 
