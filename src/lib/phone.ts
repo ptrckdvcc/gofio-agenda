@@ -160,7 +160,36 @@ export function isValidPhoneForPrefix(
   return meta.nationalPattern.test(national)
 }
 
-/** Display as +34 612 345 678 (grouped) when possible. */
+function groupNationalDigits(national: string): string {
+  const groups: string[] = []
+  for (let i = 0; i < national.length; i += 3) {
+    groups.push(national.slice(i, i + 3))
+  }
+  return groups.join(' ')
+}
+
+/** Longest matching known country code + national digits, if valid. */
+function matchKnownPhone(
+  digits: string,
+): { code: string; national: string } | null {
+  const codes = CALLING_PREFIXES.map((item) => item.code).sort(
+    (a, b) => b.length - a.length,
+  )
+  for (const code of codes) {
+    if (!digits.startsWith(code)) continue
+    const national = digits.slice(code.length)
+    const meta = getCallingPrefixMeta(code)
+    if (meta.nationalPattern.test(national)) {
+      return { code, national }
+    }
+  }
+  return null
+}
+
+/**
+ * Display as +34 612 345 678 (grouped) when possible.
+ * Prefer {@link formatPhoneDisplay} for UI lists (omits matching business prefix).
+ */
 export function formatPhoneForPrefix(
   phone: string,
   countryCode: string,
@@ -170,12 +199,41 @@ export function formatPhoneForPrefix(
   if (!normalized.startsWith(meta.code)) return phone
   const national = normalized.slice(meta.code.length)
   if (!meta.nationalPattern.test(national)) return `+${meta.code} ${national}`
+  return `+${meta.code} ${groupNationalDigits(national)}`
+}
 
-  const groups: string[] = []
-  for (let i = 0; i < national.length; i += 3) {
-    groups.push(national.slice(i, i + 3))
+/**
+ * UI phone display (Patrick 2026-12-10):
+ * - Country prefix always shown with `+` (never bare `34`).
+ * - If the number’s country matches `defaultCountryCode` (business Settings
+ *   prefix), omit the prefix and show the national number only.
+ * WhatsApp / wa.me links should keep full E.164 digits separately.
+ */
+export function formatPhoneDisplay(
+  phone: string,
+  defaultCountryCode: string = DEFAULT_CALLING_PREFIX,
+): string {
+  const raw = (phone || '').trim()
+  const digits = toDigits(raw)
+  if (!digits) return raw
+
+  const defaultMeta = getCallingPrefixMeta(defaultCountryCode)
+
+  // Bare national for the business default country.
+  if (defaultMeta.nationalPattern.test(digits)) {
+    return groupNationalDigits(digits)
   }
-  return `+${meta.code} ${groups.join(' ')}`
+
+  const matched = matchKnownPhone(digits)
+  if (matched) {
+    if (matched.code === defaultMeta.code) {
+      return groupNationalDigits(matched.national)
+    }
+    return `+${matched.code} ${groupNationalDigits(matched.national)}`
+  }
+
+  // Unknown shape: still never show a bare country-looking digit string without +.
+  return raw.startsWith('+') ? raw : `+${digits}`
 }
 
 export function phonePlaceholder(countryCode: string): string {

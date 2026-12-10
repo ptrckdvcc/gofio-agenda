@@ -49,6 +49,7 @@ import {
 import { translateService, useLocale } from '../lib/i18n'
 import { formatPriceCents } from '../lib/price'
 import {
+  formatPhoneDisplay,
   isValidPhoneForPrefix,
   normalizePhoneForPrefix,
 } from '../lib/phone'
@@ -1712,7 +1713,10 @@ export function OwnerAgendaCalendar({
                     </strong>
                     <span>
                       {customerPick.kind === 'existing'
-                        ? customerPick.customer.phone
+                        ? formatPhoneDisplay(
+                            customerPick.customer.phone,
+                            callingPrefix,
+                          )
                         : t('newCustomer')}
                     </span>
                   </div>
@@ -1755,7 +1759,9 @@ export function OwnerAgendaCalendar({
                         onClick={() => pickExistingCustomer(c)}
                       >
                         <strong>{c.name}</strong>
-                        <span>{c.phone}</span>
+                        <span>
+                          {formatPhoneDisplay(c.phone, callingPrefix)}
+                        </span>
                       </button>
                     </li>
                   ))}

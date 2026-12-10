@@ -555,24 +555,6 @@ img {
   margin: 0 0 12px;
 }
 
-.waiting-list-admin__row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.waiting-list-admin__row > div {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.waiting-list-admin__row span {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
 .waiting-list-admin__add {
   display: grid;
   gap: 10px;

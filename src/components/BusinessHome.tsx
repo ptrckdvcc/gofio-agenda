@@ -26,7 +26,10 @@ import {
   minutesToTime,
   timeToMinutes,
 } from '../lib/slots'
-import { getCustomerWhatsAppUrl } from '../lib/storage'
+import {
+  formatPhoneDisplay,
+  getCustomerWhatsAppUrl,
+} from '../lib/storage'
 import type { Appointment, Session, Specialist } from '../lib/types'
 import { BottomSheet } from './BottomSheet'
 import { OwnerAgendaCalendar } from './OwnerAgendaCalendar'
@@ -399,24 +402,40 @@ export function BusinessHome({
           <p className="muted empty-state">{t('waitingListEmpty')}</p>
         ) : (
           <ul className="apt-list">
-            {waitingList.map((entry) => (
-              <li key={entry.customerId}>
-                <div className="waiting-list-admin__row">
+            {waitingList.map((entry) => {
+              const hasPhone = Boolean(entry.phone?.replace(/\D/g, ''))
+              const prefix = business.callingPrefix || '34'
+              return (
+                <li key={entry.customerId}>
                   <div>
                     <strong>{entry.name}</strong>
-                    <span>{entry.phone}</span>
+                    <span>{formatPhoneDisplay(entry.phone, prefix)}</span>
                   </div>
-                  <button
-                    type="button"
-                    className="linkish"
-                    disabled={waitingBusy}
-                    onClick={() => void handleRemoveWaitingList(entry.customerId)}
-                  >
-                    {t('waitingListRemove')}
-                  </button>
-                </div>
-              </li>
-            ))}
+                  <div className="apt-list__actions">
+                    {hasPhone ? (
+                      <a
+                        className="linkish"
+                        href={getCustomerWhatsAppUrl(entry.phone)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {t('messageWhatsApp')}
+                      </a>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="linkish"
+                      disabled={waitingBusy}
+                      onClick={() =>
+                        void handleRemoveWaitingList(entry.customerId)
+                      }
+                    >
+                      {t('waitingListRemove')}
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         )}
         <form
@@ -440,7 +459,11 @@ export function BusinessHome({
                 <option value="">{t('waitingListPickCustomer')}</option>
                 {waitingCustomerOptions.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.name} · {item.phone}
+                    {item.name} ·{' '}
+                    {formatPhoneDisplay(
+                      item.phone,
+                      business.callingPrefix || '34',
+                    )}
                   </option>
                 ))}
               </select>
