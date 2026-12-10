@@ -104,8 +104,10 @@ File di regole condivise per Cursor agents e Build Lead.
 ### OTP rate limits (DB-backed)
 
 - Phone sends (customer + owner signup): max **3 / phone / 15 min** and **10 / phone / day** via `OtpSendLog` (resend appends; does **not** reset counters). HTTP **429** with Spanish `OTP_RATE_15M` / `OTP_RATE_DAY`.
+- Owner signup **email** OTP: same thresholds, keyed by email (`purpose: signup_email`).
 - Verify: max **5** attempts per code; then Spanish `OTP_ATTEMPTS` and a new send is required.
 - Daily cron deletes `OtpChallenge` rows with `expiresAt` older than 24h (and stale send logs).
+- Specialist create/patch: Serializable + `FOR UPDATE` with explicit `maxWait`/`timeout`; retries on Prisma `P2034`/`P2028`, then **409** `SPECIALIST_CONFLICT` (Spanish «No se pudo guardar, inténtalo de nuevo») — never 500 for those.
 
 ## Flusso di lavoro
 

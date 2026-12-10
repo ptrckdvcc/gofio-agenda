@@ -101,8 +101,13 @@ export function SpecialistsManager({
           'Tu plan incluye hasta 5 profesionales. ¿Necesitas más? Escríbenos',
         )
         setAtLimit(true)
+      } else if (
+        message.includes('SPECIALIST_CONFLICT') ||
+        message.includes('No se pudo guardar')
+      ) {
+        setNameError('No se pudo guardar, inténtalo de nuevo')
       } else {
-        setNameError(t('specialistNameRequired'))
+        setNameError(message || t('specialistNameRequired'))
       }
     }
   }
@@ -214,8 +219,13 @@ export function SpecialistsManager({
           'Tu plan incluye hasta 5 profesionales. ¿Necesitas más? Escríbenos',
         )
         setAtLimit(true)
+      } else if (
+        message.includes('SPECIALIST_CONFLICT') ||
+        message.includes('No se pudo guardar')
+      ) {
+        showToast('No se pudo guardar, inténtalo de nuevo')
       } else {
-        showToast(t('apiUnavailable'))
+        showToast(message || t('apiUnavailable'))
       }
     }
   }

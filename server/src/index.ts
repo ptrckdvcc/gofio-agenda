@@ -42,6 +42,7 @@ import { isSignupOpen } from './signupOpen.js'
 import {
   isSerializationConflict,
   SPECIALIST_CONFLICT_ES,
+  SPECIALIST_TX_OPTIONS,
   withSerializableRetry,
 } from './serializeRetry.js'
 import { runTrialMaintenance } from './trial.js'
@@ -1170,7 +1171,7 @@ app.post('/api/business/me/specialists', requireBusiness, async (req, res) => {
             },
           }
         },
-        { isolationLevel: 'Serializable' },
+        SPECIALIST_TX_OPTIONS,
       ),
     )
     if (result.blocked) {
@@ -1287,7 +1288,7 @@ app.patch(
               },
             }
           },
-          { isolationLevel: 'Serializable' },
+          SPECIALIST_TX_OPTIONS,
         ),
       )
       if ('missing' in result && result.missing) {
@@ -3105,7 +3106,10 @@ app.post('/api/signup/email-code', async (req, res) => {
   try {
     const result = await sendSignupEmailCode(body.data)
     if (!result.ok) {
-      res.status(400).json({ error: result.error })
+      res.status(result.status).json({
+        error: result.error,
+        ...('code' in result && result.code ? { code: result.code } : {}),
+      })
       return
     }
     res.json({

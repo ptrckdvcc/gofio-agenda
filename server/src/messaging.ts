@@ -11,6 +11,9 @@ export type OtpPurpose = 'signup_phone' | 'signup_email' | 'customer_login'
 
 export type PhoneOtpSendPurpose = 'signup_phone' | 'customer_login'
 
+/** Phone OTP + owner signup email OTP share the same send counters shape. */
+export type OtpSendPurpose = PhoneOtpSendPurpose | 'signup_email'
+
 export type OtpMessenger = {
   channel: OtpChannel
   sendOtp(phone: string, code: string): Promise<void>
@@ -72,22 +75,22 @@ export type OtpSendLimitResult =
   | { ok: false; status: 429; code: 'OTP_RATE_15M' | 'OTP_RATE_DAY'; error: string }
 
 /**
- * Persistent phone send limits. Resend does not reset counters — each send
- * appends an OtpSendLog row.
+ * Persistent OTP send limits (phone or email destination). Resend does not
+ * reset counters — each send appends an OtpSendLog row.
  */
-export async function assertPhoneOtpSendAllowed(
-  purpose: PhoneOtpSendPurpose,
-  phone: string,
+export async function assertOtpSendAllowed(
+  purpose: OtpSendPurpose,
+  destination: string,
 ): Promise<OtpSendLimitResult> {
   const now = Date.now()
   const since15 = new Date(now - FIFTEEN_MIN_MS)
   const sinceDay = new Date(now - DAY_MS)
   const [c15, cDay] = await Promise.all([
     prisma.otpSendLog.count({
-      where: { purpose, destination: phone, createdAt: { gte: since15 } },
+      where: { purpose, destination, createdAt: { gte: since15 } },
     }),
     prisma.otpSendLog.count({
-      where: { purpose, destination: phone, createdAt: { gte: sinceDay } },
+      where: { purpose, destination, createdAt: { gte: sinceDay } },
     }),
   ])
   if (c15 >= OTP_SEND_PER_15M) {
@@ -99,13 +102,37 @@ export async function assertPhoneOtpSendAllowed(
   return { ok: true }
 }
 
+export async function recordOtpSend(
+  purpose: OtpSendPurpose,
+  destination: string,
+): Promise<void> {
+  await prisma.otpSendLog.create({
+    data: { purpose, destination },
+  })
+}
+
+export async function assertPhoneOtpSendAllowed(
+  purpose: PhoneOtpSendPurpose,
+  phone: string,
+): Promise<OtpSendLimitResult> {
+  return assertOtpSendAllowed(purpose, phone)
+}
+
 export async function recordPhoneOtpSend(
   purpose: PhoneOtpSendPurpose,
   phone: string,
 ): Promise<void> {
-  await prisma.otpSendLog.create({
-    data: { purpose, destination: phone },
-  })
+  await recordOtpSend(purpose, phone)
+}
+
+export async function assertEmailOtpSendAllowed(
+  email: string,
+): Promise<OtpSendLimitResult> {
+  return assertOtpSendAllowed('signup_email', email)
+}
+
+export async function recordEmailOtpSend(email: string): Promise<void> {
+  await recordOtpSend('signup_email', email)
 }
 
 /** Upsert hashed OTP for purpose+destination. Returns plaintext only for non-prod UI. */

@@ -2,9 +2,11 @@ import bcrypt from 'bcryptjs'
 import { normalizeAvailabilityTemplate } from './availability.js'
 import { sendMail, signupNotifyAddress } from './mail.js'
 import {
+  assertEmailOtpSendAllowed,
   assertPhoneOtpSendAllowed,
   generateOtpCode,
   getOtpMessenger,
+  recordEmailOtpSend,
   recordPhoneOtpSend,
   storeEmailOtp,
   storePhoneOtp,
@@ -88,10 +90,20 @@ export async function sendSignupPhoneOtp(input: {
 export async function sendSignupEmailCode(input: { email: string }) {
   const email = input.email.trim().toLowerCase()
   if (!email || !email.includes('@')) {
-    return { ok: false as const, error: 'Invalid email' }
+    return { ok: false as const, status: 400 as const, error: 'Invalid email' }
+  }
+  const limit = await assertEmailOtpSendAllowed(email)
+  if (!limit.ok) {
+    return {
+      ok: false as const,
+      status: 429 as const,
+      code: limit.code,
+      error: limit.error,
+    }
   }
   const code = generateOtpCode()
   const stored = await storeEmailOtp(email, code)
+  await recordEmailOtpSend(email)
   await sendMail({
     to: email,
     subject: 'Código de verificación — agenda',

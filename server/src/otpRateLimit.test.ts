@@ -127,6 +127,30 @@ async function main() {
   assert(ownerBlocked.body.code === 'OTP_RATE_15M', 'signup OTP_RATE_15M')
   assert(ownerBlocked.body.error === OTP_RATE_15M_ES, 'signup Spanish 15m')
 
+  // Owner signup email OTP — same 3/15m thresholds, keyed by email.
+  const ownerEmail = `rate-limit-${Date.now()}@example.com`
+  for (let i = 0; i < 3; i += 1) {
+    const r = await json('/api/signup/email-code', {
+      method: 'POST',
+      body: JSON.stringify({ email: ownerEmail }),
+    })
+    assert(
+      r.status === 200,
+      `email send ${i + 1}: ${r.status} ${JSON.stringify(r.body)}`,
+    )
+  }
+  const emailBlocked = await json('/api/signup/email-code', {
+    method: 'POST',
+    body: JSON.stringify({ email: ownerEmail }),
+  })
+  assert(emailBlocked.status === 429, `email 4th ${emailBlocked.status}`)
+  assert(emailBlocked.body.code === 'OTP_RATE_15M', 'email OTP_RATE_15M')
+  assert(emailBlocked.body.error === OTP_RATE_15M_ES, 'email Spanish 15m')
+  const emailLogs = await prisma.otpSendLog.count({
+    where: { purpose: 'signup_email', destination: ownerEmail },
+  })
+  assert(emailLogs === 3, `email send log count ${emailLogs}`)
+
   // Purge: insert expired-old challenge, ensure deleteMany by cutoff.
   const oldPhone = `34617${String(Date.now()).slice(-6)}`.slice(0, 11)
   const staleExpiry = new Date(Date.now() - 25 * 60 * 60 * 1000)
@@ -155,10 +179,14 @@ async function main() {
   assert(typeof OTP_RATE_DAY_ES === 'string' && OTP_RATE_DAY_ES.length > 10)
 
   await prisma.otpSendLog.deleteMany({
-    where: { destination: { in: [phone, phone2, ownerPhone, oldPhone] } },
+    where: {
+      destination: { in: [phone, phone2, ownerPhone, ownerEmail, oldPhone] },
+    },
   })
   await prisma.otpChallenge.deleteMany({
-    where: { destination: { in: [phone, phone2, ownerPhone, oldPhone] } },
+    where: {
+      destination: { in: [phone, phone2, ownerPhone, ownerEmail, oldPhone] },
+    },
   })
   await prisma.customer
     .deleteMany({ where: { phone: { in: [phone, phone2, ownerPhone] } } })

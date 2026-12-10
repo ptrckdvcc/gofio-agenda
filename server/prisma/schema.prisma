@@ -181,10 +181,10 @@ model OtpChallenge {
   @@index([expiresAt])
 }
 
-/// Phone OTP send audit (customer + owner signup). Resend appends; does not reset.
+/// OTP send audit (customer phone, owner signup phone/email). Resend appends; does not reset.
 model OtpSendLog {
   id          String   @id @default(cuid())
-  /// customer_login | signup_phone
+  /// customer_login | signup_phone | signup_email
   purpose     String
   destination String
   createdAt   DateTime @default(now())
