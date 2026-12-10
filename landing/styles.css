@@ -963,6 +963,7 @@ a {
 .price__amount {
   font-family: var(--display);
   font-size: clamp(2.4rem, 6vw, 3.2rem);
+  font-weight: 700;
   margin: 0.4rem 0;
   color: var(--brand-dark);
 }
@@ -971,7 +972,7 @@ a {
   font-size: 1rem;
   font-family: var(--font);
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .price ul {
