@@ -22,7 +22,8 @@ File di regole condivise per Cursor agents e Build Lead.
 - `/app/` — owner login + agenda (Vite `base` `/app/`, entry `app/index.html`)
 - `/reserva/:slug` — customer booking for that business (`GET /api/business/by-slug/:slug`)
 - `/demo`, `/demo/negocio`, `/demo/cliente` — Fisioterapia Alisio interactive sandbox (Fase 2): `POST /api/demo/start` + `/api/demo/session`; JWT ticket 24h in URL hash + `sessionStorage` (`agenda.demoTicket`) so landing «Probar como negocio/cliente» and `/demo/*` reuse the same sandbox in one browser; session token in memory only (never localStorage)
-- Demo tenancy: JWT claim `demo:true` → `enforceDemoIsolation` on `/api` rejects **403** any read/write whose `businessId` (path/body) or appointment/type/specialist id resolves outside the sandbox (`server/src/demoIsolation.ts`; regression `server/src/demoIsolation.test.ts`)
+- Demo tenancy: JWT claim `demo:true` → `enforceDemoIsolation` on `/api` rejects **403** any read/write whose `businessId` (path/body) or appointment/type/specialist id resolves outside the sandbox (`server/src/demoIsolation.ts`; regression `server/src/demoIsolation.test.ts` + `server/src/signup.test.ts` via `npm test` in `/server`)
+- CI: `.github/workflows/ci.yml` runs server tests on push/PR with a Postgres 16 service (`migrate deploy` + seed + API + `demoIsolation` + Fase 3 signup/maxSpecialists/pause)
 - Studio Teal reserved slug: `studio-teal` (production demo business; do not rename beyond slug backfill)
 - Public assets under the app use `import.meta.env.BASE_URL` via `src/lib/assets.ts` (`assetUrl`)
 - Landing leads: `POST /api/leads` (zod + IP rate limit + RGPD consent required) → `Lead` table
