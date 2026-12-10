@@ -274,6 +274,8 @@ a {
 
 .hero {
   padding: 2.5rem 0 3rem;
+  background: #fff;
+  color: var(--ink);
 }
 
 .hero__grid {
@@ -322,11 +324,18 @@ a {
 
 .section {
   padding: 3.25rem 0;
+  background: #fff;
+  color: var(--ink);
 }
 
+/* Alternating dark band — brand navy + light type; cards stay light islands. */
 .section--alt {
-  background: #ffffffcc;
-  border-block: 1px solid #173a6b0f;
+  background:
+    radial-gradient(80% 60% at 100% 0%, #297ac933, transparent 55%),
+    radial-gradient(70% 50% at 0% 100%, #de923422, transparent 50%),
+    var(--brand-dark);
+  color: #f4f7fb;
+  border-block: 0;
 }
 
 .section__head {
@@ -342,6 +351,70 @@ a {
   color: var(--muted);
   line-height: 1.5;
   margin: 0.75rem 0 0;
+}
+
+.section--alt .section__head h2,
+.section--alt h2 {
+  color: #fff;
+}
+
+.section--alt .section__head p,
+.section--alt .fine,
+.section--alt .pain-carousel__hint {
+  color: #c5d3e6;
+}
+
+.section--alt .feature__copy h3 {
+  color: #fff;
+}
+
+.section--alt .feature__copy p {
+  color: #c5d3e6;
+}
+
+.section--alt .eyebrow {
+  color: var(--brand);
+}
+
+.section--alt .btn--ghost {
+  background: #ffffff1a;
+  color: #fff;
+}
+
+.section--alt .btn--outline {
+  background: transparent;
+  color: #fff;
+  border-color: #ffffff55;
+}
+
+.section--alt .btn--outline:hover {
+  background: #ffffff14;
+}
+
+/* Gold primaries stay white-on-gold on every band. */
+.section--alt .btn--primary,
+.section--alt .btn--primary:hover,
+.section--alt .btn--primary:visited,
+.section--alt .btn--primary:active,
+.section--alt .btn--primary:focus-visible {
+  background: var(--brand-fill);
+  color: var(--brand-on);
+}
+
+.section--alt .pain-carousel__dot {
+  background: #ffffff44;
+}
+
+.section--alt .pain-carousel__dot.is-active {
+  background: var(--brand);
+}
+
+.section--alt .contact__aside a {
+  color: var(--brand);
+}
+
+.section--alt .contact__aside a:hover {
+  color: #f0c48a;
 }
 
 .prof-grid,
