@@ -971,7 +971,7 @@ a {
 }
 
 .feature .phone {
-  width: min(420px, 90vw);
+  width: min(559px, 94vw);
 }
 
 .phone__screen {
@@ -1315,7 +1315,7 @@ form[data-lead-form].card .btn[type='submit'] {
 
   /* Equal gutters: left-of-text = text↔phone = right-of-phone */
   .feature {
-    --feature-gutter: clamp(1.75rem, 4vw, 2.75rem);
+    --feature-gutter: clamp(1.25rem, 3vw, 2.25rem);
     flex-direction: row;
     justify-content: center;
     align-items: center;
@@ -1329,15 +1329,17 @@ form[data-lead-form].card .btn[type='submit'] {
 
   .feature .phone {
     flex: 0 0 auto;
-    width: min(442px, 47%);
+    /* ~33% larger than prior min(442px, 47%) */
+    width: min(588px, 55%);
     margin-inline: 0;
   }
 
   .feature__copy {
     flex: 1 1 0;
     width: auto;
-    /* ~30% narrower than prior 52rem cap; gutters stay equal via --feature-gutter */
-    max-width: min(36.4rem, 100%);
+    min-width: 0;
+    /* Tighter so enlarged phones + equal gutters still fit */
+    max-width: min(26rem, 100%);
   }
 
   .calc {
