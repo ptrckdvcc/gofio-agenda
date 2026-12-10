@@ -207,14 +207,21 @@ export function BusinessHome({
   const waitingCustomerOptions = useMemo(() => {
     const onList = new Set(waitingList.map((entry) => entry.customerId))
     // Omit anyone already waiting or holding an upcoming/active cita (today+).
-    const withUpcomingCita = new Set(
-      appointments
-        .filter((apt) => apt.date >= todayKey && apt.customerId)
-        .map((apt) => apt.customerId as string),
-    )
-    return customers.filter(
-      (item) => !onList.has(item.id) && !withUpcomingCita.has(item.id),
-    )
+    const bookedIds = new Set<string>()
+    const bookedPhones = new Set<string>()
+    for (const apt of appointments) {
+      if (apt.date < todayKey) continue
+      if (apt.customerId) bookedIds.add(apt.customerId)
+      const phone = apt.customerPhone?.replace(/\D/g, '')
+      if (phone) bookedPhones.add(phone)
+    }
+    return customers.filter((item) => {
+      if (onList.has(item.id)) return false
+      if (bookedIds.has(item.id)) return false
+      const phone = item.phone.replace(/\D/g, '')
+      if (phone && bookedPhones.has(phone)) return false
+      return true
+    })
   }, [customers, waitingList, appointments, todayKey])
 
   const trimmedWaitingQuery = waitingQuery.trim()
