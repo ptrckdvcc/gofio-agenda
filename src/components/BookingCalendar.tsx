@@ -178,8 +178,9 @@ export function BookingCalendar({
     () => specialistsForType(specialists, selectedType),
     [specialists, selectedType],
   )
-  // Type first: only offer a specialist step when that type leaves a real choice.
-  const showSpecialistPicker = eligibleSpecialists.length > 1
+  // Type first: always show eligible specialists; lock the chip when there is no choice.
+  const showSpecialistRow = eligibleSpecialists.length > 0
+  const specialistChoiceLocked = eligibleSpecialists.length === 1
   const selectedSpecialist =
     eligibleSpecialists.find((item) => item.id === selectedSpecialistId) ?? null
   const durationMinutes = selectedType?.durationMinutes ?? DEFAULT_DURATION_MINUTES
@@ -434,7 +435,7 @@ export function BookingCalendar({
 
   useEffect(() => {
     // Keep specialist valid for the selected type; auto-pick when only one is eligible
-    // so the picker can stay hidden (no pointless single-choice step).
+    // so the locked selected chip can show without a pointless choice.
     if (eligibleSpecialists.length === 0) {
       if (selectedSpecialistId != null) setSelectedSpecialistId(null)
       return
@@ -839,28 +840,44 @@ export function BookingCalendar({
         </section>
       ) : null}
 
-      {showSpecialistPicker ? (
+      {showSpecialistRow ? (
         <section
           className="type-picker slide-up"
           aria-label={t('pickSpecialist')}
         >
           <div className="service-row" role="list">
-            {eligibleSpecialists.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="listitem"
-                className={`chip ${selectedSpecialistId === item.id ? 'is-active' : ''}`}
-                disabled={atAppointmentLimit}
-                onClick={() => {
-                  setSelectedSpecialistId(item.id)
-                  setSelectedTime(null)
-                  setConfirming(false)
-                }}
-              >
-                <span className="chip__title">{item.name}</span>
-              </button>
-            ))}
+            {eligibleSpecialists.map((item) => {
+              const active = selectedSpecialistId === item.id
+              // Sole eligible specialist: keep selected look, no pointless choice.
+              if (specialistChoiceLocked) {
+                return (
+                  <span
+                    key={item.id}
+                    role="listitem"
+                    className="chip is-active"
+                    aria-current="true"
+                  >
+                    <span className="chip__title">{item.name}</span>
+                  </span>
+                )
+              }
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="listitem"
+                  className={`chip ${active ? 'is-active' : ''}`}
+                  disabled={atAppointmentLimit}
+                  onClick={() => {
+                    setSelectedSpecialistId(item.id)
+                    setSelectedTime(null)
+                    setConfirming(false)
+                  }}
+                >
+                  <span className="chip__title">{item.name}</span>
+                </button>
+              )
+            })}
           </div>
         </section>
       ) : null}
