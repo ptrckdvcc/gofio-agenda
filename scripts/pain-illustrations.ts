@@ -79,32 +79,47 @@ padding:9px;box-shadow:0 18px 32px #173a6b33;transform:rotate(5deg)}
     file: 'pain-noshows.webp',
     html: `<!doctype html><html><head><meta charset="utf-8"><style>
 ${faces}
-body{background:radial-gradient(70% 45% at 70% 8%,#297ac933,transparent 50%),linear-gradient(180deg,#fff,#eef2f7);
-padding:28px 20px 32px;display:flex;flex-direction:column}
-.h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:16px}
-.h strong{font-size:24px}.h span{color:#5a6b7d;font-size:13px}
-.calendar{flex:1;background:#fff;border:1px solid #e4e9f0;border-radius:24px;box-shadow:0 18px 40px #173a6b14;
-padding:18px 16px;display:flex;flex-direction:column;gap:14px;min-height:0}
-.row{display:grid;grid-template-columns:64px 1fr 1fr 1fr;gap:8px}
-.slot{min-height:72px;border-radius:14px;border:1px dashed #c9d3df;background:#f8fafc;display:grid;place-items:center;
-font-size:13px;color:#5a6b7d;text-align:center;padding:8px}
+body{background:linear-gradient(180deg,#fff,#eef2f7);padding:16px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.h{display:flex;justify-content:space-between;align-items:baseline;flex:0 0 auto}
+.h strong{font-size:22px}.h span{color:#5a6b7d;font-size:12px}
+.calendar{flex:1;background:#fff;border:1px solid #e4e9f0;border-radius:18px;box-shadow:0 12px 28px #173a6b12;
+padding:10px 10px;display:flex;flex-direction:column;gap:7px;min-height:0}
+.row{display:grid;grid-template-columns:52px 1fr 1fr 1fr;gap:6px;flex:1;min-height:0}
+.slot{border-radius:10px;border:1px dashed #c9d3df;background:#f8fafc;display:grid;place-items:center;
+font-size:11px;color:#5a6b7d;text-align:center;padding:4px;min-height:0}
+.slot.time{border-style:solid;background:#eef2f7;border-color:#e4e9f0;font-weight:700;color:#173a6b;font-size:11px}
 .slot.busy{border-style:solid;background:#f6e4c8;border-color:#e4c48d;color:#173a6b;font-weight:700}
 .slot.empty{background:#fff;border-color:#dc262655;color:#dc2626;font-weight:700;border-style:solid}
-.chip{align-self:center;margin-top:18px;background:#fff;border:1px solid #e4e9f0;border-radius:999px;padding:10px 16px;font-weight:700}
+.chip{align-self:center;flex:0 0 auto;background:#fff;border:1px solid #e4e9f0;border-radius:999px;padding:10px 16px;font-weight:700;font-size:13px}
 </style></head><body>
-<div class="h"><strong>Hoy</strong><span>3 huecos · 1 vacío</span></div>
+<div class="h"><strong>Hoy</strong><span>Mayoría libre · 2 no-shows</span></div>
 <div class="calendar">
   <div class="row">
-    <div class="slot">09:00</div><div class="slot busy">Lucía</div><div class="slot busy">Ayoze</div><div class="slot empty">No-show</div>
+    <div class="slot time">09:00</div><div class="slot busy">Lucía</div><div class="slot">Libre</div><div class="slot">Libre</div>
   </div>
   <div class="row">
-    <div class="slot">11:00</div><div class="slot busy">Jonay</div><div class="slot">Libre</div><div class="slot">Libre</div>
+    <div class="slot time">10:00</div><div class="slot">Libre</div><div class="slot">Libre</div><div class="slot empty">No-show</div>
   </div>
   <div class="row">
-    <div class="slot">16:00</div><div class="slot">Libre</div><div class="slot busy">Nerea</div><div class="slot">Libre</div>
+    <div class="slot time">11:00</div><div class="slot busy">Jonay</div><div class="slot">Libre</div><div class="slot">Libre</div>
   </div>
   <div class="row">
-    <div class="slot">18:00</div><div class="slot empty">Vacío</div><div class="slot">Libre</div><div class="slot busy">Pablo</div>
+    <div class="slot time">12:00</div><div class="slot">Libre</div><div class="slot">Libre</div><div class="slot">Libre</div>
+  </div>
+  <div class="row">
+    <div class="slot time">13:00</div><div class="slot">Libre</div><div class="slot busy">Ayoze</div><div class="slot">Libre</div>
+  </div>
+  <div class="row">
+    <div class="slot time">16:00</div><div class="slot">Libre</div><div class="slot">Libre</div><div class="slot busy">Nerea</div>
+  </div>
+  <div class="row">
+    <div class="slot time">17:00</div><div class="slot">Libre</div><div class="slot empty">Vacío</div><div class="slot">Libre</div>
+  </div>
+  <div class="row">
+    <div class="slot time">18:00</div><div class="slot">Libre</div><div class="slot">Libre</div><div class="slot busy">Pablo</div>
+  </div>
+  <div class="row">
+    <div class="slot time">19:00</div><div class="slot empty">No-show</div><div class="slot">Libre</div><div class="slot">Libre</div>
   </div>
 </div>
 <div class="chip">Dinero y tiempo que no vuelven</div>
