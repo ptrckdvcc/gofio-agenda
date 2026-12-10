@@ -1453,16 +1453,18 @@ app.get('/api/appointments', requireAuth, async (req, res) => {
   res.status(403).json({ error: 'Forbidden' })
 })
 
-/** Owner: customers who already have appointments with this business. */
+/**
+ * Owner customer directory: Customer accounts (phone + name).
+ * Includes anyone who booked this business or is on its waiting list, plus
+ * other Customer accounts on this shared studio DB (single-tenant directory).
+ * Walk-ins with no phone never create a Customer row and are not listed.
+ */
 app.get('/api/business/me/customers', requireBusiness, async (req, res) => {
   if (req.user?.role !== 'business') {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
   const customers = await prisma.customer.findMany({
-    where: {
-      appointments: { some: { businessId: req.user.businessId } },
-    },
     orderBy: { name: 'asc' },
     select: { id: true, phone: true, name: true },
   })

@@ -78,10 +78,13 @@ export function BusinessHome({
   const [toast, setToast] = useState('')
   const [waitingList, setWaitingList] = useState<WaitingListEntry[]>([])
   const [customers, setCustomers] = useState<BusinessCustomer[]>([])
-  const [waitingCustomerId, setWaitingCustomerId] = useState('')
+  const [waitingPick, setWaitingPick] = useState<BusinessCustomer | null>(null)
+  const [waitingQuery, setWaitingQuery] = useState('')
+  const [waitingListOpen, setWaitingListOpen] = useState(false)
   const [waitingName, setWaitingName] = useState('')
   const [waitingPhone, setWaitingPhone] = useState('')
   const [waitingBusy, setWaitingBusy] = useState(false)
+  const callingPrefix = business.callingPrefix || '34'
 
   const hasSpecialists = specialists.length > 0
 
@@ -206,11 +209,41 @@ export function BusinessHome({
     return customers.filter((item) => !onList.has(item.id))
   }, [customers, waitingList])
 
+  const trimmedWaitingQuery = waitingQuery.trim()
+  const filteredWaitingCustomers = useMemo(() => {
+    const q = trimmedWaitingQuery.toLowerCase()
+    if (!q) return waitingCustomerOptions
+    const digits = trimmedWaitingQuery.replace(/\D/g, '')
+    return waitingCustomerOptions.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        (digits.length > 0 && c.phone.includes(digits)),
+    )
+  }, [waitingCustomerOptions, trimmedWaitingQuery])
+
+  const showWaitingSuggestions =
+    waitingListOpen && !waitingPick && !waitingBusy
+
+  function clearWaitingPick() {
+    setWaitingPick(null)
+    setWaitingQuery('')
+    setWaitingName('')
+    setWaitingPhone('')
+  }
+
+  function pickWaitingCustomer(customer: BusinessCustomer) {
+    setWaitingPick(customer)
+    setWaitingQuery('')
+    setWaitingName('')
+    setWaitingPhone('')
+    setWaitingListOpen(false)
+  }
+
   async function handleAddWaitingList(e: FormEvent) {
     e.preventDefault()
     if (waitingBusy) return
-    const payload = waitingCustomerId
-      ? { customerId: waitingCustomerId }
+    const payload = waitingPick
+      ? { customerId: waitingPick.id }
       : {
           name: waitingName.trim(),
           phone: waitingPhone.trim(),
@@ -226,9 +259,7 @@ export function BusinessHome({
     try {
       const result = await addToMyWaitingList(payload)
       setWaitingList(result.entries)
-      setWaitingCustomerId('')
-      setWaitingName('')
-      setWaitingPhone('')
+      clearWaitingPick()
       showToast(t('waitingListAdded'))
       await listBusinessCustomers()
         .then((known) => setCustomers(known.customers))
@@ -404,12 +435,13 @@ export function BusinessHome({
           <ul className="apt-list">
             {waitingList.map((entry) => {
               const hasPhone = Boolean(entry.phone?.replace(/\D/g, ''))
-              const prefix = business.callingPrefix || '34'
               return (
                 <li key={entry.customerId}>
                   <div>
                     <strong>{entry.name}</strong>
-                    <span>{formatPhoneDisplay(entry.phone, prefix)}</span>
+                    <span>
+                      {formatPhoneDisplay(entry.phone, callingPrefix)}
+                    </span>
                   </div>
                   <div className="apt-list__actions">
                     {hasPhone ? (
@@ -442,35 +474,91 @@ export function BusinessHome({
           className="waiting-list-admin__add"
           onSubmit={(e) => void handleAddWaitingList(e)}
         >
-          {waitingCustomerOptions.length > 0 ? (
+          <div className="owner-agenda__customers">
             <label className="field">
-              <span>{t('waitingListAdd')}</span>
-              <select
-                value={waitingCustomerId}
-                disabled={waitingBusy}
+              <span>{t('searchCustomers')}</span>
+              <input
+                type="search"
+                value={waitingQuery}
+                disabled={waitingBusy || Boolean(waitingPick)}
                 onChange={(e) => {
-                  setWaitingCustomerId(e.target.value)
-                  if (e.target.value) {
-                    setWaitingName('')
-                    setWaitingPhone('')
-                  }
+                  setWaitingQuery(e.target.value)
+                  setWaitingPick(null)
+                  setWaitingListOpen(true)
                 }}
-              >
-                <option value="">{t('waitingListPickCustomer')}</option>
-                {waitingCustomerOptions.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} ·{' '}
-                    {formatPhoneDisplay(
-                      item.phone,
-                      business.callingPrefix || '34',
-                    )}
-                  </option>
-                ))}
-              </select>
+                onFocus={() => {
+                  if (!waitingPick) setWaitingListOpen(true)
+                }}
+                onBlur={() => {
+                  window.setTimeout(() => setWaitingListOpen(false), 120)
+                }}
+                autoComplete="off"
+                role="combobox"
+                aria-expanded={showWaitingSuggestions}
+                aria-controls="waiting-list-customer-list"
+                aria-autocomplete="list"
+                placeholder={t('waitingListPickCustomer')}
+              />
             </label>
-          ) : null}
-          {!waitingCustomerId ? (
+
+            {waitingPick ? (
+              <div className="owner-agenda__customer-pick">
+                <div className="owner-agenda__customer-pick-main">
+                  <strong>{waitingPick.name}</strong>
+                  <span>
+                    {formatPhoneDisplay(waitingPick.phone, callingPrefix)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="owner-agenda__customer-pick-clear"
+                  aria-label={t('clearCustomerSelection')}
+                  disabled={waitingBusy}
+                  onClick={clearWaitingPick}
+                >
+                  ×
+                </button>
+              </div>
+            ) : null}
+
+            {showWaitingSuggestions ? (
+              <ul
+                id="waiting-list-customer-list"
+                className="owner-agenda__customer-list"
+                role="listbox"
+              >
+                {filteredWaitingCustomers.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      role="option"
+                      className="owner-agenda__customer"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => pickWaitingCustomer(c)}
+                    >
+                      <strong>{c.name}</strong>
+                      <span>
+                        {formatPhoneDisplay(c.phone, callingPrefix)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+                {filteredWaitingCustomers.length === 0 ? (
+                  <li className="owner-agenda__customer-empty muted">
+                    {waitingCustomerOptions.length === 0
+                      ? customers.length === 0
+                        ? t('noCustomersYet')
+                        : t('waitingListAllAlreadyAdded')
+                      : t('noCustomerMatches')}
+                  </li>
+                ) : null}
+              </ul>
+            ) : null}
+          </div>
+
+          {!waitingPick ? (
             <>
+              <p className="muted">{t('waitingListOrNew')}</p>
               <label className="field">
                 <span>{t('fullName')}</span>
                 <input
@@ -499,7 +587,7 @@ export function BusinessHome({
             className="btn btn--primary"
             disabled={
               waitingBusy ||
-              (!waitingCustomerId &&
+              (!waitingPick &&
                 (waitingName.trim().length < 2 ||
                   waitingPhone.trim().length < 8))
             }
