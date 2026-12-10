@@ -416,6 +416,19 @@ a {
   font-size: 0.9rem;
 }
 
+.fine--parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.95rem;
+  row-gap: 0.35rem;
+}
+
+.fine__sep {
+  color: var(--muted);
+  opacity: 0.75;
+}
+
 .section {
   padding: 3.25rem 0;
   background: #fff;
