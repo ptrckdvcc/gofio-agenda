@@ -9,19 +9,22 @@ File di regole condivise per Cursor agents e Build Lead.
 
 ## Stack
 
-- Frontend: Vite + React (MPA: landing root + app under `/app/`)
+- Frontend: Vite + React (MPA: Spanish marketing landing at `/` + app under `/app/`)
+- Landing: static HTML/CSS/JS (`landing/`), Outfit + Fraunces via `@fontsource` (no Google Fonts)
 - API: Express + Prisma in `/server`
 - Database: PostgreSQL
 - Su Vercel si usa il preset **Services**: il servizio app serve `/*`, il servizio server serve `/api/*`
+- Analytics: Vercel Web Analytics only (technical measurement; no marketing cookie banner in this phase)
 
 ## Multi-tenant routing
 
-- `/` — landing placeholder (Fase 1 replaces with full marketing site)
+- `/` — Spanish marketing landing (Fase 1); `<meta name="robots" content="noindex">` until public launch
 - `/app/` — owner login + agenda (Vite `base` `/app/`, entry `app/index.html`)
 - `/reserva/:slug` — customer booking for that business (`GET /api/business/by-slug/:slug`)
-- `/demo/negocio`, `/demo/cliente` — demo stubs (full sandbox = Fase 2)
+- `/demo/negocio`, `/demo/cliente` — demo stubs (full sandbox = Fase 2; landing demo CTAs disabled until then)
 - Studio Teal reserved slug: `studio-teal` (production demo business; do not rename beyond slug backfill)
 - Public assets under the app use `import.meta.env.BASE_URL` via `src/lib/assets.ts` (`assetUrl`)
+- Landing leads: `POST /api/leads` (zod + IP rate limit + RGPD consent required) → `Lead` table
 
 ## Vercel
 
@@ -54,6 +57,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Ogni migrazione nuova deve funzionare su DB vuoto e su DB già aggiornato
 - `Business.slug` (unique): public booking key; Studio Teal → `studio-teal`
 - `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`, default `active`), `trialEndsAt?`, `email?`
+- `Lead` table: landing contact / trial requests (name, email, phone, businessName, profession, message, consent, ip, userAgent)
 - `Business.slotStartIntervalMinutes` (15|30|60, default 60): cadenza di inizio citas su booking + agenda; indipendente dalla durata dei tipi
 - Disponibilidad cadence (`weekly` | `biweekly`, default `biweekly`) is stored inside `Business.availability` JSON as `"cadence"` (no separate column — historical choice when previews shared Neon)
 - Cancel policy + generic waiting list also live in `Business.availability` JSON (`allowCancelWithin24h` default `false`, `waitingList: [{ customerId, joinedAt }]`) — same JSON approach; `packAvailability` must preserve those keys. Customer cancel blocked in last 24h unless policy on; owner always can. Waiting list auto-removes on customer book or owner-created cita for that customer.
@@ -61,15 +65,26 @@ File di regole condivise per Cursor agents e Build Lead.
 - Owner customer directory (`GET /api/business/me/customers`): Customer accounts (phone+name) for the studio. Walk-ins with no phone never create a Customer and do not appear in Nueva cita / Lista de espera pickers.
 - `AppointmentType.specialistIds` (`String[]`, default `[]`): specialists allowed for that cita type; empty = all. Customer/public booking enforces the mapping; owner create and change-specialist may force any active specialist. Preview DB migrates on preview deploy; production still needs migrate on merge to `main`
 
-## Launch blockers (do not implement yet)
+## Landing / company config
 
+- `landing/company.json` (+ `public/landing/company.json`): **fake** legal entity until launch — Gofio Software S.L., NIF B00000000, Calle del Ejemplo 1, 35002 Las Palmas de Gran Canaria, hola@gofio.app, +34 928 000 000
+- Audience: small appointment businesses (1–5 pros), multi-profession (not physio-only); demo example remains Fisioterapia Alisio (Fase 2)
+- Phone mockup screenshots: `scripts/screenshots.ts` (Playwright, local only — **not** in Vercel build); placeholders OK in `public/landing/*.webp` until demo sandbox exists
+- No fake stats or testimonials on the landing (testimonials block hidden / omitted)
+
+## Launch blockers (do not implement yet / must clear before public launch)
+
+- **Fake company data** in `landing/company.json` must be replaced with real legal entity before public launch
+- **Reminders**: WhatsApp/SMS appointment reminders must work for real before public launch — landing may describe them as part of the product while `noindex` remains on
 - **Customer WhatsApp OTP**: before real customers, customer login must require a 6-digit verification code via WhatsApp (SMS fallback), no password; after verify, long-lived device session (~90 days). Flag only — not in scope until launch hardening.
+- Flip `robots` meta + `public/robots.txt` from noindex/Disallow when Patrick okays public launch
 
 ## Flusso di lavoro
 
 - Ogni funzionalità su suo branch con sua anteprima
 - Più funzionalità aperte ok se non toccano la stessa parte dell'app; modifiche collegate (es. calendario) in unica lista numerata sullo stesso branch
-- Merge in `main` solo dopo che Patrick ha scritto «ok, merge»
+- Stacked phase PRs OK; Build Lead merges after verifying previews — Grok Build never merges
+- Merge in `main` solo dopo che Patrick / Build Lead ha scritto «ok, merge»
 - Dopo ogni merge: verificare deploy produzione READY e `/api/health` → `{"ok":true}`
 
 ## Errori da non ripetere

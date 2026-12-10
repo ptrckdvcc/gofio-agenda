@@ -131,3 +131,22 @@ model WhatsAppCredential {
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 }
+
+/// Landing trial / contact leads (Fase 1). Fase 3 signup replaces trial CTA flow.
+model Lead {
+  id           String   @id @default(cuid())
+  name         String
+  email        String
+  phone        String   @default("")
+  businessName String   @default("")
+  profession   String   @default("")
+  message      String   @default("")
+  /// RGPD marketing/contact consent — required to store the lead.
+  consent      Boolean
+  ip           String?
+  userAgent    String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([email])
+}

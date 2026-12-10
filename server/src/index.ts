@@ -2256,6 +2256,75 @@ app.delete(
   },
 )
 
+/** Simple in-memory IP rate limit for landing leads (per instance). */
+const leadRateWindowMs = 15 * 60 * 1000
+const leadRateMax = 8
+const leadRateHits = new Map<string, { count: number; resetAt: number }>()
+
+function clientIp(req: express.Request): string {
+  const forwarded = req.headers['x-forwarded-for']
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0]!.trim().slice(0, 64)
+  }
+  return (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64)
+}
+
+function allowLeadRequest(ip: string): boolean {
+  const now = Date.now()
+  const row = leadRateHits.get(ip)
+  if (!row || now >= row.resetAt) {
+    leadRateHits.set(ip, { count: 1, resetAt: now + leadRateWindowMs })
+    return true
+  }
+  if (row.count >= leadRateMax) return false
+  row.count += 1
+  return true
+}
+
+app.post('/api/leads', async (req, res) => {
+  const ip = clientIp(req)
+  if (!allowLeadRequest(ip)) {
+    res.status(429).json({ error: 'Too many requests' })
+    return
+  }
+  const body = z
+    .object({
+      name: z.string().trim().min(2).max(120),
+      email: z.string().trim().email().max(200),
+      phone: z.string().trim().max(40).optional().default(''),
+      businessName: z.string().trim().max(160).optional().default(''),
+      profession: z.string().trim().max(80).optional().default(''),
+      message: z.string().trim().max(2000).optional().default(''),
+      consent: z.literal(true),
+    })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  try {
+    const ua = String(req.headers['user-agent'] || '').slice(0, 300) || null
+    const lead = await prisma.lead.create({
+      data: {
+        name: body.data.name,
+        email: body.data.email.toLowerCase(),
+        phone: body.data.phone,
+        businessName: body.data.businessName,
+        profession: body.data.profession,
+        message: body.data.message,
+        consent: true,
+        ip,
+        userAgent: ua,
+      },
+      select: { id: true },
+    })
+    res.status(201).json({ ok: true, id: lead.id })
+  } catch (err) {
+    console.error('lead create failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
 /** Unknown /api routes → JSON (never HTML), so the UI can show a clear error. */
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' })

@@ -6,6 +6,7 @@
       "framework": "vite",
       "rewrites": [
         { "source": "/app/assets/(.*)", "destination": "/assets/$1" },
+        { "source": "/app/landing/(.*)", "destination": "/landing/$1" },
         { "source": "/app/gofio-logo.png", "destination": "/gofio-logo.png" },
         { "source": "/app/icons/(.*)", "destination": "/icons/$1" },
         { "source": "/app/site.webmanifest", "destination": "/site.webmanifest" },
@@ -13,6 +14,10 @@
         { "source": "/app/favicon.svg", "destination": "/favicon.svg" },
         { "source": "/app/favicon-(.*)", "destination": "/favicon-$1" },
         { "source": "/app/apple-touch-icon.png", "destination": "/apple-touch-icon.png" },
+        { "source": "/app/aviso-legal.html", "destination": "/aviso-legal.html" },
+        { "source": "/app/privacidad.html", "destination": "/privacidad.html" },
+        { "source": "/app/cookies.html", "destination": "/cookies.html" },
+        { "source": "/app/terminos.html", "destination": "/terminos.html" },
         { "source": "/app", "destination": "/app/index.html" },
         { "source": "/app/(.*)", "destination": "/app/index.html" },
         { "source": "/reserva/(.*)", "destination": "/app/index.html" },
