@@ -9,6 +9,8 @@ export type OtpChannel = 'whatsapp' | 'sms'
 
 export type OtpPurpose = 'signup_phone' | 'signup_email' | 'customer_login'
 
+export type PhoneOtpSendPurpose = 'signup_phone' | 'customer_login'
+
 export type OtpMessenger = {
   channel: OtpChannel
   sendOtp(phone: string, code: string): Promise<void>
@@ -33,7 +35,19 @@ export function getOtpMessenger(channel: OtpChannel = 'whatsapp'): OtpMessenger 
 }
 
 const OTP_TTL_MS = 10 * 60 * 1000
-const OTP_MAX_ATTEMPTS = 5
+/** Max failed verify attempts per code (then must request a new one). */
+export const OTP_MAX_ATTEMPTS = 5
+const OTP_SEND_PER_15M = 3
+const OTP_SEND_PER_DAY = 10
+const FIFTEEN_MIN_MS = 15 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export const OTP_RATE_15M_ES =
+  'Has enviado demasiados códigos. Espera 15 minutos e inténtalo de nuevo.'
+export const OTP_RATE_DAY_ES =
+  'Has alcanzado el límite diario de códigos. Inténtalo mañana.'
+export const OTP_ATTEMPTS_ES =
+  'Demasiados intentos con este código. Solicita uno nuevo.'
 
 function otpPepper(): string {
   return process.env.JWT_SECRET || process.env.TOKEN_ENCRYPTION_KEY || 'dev-otp'
@@ -51,6 +65,47 @@ export function generateOtpCode(): string {
 
 function allowDevCode(): boolean {
   return process.env.VERCEL_ENV !== 'production'
+}
+
+export type OtpSendLimitResult =
+  | { ok: true }
+  | { ok: false; status: 429; code: 'OTP_RATE_15M' | 'OTP_RATE_DAY'; error: string }
+
+/**
+ * Persistent phone send limits. Resend does not reset counters — each send
+ * appends an OtpSendLog row.
+ */
+export async function assertPhoneOtpSendAllowed(
+  purpose: PhoneOtpSendPurpose,
+  phone: string,
+): Promise<OtpSendLimitResult> {
+  const now = Date.now()
+  const since15 = new Date(now - FIFTEEN_MIN_MS)
+  const sinceDay = new Date(now - DAY_MS)
+  const [c15, cDay] = await Promise.all([
+    prisma.otpSendLog.count({
+      where: { purpose, destination: phone, createdAt: { gte: since15 } },
+    }),
+    prisma.otpSendLog.count({
+      where: { purpose, destination: phone, createdAt: { gte: sinceDay } },
+    }),
+  ])
+  if (c15 >= OTP_SEND_PER_15M) {
+    return { ok: false, status: 429, code: 'OTP_RATE_15M', error: OTP_RATE_15M_ES }
+  }
+  if (cDay >= OTP_SEND_PER_DAY) {
+    return { ok: false, status: 429, code: 'OTP_RATE_DAY', error: OTP_RATE_DAY_ES }
+  }
+  return { ok: true }
+}
+
+export async function recordPhoneOtpSend(
+  purpose: PhoneOtpSendPurpose,
+  phone: string,
+): Promise<void> {
+  await prisma.otpSendLog.create({
+    data: { purpose, destination: phone },
+  })
 }
 
 /** Upsert hashed OTP for purpose+destination. Returns plaintext only for non-prod UI. */
@@ -92,54 +147,71 @@ export async function storeCustomerLoginOtp(phone: string, code: string) {
   return storeOtp('customer_login', phone, code)
 }
 
+export type VerifyOtpResult =
+  | { ok: true }
+  | { ok: false; exhausted?: boolean }
+
 export async function verifyOtp(
   purpose: OtpPurpose,
   destination: string,
   code: string,
   opts: { consume?: boolean } = {},
-): Promise<boolean> {
+): Promise<VerifyOtpResult> {
   const consume = opts.consume !== false
   const row = await prisma.otpChallenge.findUnique({
     where: { purpose_destination: { purpose, destination } },
   })
-  if (!row) return false
+  if (!row) return { ok: false }
   if (Date.now() >= row.expiresAt.getTime()) {
     await prisma.otpChallenge.delete({ where: { id: row.id } }).catch(() => undefined)
-    return false
+    return { ok: false }
   }
   if (row.codeHash !== hashOtpCode(code)) {
     const attempts = row.attempts + 1
-    if (attempts > OTP_MAX_ATTEMPTS) {
+    if (attempts >= OTP_MAX_ATTEMPTS) {
       await prisma.otpChallenge
         .delete({ where: { id: row.id } })
         .catch(() => undefined)
-    } else {
-      await prisma.otpChallenge.update({
-        where: { id: row.id },
-        data: { attempts },
-      })
+      return { ok: false, exhausted: true }
     }
-    return false
+    await prisma.otpChallenge.update({
+      where: { id: row.id },
+      data: { attempts },
+    })
+    return { ok: false }
   }
   if (consume) {
     await prisma.otpChallenge.delete({ where: { id: row.id } }).catch(() => undefined)
   }
-  return true
+  return { ok: true }
 }
 
 export async function verifyPhoneOtp(phone: string, code: string): Promise<boolean> {
-  return verifyOtp('signup_phone', phone, code)
+  return (await verifyOtp('signup_phone', phone, code)).ok
 }
 
 export async function verifyEmailOtp(email: string, code: string): Promise<boolean> {
-  return verifyOtp('signup_email', email.toLowerCase(), code)
+  return (await verifyOtp('signup_email', email.toLowerCase(), code)).ok
 }
 
 export async function verifyCustomerLoginOtp(
   phone: string,
   code: string,
 ): Promise<boolean> {
-  return verifyOtp('customer_login', phone, code)
+  return (await verifyOtp('customer_login', phone, code)).ok
+}
+
+/** Delete OTP rows whose expiry is older than 24h (and stale send logs). */
+export async function purgeExpiredOtpChallenges(): Promise<{
+  challenges: number
+  sendLogs: number
+}> {
+  const cutoff = new Date(Date.now() - DAY_MS)
+  const [challenges, sendLogs] = await Promise.all([
+    prisma.otpChallenge.deleteMany({ where: { expiresAt: { lt: cutoff } } }),
+    prisma.otpSendLog.deleteMany({ where: { createdAt: { lt: cutoff } } }),
+  ])
+  return { challenges: challenges.count, sendLogs: sendLogs.count }
 }
 
 /** @deprecated Prefer returning storeOtp().devCode from the send path. */

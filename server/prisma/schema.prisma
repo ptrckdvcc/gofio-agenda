@@ -180,3 +180,14 @@ model OtpChallenge {
   @@unique([purpose, destination])
   @@index([expiresAt])
 }
+
+/// Phone OTP send audit (customer + owner signup). Resend appends; does not reset.
+model OtpSendLog {
+  id          String   @id @default(cuid())
+  /// customer_login | signup_phone
+  purpose     String
+  destination String
+  createdAt   DateTime @default(now())
+
+  @@index([purpose, destination, createdAt])
+}

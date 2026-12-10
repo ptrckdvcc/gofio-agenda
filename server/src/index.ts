@@ -27,9 +27,11 @@ import {
 import { enforceDemoIsolation } from './demoIsolation.js'
 import {
   CUSTOMER_SESSION_TTL,
+  isCustomerOtpRequired,
   sendCustomerLoginOtp,
   verifyCustomerLogin,
 } from './customerAuth.js'
+import { purgeExpiredOtpChallenges } from './messaging.js'
 import {
   createTrialSignup,
   DEFAULT_MAX_SPECIALISTS,
@@ -37,6 +39,11 @@ import {
   sendSignupPhoneOtp,
 } from './signup.js'
 import { isSignupOpen } from './signupOpen.js'
+import {
+  isSerializationConflict,
+  SPECIALIST_CONFLICT_ES,
+  withSerializableRetry,
+} from './serializeRetry.js'
 import { runTrialMaintenance } from './trial.js'
 import { encryptSecret } from './crypto.js'
 import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
@@ -1117,52 +1124,54 @@ app.post('/api/business/me/specialists', requireBusiness, async (req, res) => {
   }
   const businessId = req.user.businessId
   try {
-    const result = await prisma.$transaction(
-      async (tx) => {
-        await tx.$executeRaw`SELECT id FROM "Business" WHERE id = ${businessId} FOR UPDATE`
-        const business = await tx.business.findUnique({
-          where: { id: businessId },
-          select: {
-            openingHours: true,
-            availability: true,
-            maxSpecialists: true,
-          },
-        })
-        const maxSpecialists = business?.maxSpecialists ?? DEFAULT_MAX_SPECIALISTS
-        const activeCount = await tx.specialist.count({
-          where: { businessId, active: true },
-        })
-        if (activeCount >= maxSpecialists) {
-          return {
-            blocked: true as const,
-            maxSpecialists,
+    const result = await withSerializableRetry(() =>
+      prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT id FROM "Business" WHERE id = ${businessId} FOR UPDATE`
+          const business = await tx.business.findUnique({
+            where: { id: businessId },
+            select: {
+              openingHours: true,
+              availability: true,
+              maxSpecialists: true,
+            },
+          })
+          const maxSpecialists = business?.maxSpecialists ?? DEFAULT_MAX_SPECIALISTS
+          const activeCount = await tx.specialist.count({
+            where: { businessId, active: true },
+          })
+          if (activeCount >= maxSpecialists) {
+            return {
+              blocked: true as const,
+              maxSpecialists,
+            }
           }
-        }
-        const seedTemplate = normalizeAvailabilityTemplate(
-          business?.availability,
-          business?.openingHours ?? DEFAULT_OPENING_HOURS,
-        )
-        const count = await tx.specialist.count({
-          where: { businessId },
-        })
-        const created = await tx.specialist.create({
-          data: {
-            businessId,
-            name: body.data.name.trim(),
-            sortOrder: count,
-            availability: seedTemplate,
-            active: true,
-          },
-        })
-        return {
-          blocked: false as const,
-          specialist: {
-            ...publicSpecialist(created),
-            availability: seedTemplate,
-          },
-        }
-      },
-      { isolationLevel: 'Serializable' },
+          const seedTemplate = normalizeAvailabilityTemplate(
+            business?.availability,
+            business?.openingHours ?? DEFAULT_OPENING_HOURS,
+          )
+          const count = await tx.specialist.count({
+            where: { businessId },
+          })
+          const created = await tx.specialist.create({
+            data: {
+              businessId,
+              name: body.data.name.trim(),
+              sortOrder: count,
+              availability: seedTemplate,
+              active: true,
+            },
+          })
+          return {
+            blocked: false as const,
+            specialist: {
+              ...publicSpecialist(created),
+              availability: seedTemplate,
+            },
+          }
+        },
+        { isolationLevel: 'Serializable' },
+      ),
     )
     if (result.blocked) {
       res.status(403).json({
@@ -1174,6 +1183,13 @@ app.post('/api/business/me/specialists', requireBusiness, async (req, res) => {
     }
     res.status(201).json({ specialist: result.specialist })
   } catch (err) {
+    if (isSerializationConflict(err)) {
+      res.status(409).json({
+        error: SPECIALIST_CONFLICT_ES,
+        code: 'SPECIALIST_CONFLICT',
+      })
+      return
+    }
     console.error('create specialist failed', err)
     res.status(500).json({ error: 'Server error' })
   }
@@ -1199,77 +1215,80 @@ app.patch(
       res.status(400).json({ error: 'Invalid payload' })
       return
     }
+    const businessId = req.user.businessId
     try {
-      const result = await prisma.$transaction(
-        async (tx) => {
-          await tx.$executeRaw`SELECT id FROM "Business" WHERE id = ${req.user!.businessId} FOR UPDATE`
-          const locked = await tx.specialist.findFirst({
-            where: { id: req.params.id, businessId: req.user!.businessId },
-          })
-          if (!locked) return { missing: true as const }
-
-          const biz = await tx.business.findUnique({
-            where: { id: req.user!.businessId },
-            select: {
-              openingHours: true,
-              availability: true,
-              maxSpecialists: true,
-            },
-          })
-          if (body.data.active === true && locked.active === false) {
-            const maxSpecialists = biz?.maxSpecialists ?? DEFAULT_MAX_SPECIALISTS
-            const activeCount = await tx.specialist.count({
-              where: { businessId: req.user!.businessId, active: true },
+      const result = await withSerializableRetry(() =>
+        prisma.$transaction(
+          async (tx) => {
+            await tx.$executeRaw`SELECT id FROM "Business" WHERE id = ${businessId} FOR UPDATE`
+            const locked = await tx.specialist.findFirst({
+              where: { id: req.params.id, businessId },
             })
-            if (activeCount >= maxSpecialists) {
-              return { blocked: true as const, maxSpecialists }
+            if (!locked) return { missing: true as const }
+
+            const biz = await tx.business.findUnique({
+              where: { id: businessId },
+              select: {
+                openingHours: true,
+                availability: true,
+                maxSpecialists: true,
+              },
+            })
+            if (body.data.active === true && locked.active === false) {
+              const maxSpecialists = biz?.maxSpecialists ?? DEFAULT_MAX_SPECIALISTS
+              const activeCount = await tx.specialist.count({
+                where: { businessId, active: true },
+              })
+              if (activeCount >= maxSpecialists) {
+                return { blocked: true as const, maxSpecialists }
+              }
             }
-          }
-          const data: {
-            name?: string
-            availability?: AvailabilityTemplate
-            active?: boolean
-          } = {}
-          if (body.data.name !== undefined) data.name = body.data.name.trim()
-          if (body.data.active !== undefined) data.active = body.data.active
-          if (body.data.availability !== undefined) {
-            let template = normalizeAvailabilityTemplate(
-              body.data.availability,
-              biz?.openingHours ?? DEFAULT_OPENING_HOURS,
-            )
-            if (cadenceFromAvailabilityRaw(biz?.availability) === 'weekly') {
-              template = syncTemplateToWeekly(template)
-            }
-            data.availability = template
-          }
-          const updated = await tx.specialist.update({
-            where: { id: locked.id },
-            data,
-          })
-          if (updated.active === false) {
-            try {
-              await tx.$executeRaw`
-                UPDATE "AppointmentType"
-                SET "specialistIds" = array_remove("specialistIds", ${locked.id})
-                WHERE "businessId" = ${req.user!.businessId}
-              `
-            } catch (err) {
-              if (!isMissingSpecialistIdsColumn(err)) throw err
-            }
-          }
-          return {
-            missing: false as const,
-            blocked: false as const,
-            specialist: {
-              ...publicSpecialist(updated),
-              availability: normalizeAvailabilityTemplate(
-                updated.availability,
+            const data: {
+              name?: string
+              availability?: AvailabilityTemplate
+              active?: boolean
+            } = {}
+            if (body.data.name !== undefined) data.name = body.data.name.trim()
+            if (body.data.active !== undefined) data.active = body.data.active
+            if (body.data.availability !== undefined) {
+              let template = normalizeAvailabilityTemplate(
+                body.data.availability,
                 biz?.openingHours ?? DEFAULT_OPENING_HOURS,
-              ),
-            },
-          }
-        },
-        { isolationLevel: 'Serializable' },
+              )
+              if (cadenceFromAvailabilityRaw(biz?.availability) === 'weekly') {
+                template = syncTemplateToWeekly(template)
+              }
+              data.availability = template
+            }
+            const updated = await tx.specialist.update({
+              where: { id: locked.id },
+              data,
+            })
+            if (updated.active === false) {
+              try {
+                await tx.$executeRaw`
+                  UPDATE "AppointmentType"
+                  SET "specialistIds" = array_remove("specialistIds", ${locked.id})
+                  WHERE "businessId" = ${businessId}
+                `
+              } catch (err) {
+                if (!isMissingSpecialistIdsColumn(err)) throw err
+              }
+            }
+            return {
+              missing: false as const,
+              blocked: false as const,
+              specialist: {
+                ...publicSpecialist(updated),
+                availability: normalizeAvailabilityTemplate(
+                  updated.availability,
+                  biz?.openingHours ?? DEFAULT_OPENING_HOURS,
+                ),
+              },
+            }
+          },
+          { isolationLevel: 'Serializable' },
+        ),
       )
       if ('missing' in result && result.missing) {
         res.status(404).json({ error: 'Not found' })
@@ -1285,6 +1304,13 @@ app.patch(
       }
       res.json({ specialist: result.specialist })
     } catch (err) {
+      if (isSerializationConflict(err)) {
+        res.status(409).json({
+          error: SPECIALIST_CONFLICT_ES,
+          code: 'SPECIALIST_CONFLICT',
+        })
+        return
+      }
       console.error('patch specialist failed', err)
       res.status(500).json({ error: 'Server error' })
     }
@@ -1612,7 +1638,11 @@ app.get('/api/business/:id/appointment-types', async (req, res) => {
   }
 })
 
-/** @deprecated Prefer OTP flow; kept as exists probe without issuing a session. */
+/**
+ * Customer phone probe / legacy login.
+ * When CUSTOMER_OTP_REQUIRED=false: issues session from phone alone (risk).
+ * Default (unset/true): exists probe only — no session without OTP verify.
+ */
 app.post('/api/auth/customer', async (req, res) => {
   const body = z.object({ phone: z.string().min(8) }).safeParse(req.body)
   if (!body.success) {
@@ -1622,10 +1652,40 @@ app.post('/api/auth/customer', async (req, res) => {
   const phone = digits(body.data.phone)
   const existing = await prisma.customer.findUnique({ where: { phone } })
   if (!existing) {
-    res.json({ exists: false, phone })
+    res.json({ exists: false, phone, otpRequired: isCustomerOtpRequired() })
     return
   }
-  res.json({ exists: true, phone: existing.phone })
+  if (!isCustomerOtpRequired()) {
+    const token = signToken(
+      {
+        role: 'customer',
+        customerId: existing.id,
+        phone: existing.phone,
+        name: existing.name,
+      },
+      CUSTOMER_SESSION_TTL,
+    )
+    res.json({
+      exists: true,
+      otpRequired: false,
+      token,
+      session: {
+        role: 'customer',
+        phone: existing.phone,
+        name: existing.name,
+      },
+    })
+    return
+  }
+  res.json({
+    exists: true,
+    phone: existing.phone,
+    otpRequired: true,
+  })
+})
+
+app.get('/api/auth/customer/otp-required', (_req, res) => {
+  res.json({ otpRequired: isCustomerOtpRequired() })
 })
 
 app.post('/api/auth/customer/otp', async (req, res) => {
@@ -1642,7 +1702,10 @@ app.post('/api/auth/customer/otp', async (req, res) => {
   try {
     const result = await sendCustomerLoginOtp(body.data)
     if (!result.ok) {
-      res.status(400).json({ error: result.error })
+      res.status(result.status).json({
+        error: result.error,
+        ...('code' in result && result.code ? { code: result.code } : {}),
+      })
       return
     }
     res.json({
@@ -1681,7 +1744,10 @@ app.post('/api/auth/customer/verify', async (req, res) => {
         })
         return
       }
-      res.status(result.status).json({ error: result.error })
+      res.status(result.status).json({
+        error: result.error,
+        ...('code' in result && result.code ? { code: result.code } : {}),
+      })
       return
     }
     const token = signToken(
@@ -1708,13 +1774,13 @@ app.post('/api/auth/customer/verify', async (req, res) => {
   }
 })
 
-/** Register after OTP: same verify endpoint with name — kept for older clients. */
+/** Register after OTP (or phone-only when CUSTOMER_OTP_REQUIRED=false). */
 app.post('/api/auth/customer/register', async (req, res) => {
   const body = z
     .object({
       phone: z.string().min(8),
       name: z.string().min(2),
-      code: z.string().trim().min(4).max(10),
+      code: z.string().trim().min(4).max(10).optional(),
     })
     .safeParse(req.body)
   if (!body.success) {
@@ -1722,13 +1788,47 @@ app.post('/api/auth/customer/register', async (req, res) => {
     return
   }
   try {
+    if (!isCustomerOtpRequired()) {
+      const phone = digits(body.data.phone)
+      const name = body.data.name.trim()
+      const customer = await prisma.customer.upsert({
+        where: { phone },
+        update: { name },
+        create: { phone, name },
+      })
+      const token = signToken(
+        {
+          role: 'customer',
+          customerId: customer.id,
+          phone: customer.phone,
+          name: customer.name,
+        },
+        CUSTOMER_SESSION_TTL,
+      )
+      res.json({
+        token,
+        session: {
+          role: 'customer',
+          phone: customer.phone,
+          name: customer.name,
+        },
+      })
+      return
+    }
+    if (!body.data.code) {
+      res.status(400).json({ error: 'Invalid payload' })
+      return
+    }
     const result = await verifyCustomerLogin({
       phone: body.data.phone,
       code: body.data.code,
       name: body.data.name,
     })
     if (!result.ok) {
-      res.status(result.status).json({ error: result.error })
+      res.status(result.status).json({
+        error: result.error,
+        ...('code' in result && result.code ? { code: result.code } : {}),
+      })
       return
     }
     const token = signToken(
@@ -2892,12 +2992,13 @@ app.post('/api/demo/session', async (req, res) => {
   }
 })
 
-/** Combined daily Hobby jobs: demo cleanup + trial pause/reminders/retention. */
+/** Combined daily Hobby jobs: demo cleanup + trial + OTP purge. */
 async function runDailyCron() {
   const demo = await cleanupExpiredDemoSandboxes()
   const live = await countLiveDemoSandboxes()
   const trial = await runTrialMaintenance()
-  return { ok: true as const, demo: { ...demo, live }, trial }
+  const otp = await purgeExpiredOtpChallenges()
+  return { ok: true as const, demo: { ...demo, live }, trial, otp }
 }
 
 app.post('/api/demo/cleanup', async (req, res) => {
@@ -2962,7 +3063,10 @@ app.post('/api/signup/otp', async (req, res) => {
   try {
     const result = await sendSignupPhoneOtp(body.data)
     if (!result.ok) {
-      res.status(400).json({ error: result.error })
+      res.status(result.status).json({
+        error: result.error,
+        ...('code' in result && result.code ? { code: result.code } : {}),
+      })
       return
     }
     res.json({

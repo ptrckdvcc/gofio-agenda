@@ -47,7 +47,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Stessi nomi di variabili (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, …) con **valori diversi** per Production vs Preview
 - **Mai** puntare le anteprime al database di produzione
 - **Mai** abilitare Neon deployment branching (Neon Free: max 10 branch; i branch per anteprima hanno riempito il limite → «Resource provisioning failed» il 7 dicembre 2026)
-- Variabili (solo nomi): `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (diretta, `directUrl` Prisma), `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DEMO_OWNER_PASSWORD` (sensitive; required for seed — never log), **`CRON_SECRET` required** for daily cron (`Authorization: Bearer …` only — `x-vercel-cron` alone is rejected; missing secret → 401), optional `RESEND_API_KEY` / `MAIL_FROM` / `SIGNUP_NOTIFY_EMAIL` (signup + trial emails; without Resend, `sendMail` logs masked recipient + subject only — never OTP/NIF/phone/email body), optional `SIGNUP_OPEN=true|false` overrides `landing/indexation.json`
+- Variabili (solo nomi): `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (diretta, `directUrl` Prisma), `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DEMO_OWNER_PASSWORD` (sensitive; required for seed — never log), **`CRON_SECRET` required** for daily cron (`Authorization: Bearer …` only — `x-vercel-cron` alone is rejected; missing secret → 401), optional `RESEND_API_KEY` / `MAIL_FROM` / `SIGNUP_NOTIFY_EMAIL` (signup + trial emails; without Resend, `sendMail` logs masked recipient + subject only — never OTP/NIF/phone/email body), optional `SIGNUP_OPEN=true|false` overrides `landing/indexation.json`, optional `CUSTOMER_OTP_REQUIRED` (default true — leave unset; see Launch checklist)
 - Account Neon nato da Vercel con email privata Apple → console Neon non raggiungibile; gestione solo da Vercel Storage
 
 ## Migrazioni
@@ -86,13 +86,26 @@ File di regole condivise per Cursor agents e Build Lead.
 - Phone mockup screenshots: `scripts/screenshots.ts` (Playwright, local only — **not** in Vercel build); placeholders OK in `public/landing/*.webp`
 - No fake stats or testimonials on the landing (testimonials block hidden / omitted)
 
-## Launch blockers (do not implement yet / must clear before public launch)
+## Launch checklist (do in order — do not flip flags early)
 
-- **Fake company data** in `landing/company.json` must be replaced with real legal entity before public launch
-- **Reminders**: WhatsApp/SMS appointment reminders must work for real before public launch — landing may describe them as part of the product while `noindex` remains on
-- **Real OTP provider**: customer + signup WhatsApp/SMS still use the fake messenger — wire a real provider before public customers / before flipping `signupOpen: true`
-- **Signup open**: set `landing/indexation.json` `signupOpen: true` only after real OTP provider works (and keep `CRON_SECRET` set on Vercel prod+preview)
-- **Public indexation (two required changes together):** (1) set `landing/indexation.json` `publicLaunch: true` and rebuild so meta robots + `robots.txt` Allow; (2) **remove** the `X-Robots-Tag: noindex, nofollow` headers block from `vercel.json`. Skipping (2) leaves the site noindexed at the CDN even after flipping the flag.
+1. **Real OTP provider** — replace `FakeOtpMessenger` for customer + owner signup WhatsApp/SMS (env hooks `WHATSAPP_OTP_PROVIDER` / `SMS_OTP_PROVIDER` exist; still fake until wired).
+2. **Open signup** — set `landing/indexation.json` `signupOpen: true` **and** Vercel env `SIGNUP_OPEN=true` (prod + preview). Keep `CRON_SECRET` set (Bearer-only daily cron).
+3. **Remove CDN noindex** — delete the `X-Robots-Tag: noindex, nofollow` headers block from `vercel.json`.
+4. **Public indexation** — set `landing/indexation.json` `publicLaunch: true` and rebuild so meta robots + `public/robots.txt` Allow. Skipping step 3 leaves the site noindexed at the CDN even after this flag.
+5. **Fake company data** — replace `landing/company.json` with the real legal entity before public marketing.
+6. **Reminders** — WhatsApp/SMS appointment reminders must work for real (landing may describe them while `noindex` remains).
+
+### CUSTOMER_OTP_REQUIRED (prepared, do not set yet)
+
+- Default **true** (unset = OTP required for customer login / `/reserva`).
+- If set to `false`/`0`, prod keeps the old phone-only customer login so `/reserva` works until a real OTP provider is live.
+- **Risk:** phone-only mode issues a session from the number alone (anyone who knows/guesses a customer phone can open their booking session). Prefer leaving the env unset until the provider is ready; do **not** set this var in Vercel as part of routine deploys.
+
+### OTP rate limits (DB-backed)
+
+- Phone sends (customer + owner signup): max **3 / phone / 15 min** and **10 / phone / day** via `OtpSendLog` (resend appends; does **not** reset counters). HTTP **429** with Spanish `OTP_RATE_15M` / `OTP_RATE_DAY`.
+- Verify: max **5** attempts per code; then Spanish `OTP_ATTEMPTS` and a new send is required.
+- Daily cron deletes `OtpChallenge` rows with `expiresAt` older than 24h (and stale send logs).
 
 ## Flusso di lavoro
 

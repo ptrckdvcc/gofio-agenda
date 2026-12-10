@@ -2,8 +2,10 @@ import bcrypt from 'bcryptjs'
 import { normalizeAvailabilityTemplate } from './availability.js'
 import { sendMail, signupNotifyAddress } from './mail.js'
 import {
+  assertPhoneOtpSendAllowed,
   generateOtpCode,
   getOtpMessenger,
+  recordPhoneOtpSend,
   storeEmailOtp,
   storePhoneOtp,
   verifyEmailOtp,
@@ -58,10 +60,20 @@ export async function sendSignupPhoneOtp(input: {
 }) {
   const phone = normalizePhone(input.phone, DEFAULT_CALLING_PREFIX)
   if (phone.length < 10) {
-    return { ok: false as const, error: 'Invalid phone' }
+    return { ok: false as const, status: 400 as const, error: 'Invalid phone' }
+  }
+  const limit = await assertPhoneOtpSendAllowed('signup_phone', phone)
+  if (!limit.ok) {
+    return {
+      ok: false as const,
+      status: 429 as const,
+      code: limit.code,
+      error: limit.error,
+    }
   }
   const code = generateOtpCode()
   const stored = await storePhoneOtp(phone, code)
+  await recordPhoneOtpSend('signup_phone', phone)
   const messenger = getOtpMessenger(input.channel || 'whatsapp')
   await messenger.sendOtp(phone, code)
   return {

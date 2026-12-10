@@ -202,10 +202,20 @@ export function fetchMe() {
 }
 
 export function customerLookup(phone: string) {
-  return request<{ exists: boolean; phone: string }>('/api/auth/customer', {
+  return request<{
+    exists: boolean
+    phone: string
+    otpRequired: boolean
+    token?: string
+    session?: Session
+  }>('/api/auth/customer', {
     method: 'POST',
     body: JSON.stringify({ phone }),
   })
+}
+
+export function fetchCustomerOtpRequired() {
+  return request<{ otpRequired: boolean }>('/api/auth/customer/otp-required')
 }
 
 export function requestCustomerOtp(
@@ -238,12 +248,16 @@ export function verifyCustomerOtp(input: {
   })
 }
 
-export function customerRegister(phone: string, name: string, code: string) {
+export function customerRegister(
+  phone: string,
+  name: string,
+  code?: string,
+) {
   return request<{ token: string; session: Session }>(
     '/api/auth/customer/register',
     {
       method: 'POST',
-      body: JSON.stringify({ phone, name, code }),
+      body: JSON.stringify({ phone, name, ...(code ? { code } : {}) }),
     },
   )
 }

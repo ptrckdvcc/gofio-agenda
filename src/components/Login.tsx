@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   businessLogin,
+  customerLookup,
   requestCustomerOtp,
   verifyCustomerOtp,
   type PublicBusiness,
@@ -107,6 +108,16 @@ export function Login({
     }
     setBusy(true)
     try {
+      // CUSTOMER_OTP_REQUIRED=false: phone-only login (session from number alone).
+      const lookup = await customerLookup(digits)
+      if (lookup.otpRequired === false) {
+        if (lookup.token && lookup.session) {
+          onCustomerReady(lookup.token, lookup.session)
+          return
+        }
+        onCustomerNeedsName(lookup.phone || digits, '')
+        return
+      }
       const result = await requestCustomerOtp(digits)
       setPhone(result.phone)
       setDevCode(result.devCode || '')
