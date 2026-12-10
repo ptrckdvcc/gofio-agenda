@@ -39,8 +39,14 @@
 
 html {
   scroll-behavior: smooth;
-  /* Sticky header so in-page anchors (#como-funciona, nav, …) aren’t hidden */
-  scroll-padding-top: var(--nav-h);
+  /* Sticky header + breathing room so section titles aren’t clipped */
+  scroll-padding-top: calc(var(--nav-h) + 0.85rem);
+}
+
+/* Belt-and-suspenders for section hash targets (nav + hero «Ver cómo funciona»). */
+.section[id],
+main[id] {
+  scroll-margin-top: calc(var(--nav-h) + 0.85rem);
 }
 
 body {
