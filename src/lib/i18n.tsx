@@ -27,7 +27,8 @@ const messages = {
       'Introduce tu móvil para confirmar la cita. Si es la primera vez, te pediremos tu nombre.',
     browseAsGuest: 'Elige día y hora; te pediremos el móvil al confirmar.',
     backToCalendar: 'Volver al calendario',
-    invalidPhone: 'Introduce un móvil válido para el prefijo del negocio.',
+    invalidPhone:
+      'Número de teléfono no válido. Puede introducirse con o sin prefijo.',
     invalidOwnerPhone: 'Introduce un móvil español válido (+34).',
     passwordShort: 'La contraseña debe tener al menos 4 caracteres.',
     badCredentials: 'Teléfono o contraseña incorrectos.',
@@ -331,7 +332,8 @@ const messages = {
       'Enter your mobile to confirm the appointment. First time here? We’ll ask for your name.',
     browseAsGuest: 'Pick a day and time; we’ll ask for your phone when you confirm.',
     backToCalendar: 'Back to calendar',
-    invalidPhone: 'Enter a valid mobile for the business calling prefix.',
+    invalidPhone:
+      'Invalid phone number. You can enter it with or without the country prefix.',
     invalidOwnerPhone: 'Enter a valid Spanish mobile (+34).',
     passwordShort: 'Password must be at least 4 characters.',
     badCredentials: 'Phone or password is incorrect.',
