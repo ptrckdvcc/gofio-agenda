@@ -19,11 +19,11 @@ File di regole condivise per Cursor agents e Build Lead.
 ## Multi-tenant routing
 
 - L'app è mobile first; su desktop si mostra identica in colonna centrata, mai schermate di blocco
-- `/` — Spanish marketing landing (Fase 1); `<meta name="robots" content="noindex">` until public launch
+- `/` — Marketing landing (Fase 1, Spanish default + ES/EN switcher in top `site-header` nav, shares `agenda.locale` with the app); `<meta name="robots" content="noindex">` until public launch
 - `/app/` — owner login + agenda (Vite `base` `/app/`, entry `app/index.html`)
 - `/registro` — multi-step Spanish self-service trial signup (SPA → `app/index.html`); legacy `/app/?signup=1` redirects here
 - `/reserva/:slug` — customer booking for that business (`GET /api/business/by-slug/:slug`)
-- `/demo`, `/demo/negocio`, `/demo/cliente` — Fisioterapia Alisio interactive sandbox (Fase 2): `POST /api/demo/start` + `/api/demo/session`; JWT ticket 24h in URL hash + `sessionStorage` (`agenda.demoTicket`) so landing «Probar como negocio/cliente» and `/demo/*` reuse the same sandbox in one browser; session token in memory only (never localStorage)
+- `/demo`, `/demo/negocio`, `/demo/cliente` — Fisioterapia Alisio interactive sandbox (Fase 2): landing CTAs go to **`/demo` chooser** («Probar como cliente» / «Probar como negocio»); dual-frame only via `/demo?split=1`. `POST /api/demo/start` + `/api/demo/session`; JWT ticket 24h in URL hash + `sessionStorage` (`agenda.demoTicket`) so landing → `/demo` → role routes reuse the same sandbox in one browser; session token in memory only (never localStorage)
 - Desktop phone column: `.app-shell` max `--app-column-max` / `APP_COLUMN_MAX_PX` (430px), full viewport height, brand-neutral side background; outer frame has `transform` (fixed containing block) and **no** overflow — page scroll is `.app-shell__scroll`; `#app-portal` (sheets/toasts/lang) is a direct child of the frame outside the scroller. Dual-frame `/demo` uses `AppShell wide` and must not replace the normal app column. Use `getAppScrollRoot` / `getAppScrollTop` when reading scroll position on wide viewports.
 - Demo tenancy: JWT claim `demo:true` → `enforceDemoIsolation` on `/api` rejects **403** any read/write whose `businessId` (path/body) or appointment/type/specialist id resolves outside the sandbox (`server/src/demoIsolation.ts`; regressions via `npm test` in `/server`: `demoIsolation.test.ts`, `signup.test.ts`, `customerOtp.test.ts`)
 - CI: `.github/workflows/ci.yml` Postgres 16 + `SIGNUP_OPEN=true` runs those suites against a live API; also `npm run test:app-shell` + `test:desktop-column` (1440×900 phone column, no block screen)
@@ -86,7 +86,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - `landing/indexation.json` → `publicLaunch` (default `false`) + `signupOpen` (default `false`) + `paymentsOpen` (default `false`). Single source; Vite writes `public/landing/indexation.json` at build (gitignored). `publicLaunch` drives meta robots + `public/robots.txt`; `vercel.json` `X-Robots-Tag` must stay in lockstep. `signupOpen` is the flag third of the registro gate (flag ∧ real OTP messenger ∧ mail). `paymentsOpen` gates Stripe Checkout/Portal (like signup — closed in production until Patrick flips it)
 - Marketing copy: price upsell «¿Más de 5 profesionales? Escríbenos»; trial «Prueba 30 días gratis · Sin tarjeta · Sin permanencia»; landing trial CTAs → `/registro`; contact keeps mailto in the aside (no «o escríbenos» next to Empieza la prueba gratis). When signup closed, `/registro` shows only «Registro disponible muy pronto»
 - Audience: small appointment businesses (1–5 pros), multi-profession (not physio-only); demo example remains Fisioterapia Alisio
-- Phone mockup screenshots: `scripts/screenshots.ts` (Playwright, local only — **not** in Vercel build); placeholders OK in `public/landing/*.webp`
+- Phone mockup screenshots: `scripts/screenshots.ts` (Playwright → WebP via sharp, local only — **not** in Vercel build); demo sandbox against `SCREENSHOT_BASE_URL` (default production). Landing art (also local-only): `scripts/pain-illustrations.ts` → `pain-*.webp`; `scripts/step-illustrations.ts` → `step-*.webp`
 - No fake stats or testimonials on the landing (testimonials block hidden / omitted)
 
 ## Launch checklist (do in order — do not flip flags early)
@@ -178,6 +178,7 @@ Webhook (raw body + `STRIPE_WEBHOOK_SECRET` signature; reject unsigned / missing
 - Stacked phase PRs OK; Build Lead merges after verifying previews — Grok Build never merges
 - Merge in `main` solo dopo che Patrick / Build Lead ha scritto «ok, merge»
 - Dopo ogni merge: verificare deploy produzione READY e `/api/health` → `{"ok":true}`
+- Raggruppare le correzioni della landing e le modifiche piccole in un unico commit e push per giro, per non superare i 100 deploy al giorno del piano Hobby di Vercel.
 
 ## Errori da non ripetere
 

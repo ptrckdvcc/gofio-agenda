@@ -1,23 +1,48 @@
 import './styles.css'
 import { inject } from '@vercel/analytics'
+import {
+  fillTemplate,
+  getLandingDict,
+  initLandingLocale,
+  onLandingLocaleChange,
+} from './i18n.js'
 
 inject()
+initLandingLocale()
 
 const nav = document.querySelector('[data-nav]')
 const toggle = document.querySelector('[data-nav-toggle]')
 const year = document.querySelector('[data-year]')
 if (year) year.textContent = String(new Date().getFullYear())
 
-toggle?.addEventListener('click', () => {
-  const open = nav?.classList.toggle('is-open')
+function setNavOpen(open) {
+  if (!nav || !toggle) return
+  nav.classList.toggle('is-open', open)
   toggle.setAttribute('aria-expanded', open ? 'true' : 'false')
+  const dict = getLandingDict()
+  const dictKey = open ? 'navMenuClose' : 'navMenu'
+  toggle.setAttribute('data-i18n-aria', dictKey)
+  toggle.setAttribute('aria-label', dict[dictKey])
+}
+
+toggle?.addEventListener('click', () => {
+  setNavOpen(!nav?.classList.contains('is-open'))
 })
 
 nav?.querySelectorAll('a').forEach((link) => {
   link.addEventListener('click', () => {
-    nav.classList.remove('is-open')
-    toggle?.setAttribute('aria-expanded', 'false')
+    setNavOpen(false)
   })
+})
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') setNavOpen(false)
+})
+
+document.addEventListener('click', (event) => {
+  if (!nav?.classList.contains('is-open')) return
+  if (event.target instanceof Node && nav.contains(event.target)) return
+  setNavOpen(false)
 })
 
 /** Estimación educativa — no es un cálculo financiero. */
@@ -29,7 +54,8 @@ function updateCalc() {
   const lost = noShows * price + hours * hourly
   const out = document.querySelector('[data-calc-result]')
   if (out) {
-    out.textContent = new Intl.NumberFormat('es-ES', {
+    const locale = document.documentElement.lang === 'en' ? 'en-GB' : 'es-ES'
+    out.textContent = new Intl.NumberFormat(locale, {
       style: 'currency',
       currency: 'EUR',
       maximumFractionDigits: 0,
@@ -41,60 +67,111 @@ document.querySelectorAll('[data-calc] input').forEach((el) => {
   el.addEventListener('input', updateCalc)
 })
 updateCalc()
+onLandingLocaleChange(() => updateCalc())
 
-const DEMO_TICKET_KEY = 'agenda.demoTicket'
+/** ¿Te suena? — snap carousel dots + keyboard nudge */
+function initPainCarousel() {
+  const root = document.querySelector('[data-pain-carousel]')
+  const track = root?.querySelector('[data-pain-track]')
+  const dotsHost = root?.querySelector('[data-pain-dots]')
+  if (!(track instanceof HTMLElement) || !(dotsHost instanceof HTMLElement)) return
 
-async function ensureDemoTicket() {
-  try {
-    const existing = sessionStorage.getItem(DEMO_TICKET_KEY)
-    if (existing && existing.length > 20) {
-      // Probe ticket still valid (customer role is enough).
-      const probe = await fetch('/api/demo/session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticket: existing, role: 'customer' }),
-      })
-      if (probe.ok) return existing
-      sessionStorage.removeItem(DEMO_TICKET_KEY)
-    }
-  } catch {
-    /* mint below */
+  const slides = Array.from(track.querySelectorAll('.pain-slide'))
+  if (slides.length === 0) return
+
+  function refreshSlideLabels(dict) {
+    slides.forEach((slide, index) => {
+      if (!(slide instanceof HTMLElement)) return
+      slide.setAttribute(
+        'aria-label',
+        fillTemplate(dict.painSlideN, { n: index + 1, total: slides.length }),
+      )
+    })
   }
-  const res = await fetch('/api/demo/start', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: '{}',
+
+  const dots = slides.map((_, index) => {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = 'pain-carousel__dot'
+    btn.setAttribute('role', 'tab')
+    btn.dataset.painDot = String(index + 1)
+    btn.addEventListener('click', () => {
+      slides[index]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+    })
+    dotsHost.appendChild(btn)
+    return btn
   })
-  if (!res.ok) throw new Error('demo start failed')
-  const body = await res.json()
-  const ticket = String(body.ticket || '')
-  if (ticket.length < 20) throw new Error('demo ticket missing')
-  sessionStorage.setItem(DEMO_TICKET_KEY, ticket)
-  return ticket
+
+  function refreshDotLabels(dict) {
+    dots.forEach((dot, index) => {
+      dot.setAttribute(
+        'aria-label',
+        fillTemplate(dict.painCaseN, { n: index + 1, total: slides.length }),
+      )
+    })
+  }
+
+  function setActive(index) {
+    dots.forEach((dot, i) => {
+      const on = i === index
+      dot.classList.toggle('is-active', on)
+      dot.setAttribute('aria-selected', on ? 'true' : 'false')
+      dot.tabIndex = on ? 0 : -1
+    })
+  }
+
+  function nearestIndex() {
+    const mid = track.scrollLeft + track.clientWidth / 2
+    let best = 0
+    let bestDist = Infinity
+    slides.forEach((slide, i) => {
+      if (!(slide instanceof HTMLElement)) return
+      const center = slide.offsetLeft + slide.offsetWidth / 2
+      const dist = Math.abs(center - mid)
+      if (dist < bestDist) {
+        bestDist = dist
+        best = i
+      }
+    })
+    return best
+  }
+
+  let ticking = false
+  track.addEventListener(
+    'scroll',
+    () => {
+      if (ticking) return
+      ticking = true
+      requestAnimationFrame(() => {
+        setActive(nearestIndex())
+        ticking = false
+      })
+    },
+    { passive: true },
+  )
+
+  track.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    const next =
+      event.key === 'ArrowLeft'
+        ? Math.max(0, nearestIndex() - 1)
+        : Math.min(slides.length - 1, nearestIndex() + 1)
+    slides[next]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+  })
+
+  const dict = getLandingDict()
+  refreshSlideLabels(dict)
+  refreshDotLabels(dict)
+  onLandingLocaleChange((_, nextDict) => {
+    refreshSlideLabels(nextDict)
+    refreshDotLabels(nextDict)
+  })
+
+  setActive(0)
 }
 
-document.querySelectorAll('[data-demo-role]').forEach((el) => {
-  el.addEventListener('click', async (event) => {
-    event.preventDefault()
-    if (!(el instanceof HTMLAnchorElement)) return
-    const role = el.getAttribute('data-demo-role')
-    const path = role === 'customer' ? '/demo/cliente' : '/demo/negocio'
-    const label = el.textContent
-    el.setAttribute('aria-busy', 'true')
-    if (label) el.textContent = 'Preparando…'
-    try {
-      const ticket = await ensureDemoTicket()
-      window.location.assign(
-        `${path}#ticket=${encodeURIComponent(ticket)}`,
-      )
-    } catch {
-      window.location.assign(path)
-    } finally {
-      el.removeAttribute('aria-busy')
-      if (label) el.textContent = label
-    }
-  })
-})
+initPainCarousel()
 
 const form = document.querySelector('[data-lead-form]')
 const statusEl = document.querySelector('[data-lead-status]')
@@ -102,12 +179,13 @@ const statusEl = document.querySelector('[data-lead-status]')
 form?.addEventListener('submit', async (event) => {
   event.preventDefault()
   if (!(form instanceof HTMLFormElement) || !statusEl) return
+  const dict = getLandingDict()
 
   const data = new FormData(form)
   const consent = data.get('consent') === 'on'
   if (!consent) {
     statusEl.className = 'form-status is-error'
-    statusEl.textContent = 'Necesitamos tu consentimiento RGPD para enviarlo.'
+    statusEl.textContent = dict.leadNeedConsent
     return
   }
 
@@ -122,7 +200,7 @@ form?.addEventListener('submit', async (event) => {
   }
 
   statusEl.className = 'form-status'
-  statusEl.textContent = 'Enviando…'
+  statusEl.textContent = dict.leadSending
   const submit = form.querySelector('button[type="submit"]')
   if (submit instanceof HTMLButtonElement) submit.disabled = true
 
@@ -138,14 +216,13 @@ form?.addEventListener('submit', async (event) => {
     }
     form.reset()
     statusEl.className = 'form-status is-ok'
-    statusEl.textContent =
-      'Gracias. Te escribimos pronto para activar tu mes de prueba.'
+    statusEl.textContent = dict.leadThanks
   } catch (err) {
     statusEl.className = 'form-status is-error'
     statusEl.textContent =
       err instanceof Error && err.message === 'Too many requests'
-        ? 'Demasiados envíos. Prueba de nuevo en unos minutos.'
-        : 'No se pudo enviar. Revisa los datos o escríbenos a hola@gofio.app.'
+        ? dict.leadRateLimit
+        : dict.leadError
   } finally {
     if (submit instanceof HTMLButtonElement) submit.disabled = false
   }
