@@ -1,6 +1,11 @@
 import './styles.css'
 import { inject } from '@vercel/analytics'
-import { initLandingLocale } from './i18n.js'
+import {
+  fillTemplate,
+  getLandingDict,
+  initLandingLocale,
+  onLandingLocaleChange,
+} from './i18n.js'
 
 inject()
 initLandingLocale()
@@ -14,19 +19,10 @@ function setNavOpen(open) {
   if (!nav || !toggle) return
   nav.classList.toggle('is-open', open)
   toggle.setAttribute('aria-expanded', open ? 'true' : 'false')
-  const en = document.documentElement.lang === 'en'
+  const dict = getLandingDict()
   const dictKey = open ? 'navMenuClose' : 'navMenu'
   toggle.setAttribute('data-i18n-aria', dictKey)
-  toggle.setAttribute(
-    'aria-label',
-    open
-      ? en
-        ? 'Close menu'
-        : 'Cerrar menú'
-      : en
-        ? 'Open menu'
-        : 'Abrir menú',
-  )
+  toggle.setAttribute('aria-label', dict[dictKey])
 }
 
 toggle?.addEventListener('click', () => {
@@ -58,7 +54,8 @@ function updateCalc() {
   const lost = noShows * price + hours * hourly
   const out = document.querySelector('[data-calc-result]')
   if (out) {
-    out.textContent = new Intl.NumberFormat('es-ES', {
+    const locale = document.documentElement.lang === 'en' ? 'en-GB' : 'es-ES'
+    out.textContent = new Intl.NumberFormat(locale, {
       style: 'currency',
       currency: 'EUR',
       maximumFractionDigits: 0,
@@ -70,6 +67,7 @@ document.querySelectorAll('[data-calc] input').forEach((el) => {
   el.addEventListener('input', updateCalc)
 })
 updateCalc()
+onLandingLocaleChange(() => updateCalc())
 
 /** ¿Te suena? — snap carousel dots + keyboard nudge */
 function initPainCarousel() {
@@ -81,18 +79,37 @@ function initPainCarousel() {
   const slides = Array.from(track.querySelectorAll('.pain-slide'))
   if (slides.length === 0) return
 
+  function refreshSlideLabels(dict) {
+    slides.forEach((slide, index) => {
+      if (!(slide instanceof HTMLElement)) return
+      slide.setAttribute(
+        'aria-label',
+        fillTemplate(dict.painSlideN, { n: index + 1, total: slides.length }),
+      )
+    })
+  }
+
   const dots = slides.map((_, index) => {
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'pain-carousel__dot'
     btn.setAttribute('role', 'tab')
-    btn.setAttribute('aria-label', `Caso ${index + 1} de ${slides.length}`)
+    btn.dataset.painDot = String(index + 1)
     btn.addEventListener('click', () => {
       slides[index]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
     })
     dotsHost.appendChild(btn)
     return btn
   })
+
+  function refreshDotLabels(dict) {
+    dots.forEach((dot, index) => {
+      dot.setAttribute(
+        'aria-label',
+        fillTemplate(dict.painCaseN, { n: index + 1, total: slides.length }),
+      )
+    })
+  }
 
   function setActive(index) {
     dots.forEach((dot, i) => {
@@ -143,6 +160,14 @@ function initPainCarousel() {
     slides[next]?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
   })
 
+  const dict = getLandingDict()
+  refreshSlideLabels(dict)
+  refreshDotLabels(dict)
+  onLandingLocaleChange((_, nextDict) => {
+    refreshSlideLabels(nextDict)
+    refreshDotLabels(nextDict)
+  })
+
   setActive(0)
 }
 
@@ -154,12 +179,13 @@ const statusEl = document.querySelector('[data-lead-status]')
 form?.addEventListener('submit', async (event) => {
   event.preventDefault()
   if (!(form instanceof HTMLFormElement) || !statusEl) return
+  const dict = getLandingDict()
 
   const data = new FormData(form)
   const consent = data.get('consent') === 'on'
   if (!consent) {
     statusEl.className = 'form-status is-error'
-    statusEl.textContent = 'Necesitamos tu consentimiento RGPD para enviarlo.'
+    statusEl.textContent = dict.leadNeedConsent
     return
   }
 
@@ -174,7 +200,7 @@ form?.addEventListener('submit', async (event) => {
   }
 
   statusEl.className = 'form-status'
-  statusEl.textContent = 'Enviando…'
+  statusEl.textContent = dict.leadSending
   const submit = form.querySelector('button[type="submit"]')
   if (submit instanceof HTMLButtonElement) submit.disabled = true
 
@@ -190,14 +216,13 @@ form?.addEventListener('submit', async (event) => {
     }
     form.reset()
     statusEl.className = 'form-status is-ok'
-    statusEl.textContent =
-      'Gracias. Te escribimos pronto para activar tu mes de prueba.'
+    statusEl.textContent = dict.leadThanks
   } catch (err) {
     statusEl.className = 'form-status is-error'
     statusEl.textContent =
       err instanceof Error && err.message === 'Too many requests'
-        ? 'Demasiados envíos. Prueba de nuevo en unos minutos.'
-        : 'No se pudo enviar. Revisa los datos o escríbenos a hola@gofio.app.'
+        ? dict.leadRateLimit
+        : dict.leadError
   } finally {
     if (submit instanceof HTMLButtonElement) submit.disabled = false
   }

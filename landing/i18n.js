@@ -4,9 +4,11 @@ export const LANDING_LOCALE_KEY = 'agenda.locale'
 
 /** @typedef {'es' | 'en'} LandingLocale */
 
+/** @type {Record<LandingLocale, Record<string, string>>} */
 const copy = {
   es: {
     skip: 'Saltar al contenido',
+    navMain: 'Principal',
     navFeatures: 'Funciones',
     navHow: 'Cómo funciona',
     navPrice: 'Precio',
@@ -16,6 +18,7 @@ const copy = {
     navMenu: 'Abrir menú',
     navMenuClose: 'Cerrar menú',
     langLabel: 'Idioma',
+    docTitle: 'agenda — citas online con recordatorios WhatsApp para tu negocio',
     heroEyebrow: 'Para negocios de citas',
     heroTitle: 'Tu agenda llena. Tu teléfono en silencio.',
     heroLead:
@@ -24,9 +27,179 @@ const copy = {
     heroSecondary: 'Ver cómo funciona',
     heroFine: 'Prueba 30 días gratis · Sin tarjeta · Sin permanencia',
     stickyTrial: 'Prueba 30 días gratis',
+    stickyAria: 'Acción rápida',
+    painTitle: '¿Te suena?',
+    painLead: 'El día a día de quien vive de las citas — sin dramatizar, con hechos.',
+    painCarouselAria: 'Situaciones del día a día',
+    painCarouselRole: 'carrusel',
+    painHint: 'Desliza ←',
+    painDotsAria: 'Casos',
+    painCaseN: 'Caso {n} de {total}',
+    painSlideN: '{n} de {total}',
+    pain1Title: 'El teléfono suena mientras atiendes',
+    pain1Body:
+      'Cada llamada para «¿tienen hueco?» te saca del trabajo que sí facturas. Entre sesión y sesión acabas negociando horarios en vez de atender. Al final del día has facturado menos y contestado más.',
+    pain1Alt: 'Ilustración de una llamada interrumpiendo el trabajo',
+    pain2Title: 'Huecos vacíos por no-shows',
+    pain2Body:
+      'Una ausencia sin avisar es dinero y tiempo que no vuelven. Ese hueco ya no se rellena a última hora y el profesional se queda esperando. Sin un recordatorio automático, las ausencias se cuelan en la agenda cada semana.',
+    pain2Alt: 'Ilustración de un hueco vacío por no-show',
+    pain3Title: 'WhatsApp infinito',
+    pain3Body:
+      'Confirmar, reprogramar y recordar a mano no escala cuando creces. Los hilos se mezclan con mensajes personales y es fácil perder una confirmación. Cuando el equipo crece, el chat deja de ser una agenda fiable.',
+    pain3Alt: 'Ilustración de un chat de WhatsApp interminable',
+    pain4Title: 'Google Calendar no basta',
+    pain4Body:
+      'Gestionar Calendar por un lado y WhatsApp por otro invita a dobles reservas y huecos fantasma. Cada cambio hay que repetirlo en dos sitios — y alguien se entera tarde. No es una agenda de citas: es un calendario genérico que no cierra el círculo contigo y tu cliente.',
+    pain4Alt: 'Ilustración de Google Calendar y WhatsApp desincronizados',
+    calcTitle: 'Cuánto pierdes al mes',
+    calcLead: 'Una estimación orientativa a partir de ausencias y tiempo en el teléfono.',
+    calcNoshows: 'Ausencias sin avisar / mes',
+    calcPrice: 'Precio medio de una cita (€)',
+    calcHours: 'Horas al mes gestionando citas a mano',
+    calcHourly: 'Valor de tu hora de trabajo (€)',
+    calcEyebrow: 'Estimación',
+    calcCouldLose: 'Podrías estar dejando escapar',
+    calcNotice:
+      'Aviso: es una estimación educativa, no un cálculo financiero ni una promesa de ahorro. Úsala solo para pensar en tu caso.',
+    profTitle: 'Para tu negocio',
+    profLead:
+      'Pensado para equipos pequeños (1–5 profesionales). La demo pública será de fisioterapia; el producto no es solo para fisioterapeutas.',
+    prof1Title: 'Fisioterapia',
+    prof1Body: 'Tipos de cita, especialistas y huecos que el paciente reserva solo.',
+    prof2Title: 'Osteopatía',
+    prof2Body: 'Sesiones largas, recordatorios claros y menos idas y venidas por chat.',
+    prof3Title: 'Podología',
+    prof3Body: 'Agenda por profesional y control de huecos sin llamar entre pacientes.',
+    prof4Title: 'Nutrición',
+    prof4Body: 'Seguimientos y primeras visitas con duración distinta, bien visibles.',
+    prof5Title: 'Centros de estética',
+    prof5Body: 'Varios tratamientos y profesionales en una sola agenda compartida.',
+    prof6Title: 'Peluquerías y barberías',
+    prof6Body: 'Reserva online que respeta tu cadencia de huecos y tu equipo.',
+    prof7Title: 'Entrenadores personales',
+    prof7Body: 'Sesiones 1:1 sin perder la mañana confirmando por WhatsApp.',
+    prof8Title: 'Psicología',
+    prof8Body:
+      'Tus pacientes reservan y reciben su recordatorio sin que tengas que interrumpir una sesión.',
+    stepsTitle: 'Cómo funciona',
+    stepsLead: 'Cuatro pasos. Sin instalar apps raras en el móvil de tus clientes.',
+    step1Title: 'Configuras tu negocio',
+    step1Body: 'Horarios, profesionales, tipos de cita y precio base.',
+    step1Alt: 'Configuración de horarios, equipo y tipos de cita',
+    step2Title: 'Compartes tu enlace',
+    step2Body: 'Un enlace de reserva por estudio: /reserva/tu-negocio.',
+    step2Alt: 'Enlace de reserva y código QR para compartir',
+    step3Title: 'Ellos eligen hueco',
+    step3Body: 'Ven disponibilidad real y confirman en el móvil.',
+    step3Alt: 'Cliente eligiendo día y hora en el móvil',
+    step4Title: 'Reciben el recordatorio',
+    step4Body: 'WhatsApp o SMS antes de la cita para llegar — o cancelar a tiempo.',
+    step4Alt: 'Recordatorio de cita por WhatsApp',
+    featuresTitle: 'Todo lo que necesitas, sin ruido',
+    featuresLead: 'Una función por bloque. Prueba también la demo interactiva de Alisio.',
+    feature1Title: 'Reserva online clara',
+    feature1Body:
+      'El cliente ve días y horas disponibles según tu cadencia. Tú dejas de negociar huecos mensaje a mensaje.',
+    feature1Alt: 'Pantalla de reserva online en el móvil',
+    feature2Title: 'Agenda del negocio',
+    feature2Body:
+      'Vista del día para el dueño: citas, huecos libres y cambios sin pelearte con una hoja de cálculo.',
+    feature2Alt: 'Agenda del dueño en el móvil',
+    feature3Title: 'Recordatorios WhatsApp y SMS',
+    feature3Body:
+      'Menos ausencias porque el recordatorio sale solo. Antes del lanzamiento público, los recordatorios deben estar operativos de verdad.',
+    feature3Alt: 'Ejemplo de recordatorio de cita',
+    feature4Title: 'Tipos de cita y equipo',
+    feature4Body:
+      'Duración, precio y profesionales por tipo de servicio. Hasta 5 en el plan estándar.',
+    feature4Alt: 'Tipos de cita en ajustes',
+    demoTitle: 'Prueba la demo',
+    demoLead:
+      'Entra en Fisioterapia Alisio: un sandbox con citas, especialistas y lista de espera. Cada visita crea su propia copia (24 h). En la siguiente pantalla eliges si pruebas como cliente o como negocio.',
+    demoCta: 'Entrar en la demo',
+    compareTitle: 'Papel, WhatsApp… o agenda',
+    compareLead: 'Sin nombrar a la competencia. Solo lo que cambia en el día a día.',
+    compareColSituation: 'Situación',
+    compareColPaper: 'Papel / Excel',
+    compareColWa: 'Solo WhatsApp',
+    compareColAgenda: 'agenda',
+    compareR1c1: 'Reservar un hueco',
+    compareR1c2: 'Llamada o mensaje',
+    compareR1c3: 'Ida y vuelta en el chat',
+    compareR1c4: 'El cliente elige solo',
+    compareR2c1: 'Recordatorios',
+    compareR2c2: 'Manual o ninguno',
+    compareR2c3: 'Los escribes tú',
+    compareR2c4: 'WhatsApp / SMS automáticos',
+    compareR3c1: 'Varios profesionales',
+    compareR3c2: 'Fácil equivocarse',
+    compareR3c3: 'Caos de hilos',
+    compareR3c4: 'Agenda por persona',
+    compareR4c1: 'Cambios de última hora',
+    compareR4c2: 'Borrón y cuenta nueva',
+    compareR4c3: 'Otro mensaje más',
+    compareR4c4: 'Se ve al momento',
+    priceTitle: 'Precio simple',
+    priceLead: 'Un plan. Sin sorpresas en la letra pequeña de marketing.',
+    priceEyebrow: 'Plan estudio',
+    priceAmountSuffix: '/ mes · IGIC no incluido',
+    priceLi1: 'Hasta 5 profesionales',
+    priceLi2: 'Reserva online con tu enlace',
+    priceLi3: 'Recordatorios WhatsApp y SMS',
+    priceLi4: 'Tipos de cita, horarios y lista de espera',
+    priceUpsell: '¿Más de 5 profesionales? Escríbenos',
+    priceCta: 'Empezar prueba gratis',
+    trialTitle: 'Prueba 30 días gratis',
+    trialLead:
+      'Prueba 30 días gratis · Sin tarjeta · Sin permanencia. Crea tu cuenta ahora: verificamos móvil y email, y te dejamos la agenda lista con servicios de ejemplo.',
+    trialCta: 'Quiero 30 días gratis',
+    faqTitle: 'Preguntas frecuentes',
+    faq1Q: '¿Funciona para mi profesión?',
+    faq1A:
+      'Sí. Está pensado para negocios de citas con 1 a 5 profesionales: fisioterapia, osteopatía, podología, nutrición, estética, peluquerías y barberías, entrenadores personales, psicología y oficios parecidos.',
+    faq2Q: '¿Cuánto cuesta?',
+    faq2A:
+      '29 € al mes (IGIC no incluido), hasta 5 profesionales. Si necesitas más, escríbenos.',
+    faq3Q: '¿Hay que poner tarjeta para la prueba?',
+    faq3A: 'Prueba 30 días gratis · Sin tarjeta · Sin permanencia.',
+    faq4Q: '¿Los clientes necesitan instalar una app?',
+    faq4A: 'No. Reservan desde el navegador del móvil con tu enlace.',
+    faq5Q: '¿Cuándo puedo ver la demo?',
+    faq5A:
+      'Ya puedes probar Fisioterapia Alisio: usa «Probar como negocio» o «Probar como cliente». El mismo navegador reutiliza el sandbox (24 h).',
+    contactTitle: 'Habla con nosotros',
+    contactLead: '¿Dudas o necesitas más de 5 profesionales?',
+    contactTrialLink: 'Empieza la prueba gratis',
+    leadName: 'Nombre',
+    leadEmail: 'Email',
+    leadPhone: 'Teléfono',
+    leadBusiness: 'Negocio',
+    leadProfession: 'Profesión',
+    leadProfessionPh: 'Ej. psicología, estética…',
+    leadMessage: 'Mensaje',
+    consentBefore: 'He leído la',
+    consentPrivacy: 'política de privacidad',
+    consentMid: ' y consiento que ',
+    consentAfter:
+      ' trate mis datos para responder a esta solicitud y activar la prueba. *',
+    leadSubmit: 'Enviar y pedir prueba',
+    leadNeedConsent: 'Necesitamos tu consentimiento RGPD para enviarlo.',
+    leadSending: 'Enviando…',
+    leadThanks: 'Gracias. Te escribimos pronto para activar tu mes de prueba.',
+    leadRateLimit: 'Demasiados envíos. Prueba de nuevo en unos minutos.',
+    leadError: 'No se pudo enviar. Revisa los datos o escríbenos a hola@gofio.app.',
+    footerTaxId: 'NIF',
+    footerProvisional: 'Datos societarios provisionales hasta el lanzamiento público.',
+    footerLegalNav: 'Legal',
+    footerLegal: 'Aviso legal',
+    footerPrivacy: 'Privacidad',
+    footerCookies: 'Cookies',
+    footerTerms: 'Términos',
   },
   en: {
     skip: 'Skip to content',
+    navMain: 'Main',
     navFeatures: 'Features',
     navHow: 'How it works',
     navPrice: 'Pricing',
@@ -36,6 +209,7 @@ const copy = {
     navMenu: 'Open menu',
     navMenuClose: 'Close menu',
     langLabel: 'Language',
+    docTitle: 'agenda — online appointments with WhatsApp reminders for your business',
     heroEyebrow: 'For appointment businesses',
     heroTitle: 'A full calendar. A quiet phone.',
     heroLead:
@@ -44,6 +218,175 @@ const copy = {
     heroSecondary: 'See how it works',
     heroFine: 'Try 30 days free · No card · No lock-in',
     stickyTrial: 'Try 30 days free',
+    stickyAria: 'Quick action',
+    painTitle: 'Sound familiar?',
+    painLead: 'Day-to-day life when you live on appointments — straight facts, no drama.',
+    painCarouselAria: 'Everyday situations',
+    painCarouselRole: 'carousel',
+    painHint: 'Swipe ←',
+    painDotsAria: 'Cases',
+    painCaseN: 'Case {n} of {total}',
+    painSlideN: '{n} of {total}',
+    pain1Title: 'The phone rings while you are with a client',
+    pain1Body:
+      'Every “any openings?” call pulls you out of billable work. Between sessions you end up negotiating times instead of treating. By the end of the day you have billed less and answered more.',
+    pain1Alt: 'Illustration of a call interrupting work',
+    pain2Title: 'Empty slots from no-shows',
+    pain2Body:
+      'A no-show without notice is money and time you do not get back. That slot will not refill at the last minute, and the pro is left waiting. Without an automatic reminder, gaps sneak into the calendar every week.',
+    pain2Alt: 'Illustration of an empty slot from a no-show',
+    pain3Title: 'Endless WhatsApp',
+    pain3Body:
+      'Confirming, rescheduling and reminding by hand does not scale as you grow. Threads mix with personal chats and it is easy to miss a confirmation. When the team grows, chat stops being a reliable calendar.',
+    pain3Alt: 'Illustration of an endless WhatsApp chat',
+    pain4Title: 'Google Calendar is not enough',
+    pain4Body:
+      'Managing Calendar on one side and WhatsApp on the other invites double bookings and ghost slots. Every change has to be repeated in two places — and someone finds out late. It is not an appointment book: it is a generic calendar that never closes the loop with you and your client.',
+    pain4Alt: 'Illustration of Google Calendar and WhatsApp out of sync',
+    calcTitle: 'What you lose each month',
+    calcLead: 'A rough estimate from no-shows and time spent on the phone.',
+    calcNoshows: 'No-shows / month',
+    calcPrice: 'Average appointment price (€)',
+    calcHours: 'Hours per month managing bookings by hand',
+    calcHourly: 'Value of your working hour (€)',
+    calcEyebrow: 'Estimate',
+    calcCouldLose: 'You could be leaving on the table',
+    calcNotice:
+      'Note: this is an educational estimate, not a financial calculation or a savings promise. Use it only to think through your case.',
+    profTitle: 'Built for your business',
+    profLead:
+      'Made for small teams (1–5 professionals). The public demo is a physio studio; the product is not physio-only.',
+    prof1Title: 'Physiotherapy',
+    prof1Body: 'Appointment types, specialists and slots patients book themselves.',
+    prof2Title: 'Osteopathy',
+    prof2Body: 'Longer sessions, clear reminders and fewer back-and-forth chats.',
+    prof3Title: 'Podiatry',
+    prof3Body: 'Per-pro calendars and slot control without calling between patients.',
+    prof4Title: 'Nutrition',
+    prof4Body: 'Follow-ups and first visits with different lengths, clearly shown.',
+    prof5Title: 'Beauty studios',
+    prof5Body: 'Several treatments and pros on one shared calendar.',
+    prof6Title: 'Hair salons & barbers',
+    prof6Body: 'Online booking that respects your slot cadence and your team.',
+    prof7Title: 'Personal trainers',
+    prof7Body: '1:1 sessions without losing the morning confirming on WhatsApp.',
+    prof8Title: 'Psychology',
+    prof8Body:
+      'Clients book and get their reminder without you interrupting a session.',
+    stepsTitle: 'How it works',
+    stepsLead: 'Four steps. No odd apps on your clients’ phones.',
+    step1Title: 'Set up your business',
+    step1Body: 'Hours, professionals, appointment types and base price.',
+    step1Alt: 'Setup of hours, team and appointment types',
+    step2Title: 'Share your link',
+    step2Body: 'One booking link per studio: /reserva/your-business.',
+    step2Alt: 'Booking link and QR code to share',
+    step3Title: 'They pick a slot',
+    step3Body: 'They see real availability and confirm on mobile.',
+    step3Alt: 'Client picking day and time on a phone',
+    step4Title: 'They get the reminder',
+    step4Body: 'WhatsApp or SMS before the appointment — so they show up or cancel in time.',
+    step4Alt: 'Appointment reminder on WhatsApp',
+    featuresTitle: 'Everything you need, without the noise',
+    featuresLead: 'One job per block. Also try the interactive Alisio demo.',
+    feature1Title: 'Clear online booking',
+    feature1Body:
+      'Clients see available days and times for your cadence. You stop negotiating slots message by message.',
+    feature1Alt: 'Online booking screen on a phone',
+    feature2Title: 'Business agenda',
+    feature2Body:
+      'Day view for the owner: appointments, free slots and changes without fighting a spreadsheet.',
+    feature2Alt: 'Owner agenda on a phone',
+    feature3Title: 'WhatsApp and SMS reminders',
+    feature3Body:
+      'Fewer no-shows because the reminder goes out on its own. Before public launch, reminders must work for real.',
+    feature3Alt: 'Example appointment reminder',
+    feature4Title: 'Appointment types and team',
+    feature4Body:
+      'Duration, price and professionals per service type. Up to 5 on the standard plan.',
+    feature4Alt: 'Appointment types in settings',
+    demoTitle: 'Try the demo',
+    demoLead:
+      'Open Fisioterapia Alisio: a sandbox with appointments, specialists and a waiting list. Each visit creates its own copy (24 h). On the next screen you choose client or business.',
+    demoCta: 'Enter the demo',
+    compareTitle: 'Paper, WhatsApp… or agenda',
+    compareLead: 'No naming competitors. Just what changes day to day.',
+    compareColSituation: 'Situation',
+    compareColPaper: 'Paper / Excel',
+    compareColWa: 'WhatsApp only',
+    compareColAgenda: 'agenda',
+    compareR1c1: 'Book a slot',
+    compareR1c2: 'Call or message',
+    compareR1c3: 'Back and forth in chat',
+    compareR1c4: 'Client picks themselves',
+    compareR2c1: 'Reminders',
+    compareR2c2: 'Manual or none',
+    compareR2c3: 'You type them',
+    compareR2c4: 'Automatic WhatsApp / SMS',
+    compareR3c1: 'Several professionals',
+    compareR3c2: 'Easy to mix up',
+    compareR3c3: 'Thread chaos',
+    compareR3c4: 'Calendar per person',
+    compareR4c1: 'Last-minute changes',
+    compareR4c2: 'Scratch and start over',
+    compareR4c3: 'Yet another message',
+    compareR4c4: 'Visible right away',
+    priceTitle: 'Simple pricing',
+    priceLead: 'One plan. No surprises in the fine print.',
+    priceEyebrow: 'Studio plan',
+    priceAmountSuffix: '/ month · IGIC not included',
+    priceLi1: 'Up to 5 professionals',
+    priceLi2: 'Online booking with your link',
+    priceLi3: 'WhatsApp and SMS reminders',
+    priceLi4: 'Appointment types, hours and waiting list',
+    priceUpsell: 'More than 5 professionals? Write to us',
+    priceCta: 'Start free trial',
+    trialTitle: 'Try 30 days free',
+    trialLead:
+      'Try 30 days free · No card · No lock-in. Create your account now: we verify phone and email, and leave your agenda ready with sample services.',
+    trialCta: 'I want 30 days free',
+    faqTitle: 'Frequently asked questions',
+    faq1Q: 'Does it work for my profession?',
+    faq1A:
+      'Yes. It is built for appointment businesses with 1 to 5 professionals: physiotherapy, osteopathy, podiatry, nutrition, beauty, hair salons and barbers, personal trainers, psychology and similar trades.',
+    faq2Q: 'How much does it cost?',
+    faq2A:
+      '€29 per month (IGIC not included), up to 5 professionals. Need more? Write to us.',
+    faq3Q: 'Do I need a card for the trial?',
+    faq3A: 'Try 30 days free · No card · No lock-in.',
+    faq4Q: 'Do clients need to install an app?',
+    faq4A: 'No. They book from the mobile browser with your link.',
+    faq5Q: 'When can I see the demo?',
+    faq5A:
+      'You can try Fisioterapia Alisio now: use “Try as business” or “Try as client”. The same browser reuses the sandbox (24 h).',
+    contactTitle: 'Talk to us',
+    contactLead: 'Questions, or need more than 5 professionals?',
+    contactTrialLink: 'Start the free trial',
+    leadName: 'Name',
+    leadEmail: 'Email',
+    leadPhone: 'Phone',
+    leadBusiness: 'Business',
+    leadProfession: 'Profession',
+    leadProfessionPh: 'e.g. psychology, beauty…',
+    leadMessage: 'Message',
+    consentBefore: 'I have read the',
+    consentPrivacy: 'privacy policy',
+    consentMid: ' and I consent that ',
+    consentAfter:
+      ' processes my data to reply to this request and start the trial. *',
+    leadSubmit: 'Send and request a trial',
+    leadNeedConsent: 'We need your GDPR consent to send this.',
+    leadSending: 'Sending…',
+    leadThanks: 'Thanks. We will write soon to activate your trial month.',
+    leadRateLimit: 'Too many submissions. Try again in a few minutes.',
+    leadError: 'Could not send. Check the details or email hola@gofio.app.',
+    footerTaxId: 'Tax ID',
+    footerProvisional: 'Provisional company details until public launch.',
+    footerLegalNav: 'Legal',
+    footerLegal: 'Legal notice',
+    footerPrivacy: 'Privacy',
+    footerCookies: 'Cookies',
+    footerTerms: 'Terms',
   },
 }
 
@@ -67,10 +410,40 @@ export function writeLandingLocale(locale) {
   }
 }
 
+/** @returns {LandingLocale} */
+export function currentLandingLocale() {
+  return document.documentElement.lang === 'en' ? 'en' : 'es'
+}
+
+/** @param {LandingLocale} [locale] */
+export function getLandingDict(locale) {
+  const loc = locale || currentLandingLocale()
+  return copy[loc] || copy.es
+}
+
+/** @type {Array<(locale: LandingLocale, dict: Record<string, string>) => void>} */
+const localeListeners = []
+
+/** @param {(locale: LandingLocale, dict: Record<string, string>) => void} fn */
+export function onLandingLocaleChange(fn) {
+  localeListeners.push(fn)
+}
+
+/**
+ * @param {string} template
+ * @param {Record<string, string | number>} vars
+ */
+export function fillTemplate(template, vars) {
+  return template.replace(/\{(\w+)\}/g, (_, key) =>
+    vars[key] == null ? '' : String(vars[key]),
+  )
+}
+
 /** @param {LandingLocale} locale */
 export function applyLandingLocale(locale) {
   const dict = copy[locale] || copy.es
   document.documentElement.lang = locale
+  if (dict.docTitle) document.title = dict.docTitle
 
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n')
@@ -84,6 +457,24 @@ export function applyLandingLocale(locale) {
     el.setAttribute('aria-label', dict[key])
   })
 
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-placeholder')
+    if (!key || !(key in dict)) return
+    el.setAttribute('placeholder', dict[key])
+  })
+
+  document.querySelectorAll('[data-i18n-alt]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-alt')
+    if (!key || !(key in dict)) return
+    el.setAttribute('alt', dict[key])
+  })
+
+  document.querySelectorAll('[data-i18n-roledescription]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-roledescription')
+    if (!key || !(key in dict)) return
+    el.setAttribute('aria-roledescription', dict[key])
+  })
+
   const group = document.querySelector('[data-landing-lang]')
   if (group) {
     group.setAttribute('aria-label', dict.langLabel)
@@ -94,6 +485,16 @@ export function applyLandingLocale(locale) {
       btn.setAttribute('aria-pressed', on ? 'true' : 'false')
     })
   }
+
+  const navOpen = document.querySelector('[data-nav]')?.classList.contains('is-open')
+  const toggle = document.querySelector('[data-nav-toggle]')
+  if (toggle instanceof HTMLElement) {
+    const key = navOpen ? 'navMenuClose' : 'navMenu'
+    toggle.setAttribute('data-i18n-aria', key)
+    toggle.setAttribute('aria-label', dict[key])
+  }
+
+  for (const fn of localeListeners) fn(locale, dict)
 }
 
 export function initLandingLocale() {
