@@ -908,15 +908,18 @@ a {
 }
 
 .feature {
-  display: grid;
-  gap: 1.5rem;
+  --feature-gutter: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--feature-gutter);
   align-items: center;
   padding: 2.5rem 0;
 }
 
 .feature__copy {
   min-width: 0;
-  max-width: 36rem;
+  width: 100%;
+  max-width: 40rem;
 }
 
 .feature__copy h3 {
@@ -1282,31 +1285,31 @@ form[data-lead-form].card .btn[type='submit'] {
     max-width: 480px;
   }
 
+  /* Equal gutters: left-of-text = text↔phone = right-of-phone */
   .feature {
-    grid-template-columns: minmax(0, 1.15fr) auto;
-    gap: 1.75rem 2rem;
+    --feature-gutter: clamp(1.75rem, 4vw, 2.75rem);
+    flex-direction: row;
     justify-content: center;
-    column-gap: clamp(1.5rem, 3vw, 2.25rem);
+    align-items: center;
+    gap: var(--feature-gutter);
+    padding-inline: var(--feature-gutter);
   }
 
   .feature--flip {
-    grid-template-columns: auto minmax(0, 1.15fr);
-  }
-
-  .feature--flip .feature__copy {
-    order: 2;
-  }
-
-  .feature--flip .phone {
-    order: 1;
+    flex-direction: row-reverse;
   }
 
   .feature .phone {
-    width: min(340px, 100%);
+    flex: 0 0 auto;
+    width: min(340px, 36%);
+    margin-inline: 0;
   }
 
   .feature__copy {
-    max-width: none;
+    flex: 1 1 0;
+    width: auto;
+    /* Almost 2× the old ~28rem desktop cap */
+    max-width: min(52rem, 100%);
   }
 
   .calc {
