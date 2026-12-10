@@ -51,7 +51,8 @@ export function cadenceFromAvailabilityRaw(raw: unknown): AvailabilityCadence {
 
 /**
  * Persist template + cadence in one JSON blob (no DB column).
- * `normalizeAvailabilityTemplate` ignores the extra `cadence` key.
+ * Server also stores allowCancelWithin24h + waitingList on the same blob;
+ * client saves go through the API which preserves those keys.
  */
 export function packAvailability(
   template: AvailabilityTemplate,

@@ -41,7 +41,12 @@ import { Toast } from './Toast'
 /** Placeholder only — never a real token; keeps the password field non-empty when saved. */
 const ACCESS_TOKEN_MASK = '************'
 
-type SettingsPanel = 'hub' | 'business' | 'hoursSpecialists' | 'bookings'
+type SettingsPanel =
+  | 'hub'
+  | 'business'
+  | 'hoursSpecialists'
+  | 'bookings'
+  | 'cancellations'
 
 const SETTINGS_HUB_ITEMS: {
   id: Exclude<SettingsPanel, 'hub'>
@@ -62,6 +67,11 @@ const SETTINGS_HUB_ITEMS: {
     id: 'bookings',
     title: 'settingsSectionBookings',
     help: 'settingsSectionBookingsHelp',
+  },
+  {
+    id: 'cancellations',
+    title: 'settingsSectionCancellations',
+    help: 'settingsSectionCancellationsHelp',
   },
 ]
 
@@ -130,6 +140,9 @@ export function BusinessSettings({
           DEFAULT_SLOT_START_INTERVAL_MINUTES,
       ),
     )
+  const [allowCancelWithin24h, setAllowCancelWithin24h] = useState(
+    () => business.allowCancelWithin24h === true,
+  )
   const [closedDaysRevision, setClosedDaysRevision] = useState(0)
   const [panel, setPanel] = useState<SettingsPanel>('hub')
 
@@ -169,6 +182,10 @@ export function BusinessSettings({
       ),
     )
   }, [business.slotStartIntervalMinutes])
+
+  useEffect(() => {
+    setAllowCancelWithin24h(business.allowCancelWithin24h === true)
+  }, [business.allowCancelWithin24h])
 
   const whatsappLocked =
     !whatsappEditing && Boolean(phoneNumberId && hasAccessToken)
@@ -304,6 +321,20 @@ export function BusinessSettings({
       setSlotStartInterval(
         normalizeSlotStartInterval(business.slotStartIntervalMinutes),
       )
+    }
+  }
+
+  async function chooseAllowCancelWithin24h(next: boolean) {
+    setAllowCancelWithin24h(next)
+    try {
+      const result = await updateBusinessProfile({
+        allowCancelWithin24h: next,
+      })
+      setAllowCancelWithin24h(result.business.allowCancelWithin24h === true)
+      onBusinessUpdated(result.token, result.session, result.business)
+      flashSaved()
+    } catch {
+      setAllowCancelWithin24h(business.allowCancelWithin24h === true)
     }
   }
 
@@ -969,6 +1000,44 @@ export function BusinessSettings({
                 {t('saveDefaultPrice')}
               </button>
             </form>
+          </section>
+        </div>
+      ) : null}
+
+      {panel === 'cancellations' ? (
+        <div className="settings-section slide-up">
+          <section className="panel">
+            <h3>{t('settingsSectionCancellations')}</h3>
+            <p className="muted">{t('allowCancelWithin24hHelp')}</p>
+            <p>
+              <strong>{t('allowCancelWithin24h')}</strong>
+            </p>
+            <div
+              className="availability-step"
+              role="group"
+              aria-label={t('allowCancelWithin24h')}
+            >
+              <button
+                type="button"
+                className={`day-full-toggle day-full-toggle--business ${
+                  allowCancelWithin24h ? 'is-on' : 'is-off'
+                }`}
+                aria-pressed={allowCancelWithin24h}
+                onClick={() => void chooseAllowCancelWithin24h(true)}
+              >
+                {t('allowCancelWithin24hOn')}
+              </button>
+              <button
+                type="button"
+                className={`day-full-toggle day-full-toggle--business ${
+                  !allowCancelWithin24h ? 'is-on' : 'is-off'
+                }`}
+                aria-pressed={!allowCancelWithin24h}
+                onClick={() => void chooseAllowCancelWithin24h(false)}
+              >
+                {t('allowCancelWithin24hOff')}
+              </button>
+            </div>
           </section>
         </div>
       ) : null}

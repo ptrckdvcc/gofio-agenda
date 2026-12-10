@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
+  addToMyWaitingList,
   deleteAppointment,
+  getMyWaitingList,
   listAppointments,
+  listBusinessCustomers,
   listMySpecialists,
+  removeFromMyWaitingList,
   rescheduleAppointment,
+  type BusinessCustomer,
   type PublicBusiness,
+  type WaitingListEntry,
 } from '../lib/api'
 import {
   dayLabel,
@@ -66,8 +73,23 @@ export function BusinessHome({
   )
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState('')
+  const [waitingList, setWaitingList] = useState<WaitingListEntry[]>([])
+  const [customers, setCustomers] = useState<BusinessCustomer[]>([])
+  const [waitingCustomerId, setWaitingCustomerId] = useState('')
+  const [waitingName, setWaitingName] = useState('')
+  const [waitingPhone, setWaitingPhone] = useState('')
+  const [waitingBusy, setWaitingBusy] = useState(false)
 
   const hasSpecialists = specialists.length > 0
+
+  async function refreshWaitingList() {
+    const [list, known] = await Promise.all([
+      getMyWaitingList(),
+      listBusinessCustomers().catch(() => ({ customers: [] as BusinessCustomer[] })),
+    ])
+    setWaitingList(list.entries)
+    setCustomers(known.customers)
+  }
 
   async function refresh() {
     const result = await listAppointments()
@@ -76,6 +98,9 @@ export function BusinessHome({
         `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`),
       ),
     )
+    await refreshWaitingList().catch(() => {
+      setWaitingList([])
+    })
   }
 
   useEffect(() => {
@@ -171,6 +196,61 @@ export function BusinessHome({
     setPendingCancel(null)
     await deleteAppointment(id)
     await refresh()
+  }
+
+  const waitingCustomerOptions = useMemo(() => {
+    const onList = new Set(waitingList.map((entry) => entry.customerId))
+    return customers.filter((item) => !onList.has(item.id))
+  }, [customers, waitingList])
+
+  async function handleAddWaitingList(e: FormEvent) {
+    e.preventDefault()
+    if (waitingBusy) return
+    const payload = waitingCustomerId
+      ? { customerId: waitingCustomerId }
+      : {
+          name: waitingName.trim(),
+          phone: waitingPhone.trim(),
+        }
+    if (
+      !('customerId' in payload) &&
+      (payload.name.length < 2 || payload.phone.length < 8)
+    ) {
+      showToast(t('enterName'))
+      return
+    }
+    setWaitingBusy(true)
+    try {
+      const result = await addToMyWaitingList(payload)
+      setWaitingList(result.entries)
+      setWaitingCustomerId('')
+      setWaitingName('')
+      setWaitingPhone('')
+      showToast(t('waitingListAdded'))
+      await listBusinessCustomers()
+        .then((known) => setCustomers(known.customers))
+        .catch(() => undefined)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      showToast(message || t('waitingListAdd'))
+    } finally {
+      setWaitingBusy(false)
+    }
+  }
+
+  async function handleRemoveWaitingList(customerId: string) {
+    if (waitingBusy) return
+    setWaitingBusy(true)
+    try {
+      const result = await removeFromMyWaitingList(customerId)
+      setWaitingList(result.entries)
+      showToast(t('waitingListRemoved'))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      showToast(message || t('waitingListRemove'))
+    } finally {
+      setWaitingBusy(false)
+    }
   }
 
   function renderListActions(apt: Appointment) {
@@ -311,6 +391,100 @@ export function BusinessHome({
         appointments={appointments}
         onChanged={refresh}
       />
+
+      <section className="panel slide-up waiting-list-admin">
+        <h2>{t('waitingList')}</h2>
+        <p className="muted">{t('waitingListHelp')}</p>
+        {waitingList.length === 0 ? (
+          <p className="muted empty-state">{t('waitingListEmpty')}</p>
+        ) : (
+          <ul className="apt-list">
+            {waitingList.map((entry) => (
+              <li key={entry.customerId}>
+                <div className="waiting-list-admin__row">
+                  <div>
+                    <strong>{entry.name}</strong>
+                    <span>{entry.phone}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="linkish"
+                    disabled={waitingBusy}
+                    onClick={() => void handleRemoveWaitingList(entry.customerId)}
+                  >
+                    {t('waitingListRemove')}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form
+          className="waiting-list-admin__add"
+          onSubmit={(e) => void handleAddWaitingList(e)}
+        >
+          {waitingCustomerOptions.length > 0 ? (
+            <label className="field">
+              <span>{t('waitingListAdd')}</span>
+              <select
+                value={waitingCustomerId}
+                disabled={waitingBusy}
+                onChange={(e) => {
+                  setWaitingCustomerId(e.target.value)
+                  if (e.target.value) {
+                    setWaitingName('')
+                    setWaitingPhone('')
+                  }
+                }}
+              >
+                <option value="" />
+                {waitingCustomerOptions.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} · {item.phone}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {!waitingCustomerId ? (
+            <>
+              <label className="field">
+                <span>{t('fullName')}</span>
+                <input
+                  type="text"
+                  autoComplete="name"
+                  value={waitingName}
+                  disabled={waitingBusy}
+                  onChange={(e) => setWaitingName(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>{t('phone')}</span>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  value={waitingPhone}
+                  disabled={waitingBusy}
+                  onChange={(e) => setWaitingPhone(e.target.value)}
+                />
+              </label>
+            </>
+          ) : null}
+          <button
+            type="submit"
+            className="btn btn--primary"
+            disabled={
+              waitingBusy ||
+              (!waitingCustomerId &&
+                (waitingName.trim().length < 2 ||
+                  waitingPhone.trim().length < 8))
+            }
+          >
+            {t('waitingListAdd')}
+          </button>
+        </form>
+      </section>
 
       <BottomSheet
         open={Boolean(editingSpecialist && hasSpecialists)}

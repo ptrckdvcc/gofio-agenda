@@ -29,6 +29,16 @@ import {
   DEFAULT_AVAILABILITY_CADENCE,
 } from './availability.js'
 import {
+  addToWaitingList,
+  customerOnWaitingList,
+  isWithinCancelBlockWindow,
+  mergeBusinessSettings,
+  packAvailabilityWithSettings,
+  readBusinessSettings,
+  removeFromWaitingList,
+  type BusinessSettings,
+} from './businessSettings.js'
+import {
   DEFAULT_OPENING_HOURS,
   normalizeOpeningHours,
   type OpeningHours,
@@ -326,6 +336,7 @@ function publicBusiness(
     business.availability,
     business.openingHours ?? DEFAULT_OPENING_HOURS,
   )
+  const settings = readBusinessSettings(business.availability)
   return {
     id: business.id,
     name: business.name,
@@ -339,6 +350,8 @@ function publicBusiness(
     ),
     availability: template,
     availabilityCadence: cadenceFromAvailabilityRaw(business.availability),
+    /** Default false: customers blocked from cancel in last 24h. */
+    allowCancelWithin24h: settings.allowCancelWithin24h,
     specialists: specialists.map(publicSpecialist),
     maxUpcomingAppointments: clampMaxUpcoming(
       business.maxUpcomingAppointments ?? MIN_UPCOMING_APPOINTMENTS,
@@ -350,6 +363,44 @@ function publicBusiness(
     ),
     ...publicClosedDays(business),
   }
+}
+
+async function persistBusinessSettings(
+  businessId: string,
+  previous: { availability: unknown; openingHours: unknown },
+  nextSettings: BusinessSettings,
+) {
+  const packed = packAvailabilityWithSettings(
+    previous.availability,
+    previous.openingHours,
+    nextSettings,
+  )
+  await prisma.business.update({
+    where: { id: businessId },
+    data: { availability: packed },
+  })
+  return nextSettings
+}
+
+/** Drop customer from waiting list after a cita is created (customer or owner). */
+async function autoRemoveFromWaitingList(
+  businessId: string,
+  customerId: string | null | undefined,
+) {
+  if (!customerId) return
+  const business = await prisma.business.findUnique({
+    where: { id: businessId },
+    select: { availability: true, openingHours: true },
+  })
+  if (!business) return
+  const settings = readBusinessSettings(business.availability)
+  if (!customerOnWaitingList(settings, customerId)) return
+  await persistBusinessSettings(
+    businessId,
+    business,
+    removeFromWaitingList(settings, customerId),
+  )
+  // TODO(whatsapp): notify waiting-list updates when WhatsApp send is wired.
 }
 
 async function loadPublicBusiness(businessId: string) {
@@ -390,6 +441,7 @@ app.get('/api/business/public', async (_req, res) => {
       openingHours: DEFAULT_OPENING_HOURS,
       availability: template,
       availabilityCadence: DEFAULT_AVAILABILITY_CADENCE,
+      allowCancelWithin24h: false,
       specialists: [],
       maxUpcomingAppointments: MIN_UPCOMING_APPOINTMENTS,
       defaultPriceCents: null,
@@ -434,6 +486,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
       defaultPriceCents: optionalPriceCents,
       slotStartIntervalMinutes: z.number().int().optional(),
       availabilityCadence: z.enum(['weekly', 'biweekly']).optional(),
+      allowCancelWithin24h: z.boolean().optional(),
     })
     .safeParse(req.body)
   if (!body.success) {
@@ -492,6 +545,12 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
       : null
   const switchingToWeekly =
     nextCadence === 'weekly' && currentCadence !== 'weekly'
+  const settingsPatch =
+    body.data.allowCancelWithin24h !== undefined
+      ? mergeBusinessSettings(readBusinessSettings(current.availability), {
+          allowCancelWithin24h: body.data.allowCancelWithin24h,
+        })
+      : null
   if (nextCadence) {
     let template = normalizeAvailabilityTemplate(
       current.availability,
@@ -501,7 +560,17 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
       template = syncTemplateToWeekly(template)
       data.openingHours = openingHoursFromTemplate(template)
     }
-    data.availability = packAvailability(template, nextCadence)
+    data.availability = packAvailability(
+      template,
+      nextCadence,
+      settingsPatch ?? current.availability,
+    )
+  } else if (settingsPatch) {
+    data.availability = packAvailabilityWithSettings(
+      current.availability,
+      current.openingHours,
+      settingsPatch,
+    )
   }
   try {
     if (switchingToWeekly) {
@@ -1018,7 +1087,7 @@ app.put('/api/business/me/availability', requireBusiness, async (req, res) => {
   if (cadence === 'weekly') {
     template = syncTemplateToWeekly(template)
   }
-  const packed = packAvailability(template, cadence)
+  const packed = packAvailability(template, cadence, current.availability)
   const mirrored = openingHoursFromTemplate(template)
   await prisma.business.update({
     where: { id: req.user.businessId },
@@ -1601,6 +1670,7 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
         specialistId,
       },
     })
+    await autoRemoveFromWaitingList(req.user.businessId, customerId)
     res.status(201).json({ appointment })
   } catch {
     res.status(409).json({ error: 'Slot unavailable' })
@@ -1789,6 +1859,7 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
         specialistId,
       },
     })
+    await autoRemoveFromWaitingList(body.data.businessId, customer.id)
     res.status(201).json({ appointment })
   } catch {
     res.status(409).json({ error: 'Slot unavailable' })
@@ -1948,9 +2019,240 @@ app.delete('/api/appointments/:id', requireAuth, async (req, res) => {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
+  // Owner may always cancel; customers respect 24h policy (default: block).
+  if (user.role === 'customer') {
+    const studio = await prisma.business.findUnique({
+      where: { id: appointment.businessId },
+      select: { availability: true },
+    })
+    const allowCancelWithin24h = readBusinessSettings(studio?.availability)
+      .allowCancelWithin24h
+    if (
+      !allowCancelWithin24h &&
+      isWithinCancelBlockWindow(appointment.date, appointment.time)
+    ) {
+      res.status(403).json({
+        error: 'Cancel not allowed within 24 hours',
+        code: 'CANCEL_TOO_LATE',
+      })
+      return
+    }
+  }
   await prisma.appointment.delete({ where: { id: appointment.id } })
   res.json({ ok: true })
 })
+
+type WaitingListPublicEntry = {
+  customerId: string
+  name: string
+  phone: string
+  joinedAt: string
+}
+
+async function loadWaitingListEntries(
+  businessId: string,
+  settings: BusinessSettings,
+): Promise<WaitingListPublicEntry[]> {
+  if (settings.waitingList.length === 0) return []
+  const ids = settings.waitingList.map((entry) => entry.customerId)
+  const customers = await prisma.customer.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true, phone: true },
+  })
+  const byId = new Map(customers.map((item) => [item.id, item]))
+  const entries: WaitingListPublicEntry[] = []
+  for (const entry of settings.waitingList) {
+    const customer = byId.get(entry.customerId)
+    if (!customer) continue
+    entries.push({
+      customerId: customer.id,
+      name: customer.name,
+      phone: customer.phone,
+      joinedAt: entry.joinedAt,
+    })
+  }
+  return entries
+}
+
+/** Owner: generic waiting list (not day/slot specific). */
+app.get('/api/business/me/waiting-list', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const business = await prisma.business.findUnique({
+    where: { id: req.user.businessId },
+    select: { availability: true },
+  })
+  if (!business) {
+    res.status(404).json({ error: 'Not found' })
+    return
+  }
+  const settings = readBusinessSettings(business.availability)
+  const entries = await loadWaitingListEntries(req.user.businessId, settings)
+  res.json({ entries })
+})
+
+app.post('/api/business/me/waiting-list', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const body = z
+    .object({
+      customerId: z.string().min(1).optional(),
+      phone: z.string().optional(),
+      name: z.string().optional(),
+    })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+
+  const business = await prisma.business.findUnique({
+    where: { id: req.user.businessId },
+    select: {
+      availability: true,
+      openingHours: true,
+      callingPrefix: true,
+    },
+  })
+  if (!business) {
+    res.status(404).json({ error: 'Not found' })
+    return
+  }
+
+  let customerId = body.data.customerId?.trim() || ''
+  if (customerId) {
+    const known = await prisma.customer.findUnique({
+      where: { id: customerId },
+      select: { id: true },
+    })
+    if (!known) {
+      res.status(404).json({ error: 'Customer not found' })
+      return
+    }
+  } else {
+    const prefix = business.callingPrefix || DEFAULT_CALLING_PREFIX
+    const rawPhone = (body.data.phone || '').trim()
+    const phone = rawPhone ? digits(rawPhone, prefix) : ''
+    const name = (body.data.name || '').trim()
+    if (phone.length < 8 || name.length < 2) {
+      res.status(400).json({ error: 'Invalid customer' })
+      return
+    }
+    const customer = await prisma.customer.upsert({
+      where: { phone },
+      create: { phone, name },
+      update: { name },
+    })
+    customerId = customer.id
+  }
+
+  const settings = readBusinessSettings(business.availability)
+  const next = addToWaitingList(settings, customerId)
+  await persistBusinessSettings(req.user.businessId, business, next)
+  // TODO(whatsapp): optional notify when owner adds someone to the waiting list.
+  const entries = await loadWaitingListEntries(req.user.businessId, next)
+  res.status(201).json({ entries })
+})
+
+app.delete(
+  '/api/business/me/waiting-list/:customerId',
+  requireBusiness,
+  async (req, res) => {
+    if (req.user?.role !== 'business') {
+      res.status(403).json({ error: 'Forbidden' })
+      return
+    }
+    const customerId = req.params.customerId
+    const business = await prisma.business.findUnique({
+      where: { id: req.user.businessId },
+      select: { availability: true, openingHours: true },
+    })
+    if (!business) {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
+    const settings = readBusinessSettings(business.availability)
+    const next = removeFromWaitingList(settings, customerId)
+    await persistBusinessSettings(req.user.businessId, business, next)
+    const entries = await loadWaitingListEntries(req.user.businessId, next)
+    res.json({ entries })
+  },
+)
+
+/** Customer: am I on this business waiting list? */
+app.get(
+  '/api/business/:id/waiting-list/me',
+  requireCustomer,
+  async (req, res) => {
+    if (req.user?.role !== 'customer') {
+      res.status(403).json({ error: 'Forbidden' })
+      return
+    }
+    const business = await prisma.business.findUnique({
+      where: { id: req.params.id },
+      select: { availability: true },
+    })
+    if (!business) {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
+    const settings = readBusinessSettings(business.availability)
+    res.json({
+      onWaitingList: customerOnWaitingList(settings, req.user.customerId),
+    })
+  },
+)
+
+app.post(
+  '/api/business/:id/waiting-list/me',
+  requireCustomer,
+  async (req, res) => {
+    if (req.user?.role !== 'customer') {
+      res.status(403).json({ error: 'Forbidden' })
+      return
+    }
+    const business = await prisma.business.findUnique({
+      where: { id: req.params.id },
+      select: { availability: true, openingHours: true },
+    })
+    if (!business) {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
+    const settings = readBusinessSettings(business.availability)
+    const next = addToWaitingList(settings, req.user.customerId)
+    await persistBusinessSettings(req.params.id, business, next)
+    // TODO(whatsapp): notify business/customer when waiting-list join is wired.
+    res.status(201).json({ onWaitingList: true })
+  },
+)
+
+app.delete(
+  '/api/business/:id/waiting-list/me',
+  requireCustomer,
+  async (req, res) => {
+    if (req.user?.role !== 'customer') {
+      res.status(403).json({ error: 'Forbidden' })
+      return
+    }
+    const business = await prisma.business.findUnique({
+      where: { id: req.params.id },
+      select: { availability: true, openingHours: true },
+    })
+    if (!business) {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
+    const settings = readBusinessSettings(business.availability)
+    const next = removeFromWaitingList(settings, req.user.customerId)
+    await persistBusinessSettings(req.params.id, business, next)
+    res.json({ onWaitingList: false })
+  },
+)
 
 /** Unknown /api routes → JSON (never HTML), so the UI can show a clear error. */
 app.use('/api', (_req, res) => {

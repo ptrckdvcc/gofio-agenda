@@ -63,6 +63,7 @@ export {
   normalizeClosedDates,
   normalizeClosedWeekdays,
   normalizeOpenDates,
+  startOfDay,
   type ClosedDaysPolicy,
 } from './bookingHorizon'
 
