@@ -180,8 +180,12 @@ async function request<T>(
         maxSpecialists?: number
       }
       if (data.needsName) message = 'Name required'
-      else if (data.code === 'SIGNUP_CLOSED' && data.message) message = data.message
-      else if (data.error) message = data.error
+      else if (
+        (data.code === 'SIGNUP_CLOSED' || data.code === 'PAYMENTS_CLOSED') &&
+        data.message
+      ) {
+        message = data.message
+      } else if (data.error) message = data.error
       if (data.code) code = data.code
       if (typeof data.maxSpecialists === 'number') {
         maxSpecialists = data.maxSpecialists
@@ -626,6 +630,36 @@ export function updateBusinessProfile(input: {
   }>('/api/business/me', {
     method: 'PATCH',
     body: JSON.stringify(input),
+  })
+}
+
+export type BillingStatus = {
+  paymentsOpen: boolean
+  status: string
+  trialEndsAt: string | null
+  hasStripeCustomer: boolean
+  hasSubscription: boolean
+  priceMonthlyEur: number
+  taxEnabled: boolean
+  isDemo: boolean
+  message?: string
+}
+
+export function getBillingStatus() {
+  return request<BillingStatus>('/api/billing/status')
+}
+
+export function startBillingCheckout() {
+  return request<{ url: string }>('/api/billing/checkout', {
+    method: 'POST',
+    body: '{}',
+  })
+}
+
+export function openBillingPortal() {
+  return request<{ url: string }>('/api/billing/portal', {
+    method: 'POST',
+    body: '{}',
   })
 }
 

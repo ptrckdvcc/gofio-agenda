@@ -28,6 +28,8 @@ export type IndexationConfig = {
   publicLaunch: boolean
   /** Self-service trial signup. Closed until real OTP provider + launch. */
   signupOpen?: boolean
+  /** Stripe Checkout / Portal. Closed until Patrick wires keys + flips flag. */
+  paymentsOpen?: boolean
   note?: string
 }
 

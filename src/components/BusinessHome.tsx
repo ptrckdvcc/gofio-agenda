@@ -385,15 +385,25 @@ export function BusinessHome({
       pickedSpecialistId !== (editingSpecialist.specialistId ?? null),
   )
 
-  const paused = business.status === 'paused'
+  const paused =
+    business.status === 'paused' || business.status === 'canceled'
+  const pastDue = business.status === 'past_due'
 
   return (
     <main className="screen business">
       {paused ? (
         <div className="trial-paused-banner" role="status">
           <div>
-            <p className="trial-paused-banner__title">{t('trialPausedTitle')}</p>
-            <p className="trial-paused-banner__body">{t('trialPausedBody')}</p>
+            <p className="trial-paused-banner__title">
+              {business.status === 'canceled'
+                ? t('billingCanceledTitle')
+                : t('trialPausedTitle')}
+            </p>
+            <p className="trial-paused-banner__body">
+              {business.status === 'canceled'
+                ? t('billingCanceledBody')
+                : t('trialPausedBody')}
+            </p>
           </div>
           <button
             type="button"
@@ -401,6 +411,25 @@ export function BusinessHome({
             onClick={onOpenSettings}
           >
             {t('exportData')}
+          </button>
+        </div>
+      ) : null}
+      {pastDue ? (
+        <div className="trial-paused-banner" role="status">
+          <div>
+            <p className="trial-paused-banner__title">
+              {t('billingPastDueTitle')}
+            </p>
+            <p className="trial-paused-banner__body">
+              {t('billingPastDueBody')}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={onOpenSettings}
+          >
+            {t('billingManage')}
           </button>
         </div>
       ) : null}

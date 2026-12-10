@@ -40,6 +40,10 @@ jobs:
       HOST: 127.0.0.1
       # Override landing/indexation.json signupOpen:false so signup HTTP tests can run.
       SIGNUP_OPEN: 'true'
+      # Webhook signature tests (no real Stripe keys — mock client in billing.test.ts).
+      STRIPE_WEBHOOK_SECRET: whsec_ci_test_secret
+      # Keep payments closed in CI HTTP; billing.test flips PAYMENTS_OPEN in-process for mocks.
+      PAYMENTS_OPEN: 'false'
 
     steps:
       - uses: actions/checkout@v4
