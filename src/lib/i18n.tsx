@@ -307,6 +307,12 @@ const messages = {
     demoSplitTitle: 'Demo Fisioterapia Alisio',
     demoSplitCopy:
       'Dos vistas del mismo sandbox: agenda del negocio y reserva del cliente.',
+    demoChooserTitle: 'Prueba la demo',
+    demoChooserCopy:
+      'Fisioterapia Alisio en un sandbox de 24 h. Elige cómo quieres explorarla.',
+    demoTryCustomer: 'Probar como cliente',
+    demoTryBusiness: 'Probar como negocio',
+    demoBackLanding: 'Volver al inicio',
     demoPreparing: 'Preparando la demo…',
     demoStartFailed: 'No se pudo iniciar la demo. Inténtalo de nuevo.',
     demoTitle: 'Demo',
@@ -696,6 +702,12 @@ const messages = {
     demoSplitTitle: 'Fisioterapia Alisio demo',
     demoSplitCopy:
       'Two views of the same sandbox: business agenda and customer booking.',
+    demoChooserTitle: 'Try the demo',
+    demoChooserCopy:
+      'Fisioterapia Alisio in a 24h sandbox. Choose how you want to explore it.',
+    demoTryCustomer: 'Try as customer',
+    demoTryBusiness: 'Try as business',
+    demoBackLanding: 'Back to home',
     demoPreparing: 'Preparing the demo…',
     demoStartFailed: 'Couldn’t start the demo. Please try again.',
     demoTitle: 'Demo',
