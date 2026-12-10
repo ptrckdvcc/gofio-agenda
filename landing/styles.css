@@ -273,8 +273,7 @@ a {
   transform: rotate(-45deg);
 }
 
-.nav__demo,
-.nav__cta {
+.nav__demo {
   text-decoration: none;
   font-weight: 700;
   font-size: 0.95rem;
@@ -287,8 +286,7 @@ a {
   white-space: nowrap;
 }
 
-.nav__demo:hover,
-.nav__cta:hover {
+.nav__demo:hover {
   color: var(--brand-fill);
 }
 
@@ -317,10 +315,6 @@ a {
   margin-top: 0.15rem;
   padding-top: 1rem;
   border-top: 1px solid var(--line);
-}
-
-.nav.is-open .nav__panel-actions .nav__cta {
-  color: var(--brand-fill);
 }
 
 .btn {
