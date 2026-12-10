@@ -25,6 +25,11 @@ export type PublicBusiness = {
   availability?: AvailabilityTemplate
   /** Weekly = same weekday every week; biweekly = phase 1|2 × weekday. */
   availabilityCadence?: AvailabilityCadence
+  /**
+   * When false (default), customers cannot cancel within 24h of cita start.
+   * Owner cancel is always allowed.
+   */
+  allowCancelWithin24h?: boolean
   specialists: Specialist[]
   maxUpcomingAppointments: number
   /** Default booking price in euro cents when no appointment types exist. */
@@ -34,6 +39,13 @@ export type PublicBusiness = {
   closedDates: string[]
   closedWeekdays: number[]
   openDates: string[]
+}
+
+export type WaitingListEntry = {
+  customerId: string
+  name: string
+  phone: string
+  joinedAt: string
 }
 
 export type WhatsAppCloudPublic = {
@@ -403,6 +415,7 @@ export function updateBusinessProfile(input: {
   defaultPriceCents?: number | null
   slotStartIntervalMinutes?: number
   availabilityCadence?: AvailabilityCadence
+  allowCancelWithin24h?: boolean
 }) {
   return request<{
     token: string
@@ -412,6 +425,53 @@ export function updateBusinessProfile(input: {
     method: 'PATCH',
     body: JSON.stringify(input),
   })
+}
+
+export function getMyWaitingList() {
+  return request<{ entries: WaitingListEntry[] }>(
+    '/api/business/me/waiting-list',
+  )
+}
+
+export function addToMyWaitingList(input: {
+  customerId?: string
+  phone?: string
+  name?: string
+}) {
+  return request<{ entries: WaitingListEntry[] }>(
+    '/api/business/me/waiting-list',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  )
+}
+
+export function removeFromMyWaitingList(customerId: string) {
+  return request<{ entries: WaitingListEntry[] }>(
+    `/api/business/me/waiting-list/${encodeURIComponent(customerId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export function getCustomerWaitingListStatus(businessId: string) {
+  return request<{ onWaitingList: boolean }>(
+    `/api/business/${encodeURIComponent(businessId)}/waiting-list/me`,
+  )
+}
+
+export function joinCustomerWaitingList(businessId: string) {
+  return request<{ onWaitingList: boolean }>(
+    `/api/business/${encodeURIComponent(businessId)}/waiting-list/me`,
+    { method: 'POST' },
+  )
+}
+
+export function leaveCustomerWaitingList(businessId: string) {
+  return request<{ onWaitingList: boolean }>(
+    `/api/business/${encodeURIComponent(businessId)}/waiting-list/me`,
+    { method: 'DELETE' },
+  )
 }
 
 export function getWhatsAppSettings() {

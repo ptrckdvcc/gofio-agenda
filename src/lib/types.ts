@@ -9,6 +9,8 @@ export type Session = {
 export type Appointment = {
   id: string
   businessId: string
+  /** Null for owner walk-ins with no phone / no customer account. */
+  customerId?: string | null
   customerPhone: string
   customerName: string
   date: string // YYYY-MM-DD

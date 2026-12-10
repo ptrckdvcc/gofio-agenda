@@ -44,6 +44,9 @@ File di regole condivise per Cursor agents e Build Lead.
 - Seed: crea attività dimostrativa "Studio Teal"
 - `Business.slotStartIntervalMinutes` (15|30|60, default 60): cadenza di inizio citas su booking + agenda; indipendente dalla durata dei tipi
 - Disponibilidad cadence (`weekly` | `biweekly`, default `biweekly`) is stored inside `Business.availability` JSON as `"cadence"` (no separate column — previews share Neon and cannot migrate)
+- Cancel policy + generic waiting list also live in `Business.availability` JSON (`allowCancelWithin24h` default `false`, `waitingList: [{ customerId, joinedAt }]`) — same no-migrate approach; `packAvailability` must preserve those keys. Customer cancel blocked in last 24h unless policy on; owner always can. Waiting list auto-removes on customer book or owner-created cita for that customer.
+- Phone UI display (`formatPhoneDisplay`): always use `+` when a country prefix is shown; if the number’s country matches the business default calling prefix (Ajustes), omit the prefix and show national only. WhatsApp `wa.me` links keep full E.164 digits.
+- Owner customer directory (`GET /api/business/me/customers`): Customer accounts (phone+name) for the studio. Walk-ins with no phone never create a Customer and do not appear in Nueva cita / Lista de espera pickers.
 - `AppointmentType.specialistIds` (`String[]`, default `[]`): specialists allowed for that cita type; empty = all. Customer/public booking enforces the mapping; owner create and change-specialist may force any active specialist. Needs a prod migrate on merge (no JSON field existed on the type to embed into). Preview API falls back to reading types without that column (mapping writes with a non-empty list return 503 until merge)
 
 ## Flusso di lavoro

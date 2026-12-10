@@ -4,6 +4,9 @@ import {
   createAppointment,
   deleteAppointment,
   deleteCustomerAccount,
+  getCustomerWaitingListStatus,
+  joinCustomerWaitingList,
+  leaveCustomerWaitingList,
   listAppointmentTypes,
   listAppointments,
   listBusinessAvailability,
@@ -11,7 +14,9 @@ import {
   type PublicBusiness,
 } from '../lib/api'
 import type { PendingBooking } from '../lib/booking'
+import { customerCanCancelAppointment } from '../lib/businessSettings'
 import {
+  addDays,
   buildMonthGrid,
   bookingHorizonEnd,
   dayLabel,
@@ -27,6 +32,7 @@ import {
   normalizeClosedDates,
   normalizeClosedWeekdays,
   normalizeOpenDates,
+  startOfDay,
   startOfMonth,
   toDateKey,
   weekdays,
@@ -164,6 +170,8 @@ export function BookingCalendar({
   const [nameError, setNameError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [pendingCancel, setPendingCancel] = useState<Appointment | null>(null)
+  const [onWaitingList, setOnWaitingList] = useState(false)
+  const [waitingListBusy, setWaitingListBusy] = useState(false)
   const pendingHandled = useRef<string | null>(null)
 
   const grid = useMemo(() => buildMonthGrid(month), [month])
@@ -304,6 +312,51 @@ export function BookingCalendar({
     slotStartIntervalMinutes,
   ])
 
+  /** True when no free starts exist on any open day in the booking horizon. */
+  const noSlotsInHorizon = useMemo(() => {
+    if (needsSpecialist) return false
+    if (atAppointmentLimit) return false
+    const end = horizonEnd
+    let cursor = startOfDay(new Date())
+    while (cursor.getTime() <= end.getTime()) {
+      if (
+        isBookableDay(cursor) &&
+        !isClosedDate(cursor, closedPolicy)
+      ) {
+        const windows = windowsForAvailabilityDate(
+          availabilityTemplate,
+          cursor,
+          availabilityCadence,
+        )
+        if (windows.length > 0) {
+          const key = toDateKey(cursor)
+          const daySlots = busySlots.filter((slot) => slot.date === key)
+          const starts = candidateStartTimes(
+            durationMinutes,
+            windows,
+            slotStartIntervalMinutes,
+          ).filter(
+            (time) =>
+              !overlapsBusy(time, durationMinutes, daySlots, key),
+          )
+          if (starts.length > 0) return false
+        }
+      }
+      cursor = addDays(cursor, 1)
+    }
+    return true
+  }, [
+    needsSpecialist,
+    atAppointmentLimit,
+    horizonEnd,
+    closedPolicy,
+    availabilityTemplate,
+    availabilityCadence,
+    busySlots,
+    durationMinutes,
+    slotStartIntervalMinutes,
+  ])
+
   const timelineStart = dayClosed
     ? timeToMinutes('09:00')
     : timeToMinutes(dayWindows[0].start)
@@ -376,11 +429,18 @@ export function BookingCalendar({
       return eligible[0]?.id ?? null
     })
     if (session) {
-      const mine = await listAppointments()
+      const [mine, waiting] = await Promise.all([
+        listAppointments(),
+        getCustomerWaitingListStatus(business.id).catch(() => ({
+          onWaitingList: false,
+        })),
+      ])
       setAppointments(mine.appointments)
+      setOnWaitingList(waiting.onWaitingList)
       return mine.appointments
     }
     setAppointments([])
+    setOnWaitingList(false)
     return [] as Appointment[]
   }
 
@@ -629,6 +689,15 @@ export function BookingCalendar({
     setConfirming(false)
     setEditingName(false)
     setConfirmDelete(false)
+    const allowed = customerCanCancelAppointment(
+      apt.date,
+      apt.time,
+      business.allowCancelWithin24h === true,
+    )
+    if (!allowed) {
+      showToast(t('cancelTooLate'))
+      return
+    }
     setPendingCancel(apt)
   }
 
@@ -636,9 +705,55 @@ export function BookingCalendar({
     if (!pendingCancel) return
     const apt = pendingCancel
     setPendingCancel(null)
-    await deleteAppointment(apt.id)
-    await refresh()
-    showToast(t('canceled'))
+    try {
+      await deleteAppointment(apt.id)
+      await refresh()
+      showToast(t('canceled'))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      if (
+        message === 'Cancel not allowed within 24 hours' ||
+        message.includes('CANCEL_TOO_LATE')
+      ) {
+        showToast(t('cancelTooLate'))
+      } else {
+        showToast(message || t('cancelTooLate'))
+      }
+      await refresh().catch(() => undefined)
+    }
+  }
+
+  async function handleJoinWaitingList() {
+    if (!session || waitingListBusy) {
+      if (!session) onOpenCustomerLogin()
+      return
+    }
+    setWaitingListBusy(true)
+    try {
+      await joinCustomerWaitingList(business.id)
+      setOnWaitingList(true)
+      showToast(t('waitingListAdded'))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      showToast(message || t('waitingListJoin'))
+    } finally {
+      setWaitingListBusy(false)
+    }
+  }
+
+  async function handleLeaveWaitingList() {
+    if (!session || waitingListBusy) return
+    setWaitingListBusy(true)
+    try {
+      await leaveCustomerWaitingList(business.id)
+      setOnWaitingList(false)
+      showToast(t('waitingListRemoved'))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      showToast(message || t('waitingListLeave'))
+    } finally {
+      setWaitingListBusy(false)
+    }
   }
 
   function openEditName() {
@@ -675,6 +790,19 @@ export function BookingCalendar({
 
   return (
     <main className="screen calendar">
+      {session && onWaitingList ? (
+        <div className="waiting-list-banner fade-in" role="status">
+          <p>{t('waitingListBanner')}</p>
+          <button
+            type="button"
+            className="linkish"
+            disabled={waitingListBusy}
+            onClick={() => void handleLeaveWaitingList()}
+          >
+            {t('waitingListLeave')}
+          </button>
+        </div>
+      ) : null}
       <header className="calendar__top fade-in">
         <div>
           {(business.address || '').trim() ? (
@@ -932,6 +1060,20 @@ export function BookingCalendar({
                 </button>
               </div>
             ))}
+          </div>
+        ) : null}
+
+        {noSlotsInHorizon && !onWaitingList && !atAppointmentLimit ? (
+          <div className="waiting-list-offer panel">
+            <p>{t('waitingListJoinHelp')}</p>
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={waitingListBusy}
+              onClick={() => void handleJoinWaitingList()}
+            >
+              {isGuest ? t('signInToBook') : t('waitingListJoin')}
+            </button>
           </div>
         ) : null}
 

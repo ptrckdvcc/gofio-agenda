@@ -40,16 +40,53 @@ export function cadenceFromAvailabilityRaw(raw: unknown): AvailabilityCadence {
 }
 
 /**
- * Persist template + cadence in one JSON blob (no DB column).
- * `normalizeAvailabilityTemplate` ignores the extra `cadence` key.
+ * Persist template + cadence (+ cancel/waiting-list settings) in one JSON blob.
+ * `normalizeAvailabilityTemplate` ignores extra keys (cadence, allowCancelWithin24h, waitingList).
+ * Pass `previousRaw` so settings survive availability/cadence writes.
  */
 export function packAvailability(
   template: AvailabilityTemplate,
   cadence: AvailabilityCadence = DEFAULT_AVAILABILITY_CADENCE,
-): AvailabilityTemplate & { cadence: AvailabilityCadence } {
+  previousRaw?: unknown,
+): AvailabilityTemplate & {
+  cadence: AvailabilityCadence
+  allowCancelWithin24h: boolean
+  waitingList: { customerId: string; joinedAt: string }[]
+} {
+  // Lazy import avoided — callers pass previousRaw; extras read inline to keep this module free of cycles.
+  const raw =
+    previousRaw && typeof previousRaw === 'object'
+      ? (previousRaw as {
+          allowCancelWithin24h?: unknown
+          waitingList?: unknown
+        })
+      : null
+  const allowCancelWithin24h = raw?.allowCancelWithin24h === true
+  const waitingList: { customerId: string; joinedAt: string }[] = []
+  const seen = new Set<string>()
+  if (Array.isArray(raw?.waitingList)) {
+    for (const item of raw.waitingList) {
+      if (!item || typeof item !== 'object') continue
+      const customerId = (item as { customerId?: unknown }).customerId
+      const joinedAt = (item as { joinedAt?: unknown }).joinedAt
+      if (typeof customerId !== 'string' || !customerId) continue
+      if (seen.has(customerId)) continue
+      seen.add(customerId)
+      waitingList.push({
+        customerId,
+        joinedAt:
+          typeof joinedAt === 'string' && Number.isFinite(Date.parse(joinedAt))
+            ? joinedAt
+            : new Date().toISOString(),
+      })
+    }
+  }
+  waitingList.sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
   return {
     ...normalizeAvailabilityTemplate(template),
     cadence: normalizeAvailabilityCadence(cadence),
+    allowCancelWithin24h,
+    waitingList,
   }
 }
 

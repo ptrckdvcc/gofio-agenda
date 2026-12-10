@@ -27,7 +27,8 @@ const messages = {
       'Introduce tu móvil para confirmar la cita. Si es la primera vez, te pediremos tu nombre.',
     browseAsGuest: 'Elige día y hora; te pediremos el móvil al confirmar.',
     backToCalendar: 'Volver al calendario',
-    invalidPhone: 'Introduce un móvil válido para el prefijo del negocio.',
+    invalidPhone:
+      'Número de teléfono no válido. Puede introducirse con o sin prefijo.',
     invalidOwnerPhone: 'Introduce un móvil español válido (+34).',
     passwordShort: 'La contraseña debe tener al menos 4 caracteres.',
     badCredentials: 'Teléfono o contraseña incorrectos.',
@@ -247,6 +248,36 @@ const messages = {
     settingsSectionBookings: 'Reservas',
     settingsSectionBookingsHelp:
       'Tipos de cita, precios y límite de citas por cliente.',
+    settingsSectionCancellations: 'Cancelaciones',
+    settingsSectionCancellationsHelp:
+      'Si los clientes pueden cancelar en las 24 horas antes de la cita.',
+    allowCancelWithin24h: 'Permitir cancelar en las últimas 24 horas',
+    allowCancelWithin24hHelp:
+      'Desactivado: el cliente no puede cancelar cuando faltan menos de 24 horas para el inicio. Tú siempre puedes cancelar.',
+    allowCancelWithin24hOn: 'Permitir',
+    allowCancelWithin24hOff: 'No permitir',
+    cancelTooLate:
+      'No se puede cancelar: faltan menos de 24 horas para el inicio de la cita.',
+    waitingList: 'Lista de espera',
+    waitingListHelp:
+      'Clientes que quieren una cita cuando no hay huecos en los días abiertos.',
+    waitingListEmpty: 'Nadie en la lista de espera.',
+    waitingListAdd: 'Añadir a la lista',
+    waitingListPickCustomer: 'Elegir cliente…',
+    waitingListOrNew: 'O añade un cliente nuevo con nombre y teléfono.',
+    waitingListAllAlreadyAdded:
+      'No hay clientes disponibles: ya tienen cita o están en la lista.',
+    waitingListRemove: 'Quitar',
+    waitingListJoin: 'Unirme a la lista de espera',
+    waitingListJoinHelp:
+      'No hay huecos libres en los próximos días abiertos. Puedes apuntarte y te quitaremos de la lista cuando reserves o te asignemos una cita.',
+    waitingListJoined: 'Estás en la lista de espera',
+    waitingListLeave: 'Salir de la lista',
+    waitingListBanner:
+      'Estás en la lista de espera. Te quitaremos al reservar o si el negocio te crea una cita.',
+    waitingListAdded: 'Añadido a la lista de espera',
+    waitingListRemoved: 'Quitado de la lista de espera',
+    noSlotsInHorizon: 'No hay huecos libres en los días abiertos.',
     businessProfile: 'Perfil',
     businessName: 'Nombre',
     businessAddress: 'Dirección',
@@ -304,7 +335,8 @@ const messages = {
       'Enter your mobile to confirm the appointment. First time here? We’ll ask for your name.',
     browseAsGuest: 'Pick a day and time; we’ll ask for your phone when you confirm.',
     backToCalendar: 'Back to calendar',
-    invalidPhone: 'Enter a valid mobile for the business calling prefix.',
+    invalidPhone:
+      'Invalid phone number. You can enter it with or without the country prefix.',
     invalidOwnerPhone: 'Enter a valid Spanish mobile (+34).',
     passwordShort: 'Password must be at least 4 characters.',
     badCredentials: 'Phone or password is incorrect.',
@@ -523,6 +555,36 @@ const messages = {
     settingsSectionBookings: 'Bookings',
     settingsSectionBookingsHelp:
       'Appointment types, prices, and the per-customer booking limit.',
+    settingsSectionCancellations: 'Cancellations',
+    settingsSectionCancellationsHelp:
+      'Whether customers can cancel within 24 hours of the appointment.',
+    allowCancelWithin24h: 'Allow cancel within the last 24 hours',
+    allowCancelWithin24hHelp:
+      'Off: customers can’t cancel when the appointment starts in under 24 hours. You can always cancel.',
+    allowCancelWithin24hOn: 'Allow',
+    allowCancelWithin24hOff: 'Do not allow',
+    cancelTooLate:
+      'Can’t cancel: the appointment starts in less than 24 hours.',
+    waitingList: 'Waiting list',
+    waitingListHelp:
+      'Customers who want a spot when no slots are open on available days.',
+    waitingListEmpty: 'No one on the waiting list.',
+    waitingListAdd: 'Add to list',
+    waitingListPickCustomer: 'Choose a customer…',
+    waitingListOrNew: 'Or add a new customer with name and phone.',
+    waitingListAllAlreadyAdded:
+      'No customers available: they already have a cita or are on the list.',
+    waitingListRemove: 'Remove',
+    waitingListJoin: 'Join the waiting list',
+    waitingListJoinHelp:
+      'No free slots on upcoming open days. Join the list — you’ll be removed when you book or when the studio books you.',
+    waitingListJoined: 'You’re on the waiting list',
+    waitingListLeave: 'Leave the list',
+    waitingListBanner:
+      'You’re on the waiting list. You’ll leave it when you book or if the studio creates an appointment for you.',
+    waitingListAdded: 'Added to the waiting list',
+    waitingListRemoved: 'Removed from the waiting list',
+    noSlotsInHorizon: 'No free slots on open days.',
     businessProfile: 'Profile',
     businessName: 'Name',
     businessAddress: 'Address',

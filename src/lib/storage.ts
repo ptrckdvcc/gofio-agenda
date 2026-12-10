@@ -1,11 +1,13 @@
 import {
   DEFAULT_CALLING_PREFIX,
-  formatPhoneForPrefix,
+  formatPhoneDisplay,
   getCallingPrefixMeta,
   isValidPhoneForPrefix,
   normalizePhoneForPrefix,
   phonePlaceholder,
 } from './phone'
+
+export { formatPhoneDisplay } from './phone'
 import type { Business } from './types'
 
 const KEYS = {
@@ -74,20 +76,22 @@ export function isValidPhone(phone: string): boolean {
   return isValidPhoneForPrefix(phone, getCallingPrefix())
 }
 
+/** Display phone using the saved business calling prefix rules. */
 export function formatPhone(phone: string): string {
-  return formatPhoneForPrefix(phone, getCallingPrefix())
+  return formatPhoneDisplay(phone, getCallingPrefix())
 }
 
 export function getPhonePlaceholder(): string {
   return phonePlaceholder(getCallingPrefix())
 }
 
+/** Owner phone for settings / login fields — same display rules as customers. */
 export function formatOwnerPhone(phone: string): string {
   const digits = phone.replace(/\D/g, '')
   if (digits.startsWith(DEMO_OWNER_PREFIX)) {
-    return formatPhoneForPrefix(digits, DEMO_OWNER_PREFIX)
+    return formatPhoneDisplay(digits, DEMO_OWNER_PREFIX)
   }
-  return formatPhoneForPrefix(digits, getCallingPrefix())
+  return formatPhoneDisplay(digits, getCallingPrefix())
 }
 
 export function isValidOwnerPhone(phone: string): boolean {
