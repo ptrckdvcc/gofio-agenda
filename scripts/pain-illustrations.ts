@@ -126,13 +126,13 @@ justify-content:space-between;align-items:center}
 </style></head><body><div class="screen">
 <div class="head"><span>WhatsApp</span><span class="tag">+48</span></div>
 <div class="chat">
-  <div class="bubble"><b>Cliente</b><br/>¿Puedo el jueves a las 18?<small>08:12</small></div>
-  <div class="bubble me"><b>Tú</b><br/>El viernes a las 10 sí<small>08:40</small></div>
-  <div class="bubble"><b>Otro</b><br/>¿Recibiste el audio?<small>09:05</small></div>
-  <div class="bubble me"><b>Tú</b><br/>¿De qué cita hablabas?<small>09:22</small></div>
-  <div class="bubble"><b>Cliente</b><br/>Al final el jueves no me va<small>10:01</small></div>
-  <div class="bubble me"><b>Tú</b><br/>Ok, ¿viernes a las 12?<small>10:18</small></div>
-  <div class="bubble"><b>Otro</b><br/>¿Confirmas lo del sábado?<small>11:40</small></div>
+  <div class="bubble"><b>Cliente</b><br/>Hola, ¿podría ser el jueves a las 18? Si no, dime qué huecos tienes por la tarde de esa semana<small>08:12</small></div>
+  <div class="bubble me"><b>Tú</b><br/>Viernes 10 sí<small>08:40</small></div>
+  <div class="bubble"><b>Otro</b><br/>¿Audio?<small>09:05</small></div>
+  <div class="bubble me"><b>Tú</b><br/>¿Qué cita?<small>09:22</small></div>
+  <div class="bubble"><b>Cliente</b><br/>Al final el jueves no me va: me ha salido una reunión. ¿Me guardas viernes a las 12 o el lunes por la mañana?<small>10:01</small></div>
+  <div class="bubble me"><b>Tú</b><br/>Viernes 12 ok<small>10:18</small></div>
+  <div class="bubble"><b>Otro</b><br/>¿Sábado?<small>11:40</small></div>
 </div>
 </div></body></html>`,
   },
