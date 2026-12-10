@@ -279,7 +279,8 @@ a {
 .nav.is-open .nav__panel-actions {
   display: grid;
   gap: 0.85rem;
-  padding-top: 0.35rem;
+  margin-top: 0.15rem;
+  padding-top: 1rem;
   border-top: 1px solid var(--line);
 }
 
