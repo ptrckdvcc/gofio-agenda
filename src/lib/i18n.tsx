@@ -241,12 +241,9 @@ const messages = {
     settingsSectionBusiness: 'Negocio',
     settingsSectionBusinessHelp:
       'Datos del estudio, teléfono de acceso y WhatsApp.',
-    settingsSectionHours: 'Horarios',
-    settingsSectionHoursHelp:
-      'Días cerrados e intervalo de inicio de citas en el calendario.',
-    settingsSectionSpecialists: 'Especialistas',
-    settingsSectionSpecialistsHelp:
-      'Quién atiende en tu estudio y su disponibilidad.',
+    settingsSectionHoursSpecialists: 'Horarios y especialistas',
+    settingsSectionHoursSpecialistsHelp:
+      'Cierres, intervalo de inicio, especialistas y su disponibilidad.',
     settingsSectionBookings: 'Reservas',
     settingsSectionBookingsHelp:
       'Tipos de cita, precios y límite de citas por cliente.',
@@ -520,12 +517,9 @@ const messages = {
     settingsSectionBusiness: 'Business',
     settingsSectionBusinessHelp:
       'Studio details, sign-in phone, and WhatsApp.',
-    settingsSectionHours: 'Hours',
-    settingsSectionHoursHelp:
-      'Closed days and how often appointments can start on the calendar.',
-    settingsSectionSpecialists: 'Specialists',
-    settingsSectionSpecialistsHelp:
-      'Who works at your studio and their availability.',
+    settingsSectionHoursSpecialists: 'Hours & specialists',
+    settingsSectionHoursSpecialistsHelp:
+      'Closures, start interval, specialists, and their availability.',
     settingsSectionBookings: 'Bookings',
     settingsSectionBookingsHelp:
       'Appointment types, prices, and the per-customer booking limit.',

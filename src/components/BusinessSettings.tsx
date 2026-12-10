@@ -41,7 +41,7 @@ import { Toast } from './Toast'
 /** Placeholder only — never a real token; keeps the password field non-empty when saved. */
 const ACCESS_TOKEN_MASK = '************'
 
-type SettingsPanel = 'hub' | 'business' | 'hours' | 'specialists' | 'bookings'
+type SettingsPanel = 'hub' | 'business' | 'hoursSpecialists' | 'bookings'
 
 const SETTINGS_HUB_ITEMS: {
   id: Exclude<SettingsPanel, 'hub'>
@@ -54,14 +54,9 @@ const SETTINGS_HUB_ITEMS: {
     help: 'settingsSectionBusinessHelp',
   },
   {
-    id: 'hours',
-    title: 'settingsSectionHours',
-    help: 'settingsSectionHoursHelp',
-  },
-  {
-    id: 'specialists',
-    title: 'settingsSectionSpecialists',
-    help: 'settingsSectionSpecialistsHelp',
+    id: 'hoursSpecialists',
+    title: 'settingsSectionHoursSpecialists',
+    help: 'settingsSectionHoursSpecialistsHelp',
   },
   {
     id: 'bookings',
@@ -721,7 +716,7 @@ export function BusinessSettings({
         </div>
       ) : null}
 
-      {panel === 'hours' ? (
+      {panel === 'hoursSpecialists' ? (
         <div className="settings-section slide-up">
           <ClosedDaysEditor
             onSaved={() => {
@@ -757,11 +752,7 @@ export function BusinessSettings({
               })}
             </div>
           </section>
-        </div>
-      ) : null}
 
-      {panel === 'specialists' ? (
-        <div className="settings-section slide-up">
           <SpecialistsManager business={business} onBusinessTouch={flashSaved} />
 
           <SpecialistsAvailabilityPanel
