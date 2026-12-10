@@ -105,7 +105,7 @@
     </script>
   </head>
   <body>
-    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <a class="skip-link" href="#contenido" data-i18n="skip">Saltar al contenido</a>
 
     <header class="site-header">
       <div class="wrap nav" data-nav>
@@ -120,18 +120,42 @@
           aria-expanded="false"
           aria-controls="nav-menu"
           aria-label="Abrir menú"
+          data-i18n-aria="navMenu"
         >
           ☰
         </button>
         <ul class="nav__links" id="nav-menu">
-          <li><a href="#funciones">Funciones</a></li>
-          <li><a href="#como-funciona">Cómo funciona</a></li>
-          <li><a href="#precio">Precio</a></li>
-          <li><a href="#preguntas">Preguntas</a></li>
+          <li><a href="#funciones" data-i18n="navFeatures">Funciones</a></li>
+          <li><a href="#como-funciona" data-i18n="navHow">Cómo funciona</a></li>
+          <li><a href="#precio" data-i18n="navPrice">Precio</a></li>
+          <li><a href="#preguntas" data-i18n="navFaq">Preguntas</a></li>
         </ul>
         <div class="nav__actions">
-          <a class="nav__demo" href="/demo">Demo</a>
-          <a class="nav__cta" href="/registro">Prueba 30 días gratis</a>
+          <div
+            class="landing-lang"
+            data-landing-lang
+            role="group"
+            aria-label="Idioma"
+          >
+            <button
+              type="button"
+              class="landing-lang__btn is-active"
+              data-landing-lang-set="es"
+              aria-pressed="true"
+            >
+              ES
+            </button>
+            <button
+              type="button"
+              class="landing-lang__btn"
+              data-landing-lang-set="en"
+              aria-pressed="false"
+            >
+              EN
+            </button>
+          </div>
+          <a class="nav__demo" href="/demo" data-i18n="navDemo">Demo</a>
+          <a class="nav__cta" href="/registro" data-i18n="navTrial">Prueba 30 días gratis</a>
         </div>
       </div>
     </header>
@@ -140,18 +164,18 @@
       <section class="hero">
         <div class="wrap hero__grid">
           <div>
-            <p class="eyebrow">Para negocios de citas</p>
-            <h1>Tu agenda llena. Tu teléfono en silencio.</h1>
-            <p class="lead">
+            <p class="eyebrow" data-i18n="heroEyebrow">Para negocios de citas</p>
+            <h1 data-i18n="heroTitle">Tu agenda llena. Tu teléfono en silencio.</h1>
+            <p class="lead" data-i18n="heroLead">
               Reserva online para fisioterapeutas, centros de estética, peluquerías,
               nutricionistas y más. Tus clientes eligen hueco; tú trabajas. Recordatorios
               por WhatsApp y SMS para reducir ausencias.
             </p>
             <div class="btn-row">
-              <a class="btn btn--primary" href="/registro">Prueba 30 días gratis</a>
-              <a class="btn btn--ghost" href="#funciones">Ver cómo funciona</a>
+              <a class="btn btn--primary" href="/registro" data-i18n="heroCta">Prueba 30 días gratis</a>
+              <a class="btn btn--ghost" href="#funciones" data-i18n="heroSecondary">Ver cómo funciona</a>
             </div>
-            <p class="fine">Prueba 30 días gratis · Sin tarjeta · Sin permanencia</p>
+            <p class="fine" data-i18n="heroFine">Prueba 30 días gratis · Sin tarjeta · Sin permanencia</p>
           </div>
           <div class="phone" aria-hidden="true">
             <div class="phone__notch"></div>
@@ -761,7 +785,7 @@
     </footer>
 
     <div class="sticky-cta" aria-label="Acción rápida">
-      <a class="btn btn--primary" href="/registro">Prueba 30 días gratis</a>
+      <a class="btn btn--primary" href="/registro" data-i18n="stickyTrial">Prueba 30 días gratis</a>
     </div>
 
     <script type="module" src="/landing/main.js"></script>

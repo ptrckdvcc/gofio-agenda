@@ -19,7 +19,7 @@ File di regole condivise per Cursor agents e Build Lead.
 ## Multi-tenant routing
 
 - L'app è mobile first; su desktop si mostra identica in colonna centrata, mai schermate di blocco
-- `/` — Spanish marketing landing (Fase 1); `<meta name="robots" content="noindex">` until public launch
+- `/` — Marketing landing (Fase 1, Spanish default + ES/EN switcher in top `site-header` nav, shares `agenda.locale` with the app); `<meta name="robots" content="noindex">` until public launch
 - `/app/` — owner login + agenda (Vite `base` `/app/`, entry `app/index.html`)
 - `/registro` — multi-step Spanish self-service trial signup (SPA → `app/index.html`); legacy `/app/?signup=1` redirects here
 - `/reserva/:slug` — customer booking for that business (`GET /api/business/by-slug/:slug`)

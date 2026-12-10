@@ -1,7 +1,9 @@
 import './styles.css'
 import { inject } from '@vercel/analytics'
+import { initLandingLocale } from './i18n.js'
 
 inject()
+initLandingLocale()
 
 const nav = document.querySelector('[data-nav]')
 const toggle = document.querySelector('[data-nav-toggle]')
