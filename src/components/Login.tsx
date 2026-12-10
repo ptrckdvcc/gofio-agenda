@@ -5,9 +5,10 @@ import {
   customerLookup,
   type PublicBusiness,
 } from '../lib/api'
+import { assetUrl } from '../lib/assets'
 import { useLocale } from '../lib/i18n'
+import { ownerAppPath } from '../lib/routes'
 import {
-  formatOwnerPhone,
   getPasswordResetWhatsAppUrl,
   isValidOwnerPhone,
   isValidPhone,
@@ -21,6 +22,8 @@ type Props = {
   /** When true, copy explains phone is needed to finish a booking. */
   bookingContext?: boolean
   initialMode?: 'customer' | 'business'
+  /** When false, hide customer↔owner mode switch (used on /app/). */
+  allowModeSwitch?: boolean
   onBackToCalendar?: () => void
   onCustomerNeedsName: (phone: string) => void
   onCustomerReady: (token: string, session: Session) => void
@@ -31,12 +34,11 @@ type Props = {
   ) => void
 }
 
-const DEMO_OWNER_FORM_PASSWORD = 'agenda-demo'
-
 export function Login({
   ownerPhone,
   bookingContext = false,
   initialMode = 'customer',
+  allowModeSwitch = true,
   onBackToCalendar,
   onCustomerNeedsName,
   onCustomerReady,
@@ -44,18 +46,16 @@ export function Login({
 }: Props) {
   const { t } = useLocale()
   const [mode, setMode] = useState<'customer' | 'business'>(initialMode)
-  const [phone, setPhone] = useState(() =>
-    initialMode === 'business' ? formatOwnerPhone(ownerPhone) : '',
-  )
-  const [password, setPassword] = useState(() =>
-    initialMode === 'business' ? DEMO_OWNER_FORM_PASSWORD : '',
-  )
+  // Production: never prefill demo phone/password. Demo sandbox (Fase 2) may.
+  const [phone, setPhone] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [shake, setShake] = useState(false)
   const [busy, setBusy] = useState(false)
+  // Empty ownerPhone (e.g. /app/ before login) falls back to DEMO_OWNER_PHONE.
   const resetWhatsAppUrl = getPasswordResetWhatsAppUrl(
     t('forgotPasswordMessage'),
-    ownerPhone,
+    ownerPhone.trim() || undefined,
   )
 
   function flashError(message: string) {
@@ -65,10 +65,8 @@ export function Login({
   }
 
   function openBusinessLogin() {
-    setMode('business')
-    setError('')
-    setPhone(formatOwnerPhone(ownerPhone))
-    setPassword(DEMO_OWNER_FORM_PASSWORD)
+    if (!allowModeSwitch) return
+    window.location.assign(ownerAppPath())
   }
 
   function backToCustomer() {
@@ -143,7 +141,11 @@ export function Login({
       ) : null}
 
       <div className="login__hero">
-        <img src="/gofio-logo.png" alt="agenda" className="login__logo fade-in" />
+        <img
+          src={assetUrl('gofio-logo.png')}
+          alt="agenda"
+          className="login__logo fade-in"
+        />
         <h1 className="login__brand fade-in delay-1">agenda</h1>
         <p className="login__tagline fade-in delay-2">
           {bookingContext && mode === 'customer'
@@ -180,9 +182,11 @@ export function Login({
         <form className="panel slide-up" onSubmit={handleBusiness}>
           <div className="panel__header">
             <h2>{t('businessLogin')}</h2>
-            <button type="button" className="linkish" onClick={backToCustomer}>
-              {t('back')}
-            </button>
+            {allowModeSwitch ? (
+              <button type="button" className="linkish" onClick={backToCustomer}>
+                {t('back')}
+              </button>
+            ) : null}
           </div>
           <label className="field">
             <span>{t('phone')}</span>
@@ -224,7 +228,7 @@ export function Login({
         </form>
       )}
 
-      {mode === 'customer' ? (
+      {mode === 'customer' && allowModeSwitch ? (
         <button
           type="button"
           className="login__owner fade-in delay-3"

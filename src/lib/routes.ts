@@ -1,0 +1,34 @@
+export type AppRoute =
+  | { kind: 'app' }
+  | { kind: 'reserva'; slug: string }
+  | { kind: 'demo-negocio' }
+  | { kind: 'demo-cliente' }
+  | { kind: 'unknown' }
+
+/** Minimal path router (no heavy router lib). */
+export function parseAppRoute(pathname = window.location.pathname): AppRoute {
+  const raw = pathname.split('?')[0] || '/'
+  const path = raw.replace(/\/+$/, '') || '/'
+
+  if (path === '/app' || path.startsWith('/app/')) {
+    return { kind: 'app' }
+  }
+
+  const reserva = path.match(/^\/reserva\/([^/]+)$/)
+  if (reserva?.[1]) {
+    return { kind: 'reserva', slug: decodeURIComponent(reserva[1]) }
+  }
+
+  if (path === '/demo/negocio') return { kind: 'demo-negocio' }
+  if (path === '/demo/cliente') return { kind: 'demo-cliente' }
+
+  return { kind: 'unknown' }
+}
+
+export function ownerAppPath() {
+  return '/app/'
+}
+
+export function reservaPath(slug: string) {
+  return `/reserva/${encodeURIComponent(slug)}`
+}

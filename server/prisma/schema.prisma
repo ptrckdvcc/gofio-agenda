@@ -11,6 +11,14 @@ datasource db {
 model Business {
   id            String   @id @default(cuid())
   name          String
+  /// Public booking URL segment (`/reserva/:slug`). Unique.
+  slug          String   @unique
+  /// Sandbox / marketing demo business (Fase 2).
+  isDemo        Boolean  @default(false)
+  /// Lifecycle: trial | active | paused.
+  status        String   @default("active")
+  trialEndsAt   DateTime?
+  email         String?
   address       String   @default("")
   category      String
   services      String[]

@@ -48,10 +48,10 @@ npm run db:seed
 cd ..
 ```
 
-Seed creates the demo business owner:
+Seed creates the demo business owner (slug `studio-teal`) only when missing:
 
 - Phone: `+34 624 995 407` (`34624995407`)
-- Password: value of `DEMO_OWNER_PASSWORD` in `server/.env` (default `agenda-demo`)
+- Password: set from `DEMO_OWNER_PASSWORD` **only on create** (never logged; re-seed never overwrites `passwordHash`)
 
 WhatsApp access tokens are encrypted at rest with `TOKEN_ENCRYPTION_KEY` (AES-256-GCM) and are **never** returned to the client.
 
@@ -63,7 +63,9 @@ One command (API + Vite, with `/api` proxy):
 npm run dev
 ```
 
-- UI: `http://127.0.0.1:5173` (proxies `/api` → API)
+- Landing: `http://127.0.0.1:5173/`
+- Owner app: `http://127.0.0.1:5173/app/`
+- Customer booking: `http://127.0.0.1:5173/reserva/studio-teal`
 - API: `http://127.0.0.1:3001`
 
 Or serve the built UI from the API on one port:

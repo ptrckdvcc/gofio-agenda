@@ -16,6 +16,7 @@ const TOKEN_KEY = 'agenda.token'
 export type PublicBusiness = {
   id: string
   name: string
+  slug?: string
   address: string
   category: string
   services: string[]
@@ -131,8 +132,14 @@ async function request<T>(
   return (await res.json()) as T
 }
 
-export function fetchPublicBusiness() {
-  return request<PublicBusiness>('/api/business/public')
+export function fetchBusinessBySlug(slug: string) {
+  return request<PublicBusiness>(
+    `/api/business/by-slug/${encodeURIComponent(slug)}`,
+  )
+}
+
+export function fetchMyBusiness() {
+  return request<{ business: PublicBusiness }>('/api/business/me')
 }
 
 export function fetchMe() {

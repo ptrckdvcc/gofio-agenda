@@ -2,7 +2,7 @@
   "name": "agenda",
   "short_name": "agenda",
   "description": "agenda — simple appointment booking for small businesses.",
-  "start_url": "/",
+  "start_url": "/app/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#DE9234",

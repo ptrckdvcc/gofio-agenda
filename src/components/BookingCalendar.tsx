@@ -13,6 +13,7 @@ import {
   updateCustomerName,
   type PublicBusiness,
 } from '../lib/api'
+import { assetUrl } from '../lib/assets'
 import type { PendingBooking } from '../lib/booking'
 import { customerCanCancelAppointment } from '../lib/businessSettings'
 import {
@@ -1198,7 +1199,7 @@ export function BookingCalendar({
 
       <footer className="brand-footer fade-in delay-3" aria-label="gofio agenda">
         <img
-          src="/gofio-logo.png"
+          src={assetUrl('gofio-logo.png')}
           alt="gofio"
           className="login__logo brand-footer__logo"
         />
