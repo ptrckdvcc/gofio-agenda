@@ -460,8 +460,7 @@ a {
 }
 
 .section--alt .section__head p,
-.section--alt .fine,
-.section--alt .pain-carousel__hint {
+.section--alt .fine {
   color: #c5d3e6;
 }
 
@@ -675,17 +674,10 @@ a {
 .pain-carousel__footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 1rem;
   width: min(var(--max), calc(100% - (var(--gutter) * 2)));
   margin: 0.35rem auto 0;
-}
-
-.pain-carousel__hint {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--muted);
-  letter-spacing: 0.02em;
 }
 
 .pain-carousel__dots {
