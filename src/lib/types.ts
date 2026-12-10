@@ -39,6 +39,8 @@ export type Specialist = {
   id: string
   name: string
   sortOrder: number
+  /** Soft-deactivated specialists do not count toward booking until reactivated. */
+  active?: boolean
 }
 
 /** Public studio profile — no credentials. */

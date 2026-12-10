@@ -18,7 +18,18 @@ model Business {
   /// Lifecycle: trial | active | paused.
   status        String   @default("active")
   trialEndsAt   DateTime?
-  email         String?
+  email         String?  @unique
+  /// Owner contact name from signup (Fase 3).
+  ownerName     String?
+  /// Spanish NIF/CIF — one trial per NIF.
+  nif           String?  @unique
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  trialDay23EmailedAt DateTime?
+  trialExpiredEmailedAt DateTime?
+  pausedAt      DateTime?
+  /// Plan cap for active specialists (Patrick may raise per studio).
+  maxSpecialists Int @default(5)
   address       String   @default("")
   category      String
   services      String[]
@@ -55,6 +66,8 @@ model Specialist {
   businessId   String
   name         String
   sortOrder    Int      @default(0)
+  /// Soft-deactivate; reactivate counts against maxSpecialists.
+  active       Boolean  @default(true)
   /// Biweekly availability template for this specialist.
   availability Json?
   createdAt    DateTime @default(now())

@@ -41,6 +41,12 @@ export type PublicBusiness = {
   closedDates: string[]
   closedWeekdays: number[]
   openDates: string[]
+  status?: string
+  trialEndsAt?: string | null
+  maxSpecialists?: number
+  ownerName?: string
+  email?: string
+  isDemo?: boolean
 }
 
 export type WaitingListEntry = {
@@ -219,6 +225,55 @@ export function businessLogin(phone: string, password: string) {
   })
 }
 
+export function requestSignupOtp(phone: string, channel?: 'whatsapp' | 'sms') {
+  return request<{
+    ok: true
+    phone: string
+    channel: string
+    devCode?: string
+  }>('/api/signup/otp', {
+    method: 'POST',
+    body: JSON.stringify({ phone, channel }),
+  })
+}
+
+export function requestSignupEmailCode(email: string) {
+  return request<{ ok: true; email: string; devCode?: string }>(
+    '/api/signup/email-code',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    },
+  )
+}
+
+export function signupBusiness(input: {
+  businessName: string
+  category: string
+  name: string
+  mobile: string
+  email: string
+  password: string
+  consent: true
+  nif: string
+  phoneOtp: string
+  emailCode: string
+  callingPrefix?: string
+}) {
+  return request<{
+    token: string
+    session: Session
+    business: PublicBusiness
+  }>('/api/signup', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function exportBusinessData() {
+  return request<Record<string, unknown>>('/api/business/me/export')
+}
+
 export function updateCustomerName(name: string) {
   return request<{ token: string; session: Session }>('/api/customers/me', {
     method: 'PATCH',
@@ -290,6 +345,9 @@ export function listSpecialists(businessId: string) {
 export function listMySpecialists() {
   return request<{
     specialists: (Specialist & { availability: AvailabilityTemplate })[]
+    maxSpecialists: number
+    activeCount: number
+    atLimit: boolean
   }>('/api/business/me/specialists')
 }
 
@@ -304,7 +362,11 @@ export function createSpecialist(input: { name: string }) {
 
 export function updateSpecialist(
   id: string,
-  input: { name?: string; availability?: AvailabilityTemplate },
+  input: {
+    name?: string
+    availability?: AvailabilityTemplate
+    active?: boolean
+  },
 ) {
   return request<{
     specialist: Specialist & { availability: AvailabilityTemplate }

@@ -171,6 +171,42 @@ img {
   font-size: 1.15rem;
 }
 
+.field--check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.field--check input {
+  margin-top: 0.2rem;
+  width: auto;
+}
+
+.booking-link__url {
+  word-break: break-all;
+  margin: 0;
+}
+
+.booking-link__url code {
+  font-size: 0.85rem;
+}
+
+.booking-link__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.booking-link__qr {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.booking-link__qr canvas {
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
 .settings-section {
   display: grid;
   gap: 14px;

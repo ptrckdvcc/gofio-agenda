@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import {
   createAppointmentType,
   deleteAppointmentType,
+  exportBusinessData,
   getWhatsAppSettings,
   listMyAppointmentTypes,
   listMySpecialists,
@@ -11,6 +12,7 @@ import {
   updateBusinessProfile,
   type PublicBusiness,
 } from '../lib/api'
+import { BookingLinkPanel } from './BookingLinkPanel'
 import { useLocale, type MessageKey } from '../lib/i18n'
 import { CALLING_PREFIXES } from '../lib/phone'
 import {
@@ -148,6 +150,29 @@ export function BusinessSettings({
   )
   const [closedDaysRevision, setClosedDaysRevision] = useState(0)
   const [panel, setPanel] = useState<SettingsPanel>('hub')
+  const readOnly = business.status === 'paused'
+  const [exportBusy, setExportBusy] = useState(false)
+
+  async function handleExport() {
+    setExportBusy(true)
+    try {
+      const data = await exportBusinessData()
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: 'application/json',
+      })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `agenda-export-${business.slug || business.id}.json`
+      a.click()
+      URL.revokeObjectURL(url)
+      flashSaved()
+    } catch {
+      setProfileError(t('apiUnavailable'))
+    } finally {
+      setExportBusy(false)
+    }
+  }
 
   function showSavedTokenMask() {
     setAccessToken(ACCESS_TOKEN_MASK)
@@ -546,6 +571,21 @@ export function BusinessSettings({
         </div>
       </header>
 
+      {readOnly ? (
+        <section className="panel slide-up">
+          <h3>{t('trialPausedTitle')}</h3>
+          <p className="muted">{t('trialPausedBody')}</p>
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={exportBusy}
+            onClick={() => void handleExport()}
+          >
+            {t('exportData')}
+          </button>
+        </section>
+      ) : null}
+
       {panel === 'hub' ? (
         <nav className="settings-hub slide-up" aria-label={t('settings')}>
           {SETTINGS_HUB_ITEMS.map((item) => (
@@ -569,6 +609,21 @@ export function BusinessSettings({
 
       {panel === 'business' ? (
         <div className="settings-section slide-up">
+          <BookingLinkPanel business={business} />
+
+          <section className="panel">
+            <h3>{t('exportData')}</h3>
+            <p className="muted">{t('exportDataHelp')}</p>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={exportBusy}
+              onClick={() => void handleExport()}
+            >
+              {t('exportData')}
+            </button>
+          </section>
+
           <section className="panel">
             <h3>{t('businessProfile')}</h3>
             <form
@@ -798,7 +853,11 @@ export function BusinessSettings({
             </div>
           </section>
 
-          <SpecialistsManager business={business} onBusinessTouch={flashSaved} />
+          <SpecialistsManager
+            business={business}
+            onBusinessTouch={flashSaved}
+            readOnly={readOnly}
+          />
 
           <SpecialistsAvailabilityPanel
             business={business}

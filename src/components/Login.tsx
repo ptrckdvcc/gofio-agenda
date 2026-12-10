@@ -25,6 +25,8 @@ type Props = {
   /** When false, hide customer↔owner mode switch (used on /app/). */
   allowModeSwitch?: boolean
   onBackToCalendar?: () => void
+  /** Owner signup entry (Fase 3 trial). */
+  onSignup?: () => void
   onCustomerNeedsName: (phone: string) => void
   onCustomerReady: (token: string, session: Session) => void
   onBusinessReady: (
@@ -40,6 +42,7 @@ export function Login({
   initialMode = 'customer',
   allowModeSwitch = true,
   onBackToCalendar,
+  onSignup,
   onCustomerNeedsName,
   onCustomerReady,
   onBusinessReady,
@@ -235,6 +238,16 @@ export function Login({
           onClick={openBusinessLogin}
         >
           {t('ownerCta')}
+        </button>
+      ) : null}
+
+      {mode === 'business' && onSignup ? (
+        <button
+          type="button"
+          className="login__owner fade-in delay-3"
+          onClick={onSignup}
+        >
+          {t('signupCta')}
         </button>
       ) : null}
     </main>

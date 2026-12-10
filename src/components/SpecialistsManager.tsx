@@ -18,13 +18,24 @@ type SpecialistRow = Specialist & { availability: AvailabilityTemplate }
 type Props = {
   business: PublicBusiness
   onBusinessTouch?: () => void
+  /** When true, hide create/edit/delete (paused trial). */
+  readOnly?: boolean
 }
 
 const NAME_DEBOUNCE_MS = 400
+const CONTACT_MAIL = 'hola@gofio.app'
 
-export function SpecialistsManager({ business, onBusinessTouch }: Props) {
+export function SpecialistsManager({
+  business,
+  onBusinessTouch,
+  readOnly = false,
+}: Props) {
   const { t } = useLocale()
   const [specialists, setSpecialists] = useState<SpecialistRow[]>([])
+  const [maxSpecialists, setMaxSpecialists] = useState(
+    () => business.maxSpecialists ?? 5,
+  )
+  const [atLimit, setAtLimit] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
   const [nameError, setNameError] = useState('')
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -51,6 +62,8 @@ export function SpecialistsManager({ business, onBusinessTouch }: Props) {
   async function refresh() {
     const mine = await listMySpecialists()
     setSpecialists(mine.specialists)
+    setMaxSpecialists(mine.maxSpecialists)
+    setAtLimit(mine.atLimit)
     rememberNames(mine.specialists)
   }
 
@@ -64,6 +77,7 @@ export function SpecialistsManager({ business, onBusinessTouch }: Props) {
 
   async function handleAdd(e: FormEvent) {
     e.preventDefault()
+    if (readOnly) return
     const name = nameDraft.trim()
     if (!name) {
       setNameError(t('specialistNameRequired'))
@@ -78,9 +92,16 @@ export function SpecialistsManager({ business, onBusinessTouch }: Props) {
         confirmedNames.current.set(specialist.id, specialist.name)
         return next
       })
+      await refresh().catch(() => undefined)
       onBusinessTouch?.()
-    } catch {
-      setNameError(t('specialistNameRequired'))
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      if (message.includes('limit') || message.includes('MAX_SPECIALISTS')) {
+        setNameError(t('specialistPlanLimit'))
+        setAtLimit(true)
+      } else {
+        setNameError(t('specialistNameRequired'))
+      }
     }
   }
 
@@ -166,11 +187,11 @@ export function SpecialistsManager({ business, onBusinessTouch }: Props) {
   }
 
   async function handleDelete(id: string) {
+    if (readOnly) return
     if (renamingId === id) cancelRename()
     try {
       await deleteSpecialist(id)
-      confirmedNames.current.delete(id)
-      setSpecialists((prev) => prev.filter((item) => item.id !== id))
+      await refresh().catch(() => undefined)
       onBusinessTouch?.()
     } catch {
       showToast(t('apiUnavailable'))
@@ -178,14 +199,34 @@ export function SpecialistsManager({ business, onBusinessTouch }: Props) {
     }
   }
 
+  async function handleReactivate(id: string) {
+    if (readOnly) return
+    try {
+      await updateSpecialist(id, { active: true })
+      await refresh().catch(() => undefined)
+      onBusinessTouch?.()
+    } catch (err) {
+      const message = err instanceof Error ? err.message : ''
+      if (message.includes('limit') || message.includes('MAX_SPECIALISTS')) {
+        showToast(t('specialistPlanLimit'))
+        setAtLimit(true)
+      } else {
+        showToast(t('apiUnavailable'))
+      }
+    }
+  }
+
+  const active = specialists.filter((item) => item.active !== false)
+  const inactive = specialists.filter((item) => item.active === false)
+
   return (
     <section className="panel">
       <h3>{t('specialists')}</h3>
       {loadError ? <p className="form-error">{loadError}</p> : null}
 
-      {specialists.length > 0 ? (
+      {active.length > 0 ? (
         <ul className="type-admin-list">
-          {specialists.map((item, index) => {
+          {active.map((item, index) => {
             const color = specialistColorAt(index)
             return (
               <li
@@ -242,27 +283,29 @@ export function SpecialistsManager({ business, onBusinessTouch }: Props) {
                       />
                       <strong>{item.name}</strong>
                     </div>
-                    <div className="type-admin-actions">
-                      <button
-                        type="button"
-                        className="linkish"
-                        onClick={() => {
-                          clearRenameTimer()
-                          setRenamingId(item.id)
-                          setRenameDraft(item.name)
-                          setNameError('')
-                        }}
-                      >
-                        {t('renameType')}
-                      </button>
-                      <button
-                        type="button"
-                        className="linkish linkish--danger"
-                        onClick={() => void handleDelete(item.id)}
-                      >
-                        {t('deleteType')}
-                      </button>
-                    </div>
+                    {!readOnly ? (
+                      <div className="type-admin-actions">
+                        <button
+                          type="button"
+                          className="linkish"
+                          onClick={() => {
+                            clearRenameTimer()
+                            setRenamingId(item.id)
+                            setRenameDraft(item.name)
+                            setNameError('')
+                          }}
+                        >
+                          {t('renameType')}
+                        </button>
+                        <button
+                          type="button"
+                          className="linkish linkish--danger"
+                          onClick={() => void handleDelete(item.id)}
+                        >
+                          {t('deleteType')}
+                        </button>
+                      </div>
+                    ) : null}
                   </>
                 )}
               </li>
@@ -271,26 +314,59 @@ export function SpecialistsManager({ business, onBusinessTouch }: Props) {
         </ul>
       ) : null}
 
-      <form className="type-admin-form" onSubmit={(e) => void handleAdd(e)}>
-        <label className="field">
-          <span>{t('specialistName')}</span>
-          <input
-            type="text"
-            maxLength={80}
-            value={nameDraft}
-            onChange={(e) => {
-              setNameDraft(e.target.value)
-              setNameError('')
-            }}
-          />
-        </label>
-        {nameError && !renamingId ? (
-          <p className="form-error">{nameError}</p>
-        ) : null}
-        <button type="submit" className="btn btn--primary">
-          {t('addSpecialist')}
-        </button>
-      </form>
+      {inactive.length > 0 ? (
+        <ul className="type-admin-list">
+          {inactive.map((item) => (
+            <li key={item.id}>
+              <div className="specialist-row">
+                <strong className="muted">{item.name}</strong>
+                <span className="muted">({t('specialistInactive')})</span>
+              </div>
+              {!readOnly ? (
+                <div className="type-admin-actions">
+                  <button
+                    type="button"
+                    className="linkish"
+                    onClick={() => void handleReactivate(item.id)}
+                  >
+                    {t('reactivateSpecialist')}
+                  </button>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {atLimit || active.length >= maxSpecialists ? (
+        <p className="muted">
+          {t('specialistPlanLimit')}{' '}
+          <a href={`mailto:${CONTACT_MAIL}`}>{t('specialistPlanLimitCta')}</a>
+        </p>
+      ) : null}
+
+      {!readOnly && !atLimit && active.length < maxSpecialists ? (
+        <form className="type-admin-form" onSubmit={(e) => void handleAdd(e)}>
+          <label className="field">
+            <span>{t('specialistName')}</span>
+            <input
+              type="text"
+              maxLength={80}
+              value={nameDraft}
+              onChange={(e) => {
+                setNameDraft(e.target.value)
+                setNameError('')
+              }}
+            />
+          </label>
+          {nameError && !renamingId ? (
+            <p className="form-error">{nameError}</p>
+          ) : null}
+          <button type="submit" className="btn btn--primary">
+            {t('addSpecialist')}
+          </button>
+        </form>
+      ) : null}
 
       {toast ? <Toast message={toast} /> : null}
     </section>

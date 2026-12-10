@@ -46,7 +46,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Stessi nomi di variabili (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, …) con **valori diversi** per Production vs Preview
 - **Mai** puntare le anteprime al database di produzione
 - **Mai** abilitare Neon deployment branching (Neon Free: max 10 branch; i branch per anteprima hanno riempito il limite → «Resource provisioning failed» il 7 dicembre 2026)
-- Variabili (solo nomi): `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (diretta, `directUrl` Prisma), `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DEMO_OWNER_PASSWORD` (sensitive; required for seed — never log), optional `CRON_SECRET` (Vercel cron auth for `/api/demo/cleanup`)
+- Variabili (solo nomi): `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (diretta, `directUrl` Prisma), `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DEMO_OWNER_PASSWORD` (sensitive; required for seed — never log), optional `CRON_SECRET` (Vercel cron auth for `/api/demo/cleanup`), optional `RESEND_API_KEY` / `MAIL_FROM` / `SIGNUP_NOTIFY_EMAIL` (signup + trial emails; otherwise server log)
 - Account Neon nato da Vercel con email privata Apple → console Neon non raggiungibile; gestione solo da Vercel Storage
 
 ## Migrazioni
@@ -57,9 +57,13 @@ File di regole condivise per Cursor agents e Build Lead.
 - Seed idempotente: "Studio Teal" per telefono — su DB vuoto crea con password da `DEMO_OWNER_PASSWORD`; su DB già popolato non tocca `passwordHash` né altri owner fields (solo assicura slug `studio-teal`)
 - Ogni migrazione nuova deve funzionare su DB vuoto e su DB già aggiornato
 - `Business.slug` (unique): public booking key; Studio Teal → `studio-teal`
-- `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`, default `active`), `trialEndsAt?`, `email?`
-- Demo sandboxes (`isDemo=true`, slug `demo-<hex>`): cloned Fisioterapia Alisio template (CP **35002**, 5 tipos: valoración inicial, sesión de fisioterapia, masaje terapéutico, punción seca, rehabilitación deportiva); fake phones in unallocated `34555…` range; JWT ticket 24h; session claim `demo:true` with `signToken(..., '24h')`; no WhatsApp/SMS; forbidden: phone change, WhatsApp credentials, account delete; live cap ~200; IP rate limit on `/api/demo/start`; daily Hobby cron `GET|POST /api/demo/cleanup` (Vercel `crons` + optional `CRON_SECRET`) — orphan customer delete is **hard-filtered** to phones starting with `34555` (never real Studio Teal / production customers)
-- `Lead` table: landing contact / trial requests (name, email, phone, businessName, profession, message, consent, ip, userAgent)
+- `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`, default `active`), `trialEndsAt?`, `email?` (unique when set), `ownerName?`, `nif?` (unique when set), `maxSpecialists` Int default 5
+- `Specialist.active` (default true): soft-deactivate; create/reactivate rejected when active count ≥ `maxSpecialists` (existing over-limit studios untouched)
+- Signup (Fase 3): `POST /api/signup/otp`, `/api/signup/email-code`, `/api/signup` — trial 30d, sample services/hours/specialist, one trial per phone+email+NIF, IP rate limit; OTP via swappable WhatsApp/SMS interface (`server/src/messaging.ts`, fake in non-production); notify Patrick via `SIGNUP_NOTIFY_EMAIL`/`RESEND_API_KEY` or server log
+- Paused trial: public booking 404; owner mutations blocked (`TRIAL_PAUSED`); `GET /api/business/me/export` still allowed; data kept 60 days then deleted by daily cron
+- Demo sandboxes (`isDemo=true`, slug `demo-<hex>`): cloned Fisioterapia Alisio template (CP **35002**, 5 tipos: valoración inicial, sesión de fisioterapia, masaje terapéutico, punción seca, rehabilitación deportiva); fake phones in unallocated `34555…` range; JWT ticket 24h; session claim `demo:true` with `signToken(..., '24h')`; no WhatsApp/SMS; forbidden: phone change, WhatsApp credentials, account delete; live cap ~200; IP rate limit on `/api/demo/start`; daily Hobby cron `GET|POST /api/demo/cleanup` also runs trial day-23/expiry emails + pause + 60d retention (Vercel `crons` + optional `CRON_SECRET`) — orphan customer delete is **hard-filtered** to phones starting with `34555` (never real Studio Teal / production customers)
+- `Lead` table: landing contact requests (name, email, phone, businessName, profession, message, consent, ip, userAgent) — trial CTA now opens `/app/?signup=1`
+- Booking link: `/reserva/<slug>` with Copiar enlace + QR in Ajustes → Negocio
 - `Business.slotStartIntervalMinutes` (15|30|60, default 60): cadenza di inizio citas su booking + agenda; indipendente dalla durata dei tipi
 - Disponibilidad cadence (`weekly` | `biweekly`, default `biweekly`) is stored inside `Business.availability` JSON as `"cadence"` (no separate column — historical choice when previews shared Neon)
 - Cancel policy + generic waiting list also live in `Business.availability` JSON (`allowCancelWithin24h` default `false`, `waitingList: [{ customerId, joinedAt }]`) — same JSON approach; `packAvailability` must preserve those keys. Customer cancel blocked in last 24h unless policy on; owner always can. Waiting list auto-removes on customer book or owner-created cita for that customer.

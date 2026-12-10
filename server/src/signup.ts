@@ -1,0 +1,243 @@
+import bcrypt from 'bcryptjs'
+import { normalizeAvailabilityTemplate } from './availability.js'
+import { sendMail, signupNotifyAddress } from './mail.js'
+import {
+  generateOtpCode,
+  getOtpMessenger,
+  peekEmailOtpForDev,
+  peekPhoneOtpForDev,
+  storeEmailOtp,
+  storePhoneOtp,
+  verifyEmailOtp,
+  verifyPhoneOtp,
+  type OtpChannel,
+} from './messaging.js'
+import { DEFAULT_OPENING_HOURS } from './openingHours.js'
+import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
+import { prisma } from './prisma.js'
+import { slugifyBusinessName } from './seed.js'
+
+export const TRIAL_DAYS = 30
+export const TRIAL_REMINDER_DAY = 23
+export const PAUSED_RETENTION_DAYS = 60
+export const DEFAULT_MAX_SPECIALISTS = 5
+
+const SAMPLE_SERVICES = ['consulta', 'seguimiento', 'tratamiento'] as const
+
+/** Spanish NIF/NIE/CIF: letter+7digits+check or 8digits+letter, etc. */
+export function normalizeNif(raw: string): string {
+  return raw.replace(/[\s.-]/g, '').toUpperCase()
+}
+
+export function isValidNif(raw: string): boolean {
+  const nif = normalizeNif(raw)
+  // Accept common ES patterns without full checksum (Hobby MVP).
+  return /^(?:[0-9]{8}[A-Z]|[XYZ][0-9]{7}[A-Z]|[ABCDEFGHJNPQRSUVW][0-9]{7}[0-9A-J])$/.test(
+    nif,
+  )
+}
+
+export async function allocateUniqueSlug(name: string): Promise<string> {
+  const base = slugifyBusinessName(name).slice(0, 48)
+  for (let i = 0; i < 40; i += 1) {
+    const candidate = i === 0 ? base : `${base}-${i + 1}`
+    const existing = await prisma.business.findUnique({
+      where: { slug: candidate },
+      select: { id: true },
+    })
+    if (!existing) return candidate
+  }
+  return `${base}-${Date.now().toString(36)}`
+}
+
+export async function sendSignupPhoneOtp(input: {
+  phone: string
+  channel?: OtpChannel
+}) {
+  const phone = normalizePhone(input.phone, DEFAULT_CALLING_PREFIX)
+  if (phone.length < 10) {
+    return { ok: false as const, error: 'Invalid phone' }
+  }
+  const existing = await prisma.business.findUnique({
+    where: { phone },
+    select: { id: true },
+  })
+  if (existing) {
+    return { ok: false as const, error: 'Phone already registered' }
+  }
+  const code = generateOtpCode()
+  storePhoneOtp(phone, code)
+  const messenger = getOtpMessenger(input.channel || 'whatsapp')
+  await messenger.sendOtp(phone, code)
+  return {
+    ok: true as const,
+    phone,
+    channel: messenger.channel,
+    /** Only in non-production — UI can auto-fill for preview testing. */
+    devCode: peekPhoneOtpForDev(phone),
+  }
+}
+
+export async function sendSignupEmailCode(input: { email: string }) {
+  const email = input.email.trim().toLowerCase()
+  if (!email || !email.includes('@')) {
+    return { ok: false as const, error: 'Invalid email' }
+  }
+  const existing = await prisma.business.findFirst({
+    where: { email },
+    select: { id: true },
+  })
+  if (existing) {
+    return { ok: false as const, error: 'Email already registered' }
+  }
+  const code = generateOtpCode()
+  storeEmailOtp(email, code)
+  await sendMail({
+    to: email,
+    subject: 'Código de verificación — agenda',
+    text: `Tu código de verificación es ${code}. Caduca en 10 minutos.\n\nSi no pediste este código, ignora este mensaje.`,
+  })
+  return {
+    ok: true as const,
+    email,
+    devCode: peekEmailOtpForDev(email),
+  }
+}
+
+export type SignupInput = {
+  businessName: string
+  category: string
+  name: string
+  mobile: string
+  email: string
+  password: string
+  consent: true
+  nif: string
+  phoneOtp: string
+  emailCode: string
+  callingPrefix?: string
+}
+
+export async function createTrialSignup(input: SignupInput) {
+  const prefix = input.callingPrefix || DEFAULT_CALLING_PREFIX
+  const phone = normalizePhone(input.mobile, prefix)
+  const email = input.email.trim().toLowerCase()
+  const nif = normalizeNif(input.nif)
+  const businessName = input.businessName.trim()
+  const ownerName = input.name.trim()
+  const category = input.category.trim().slice(0, 80) || 'otro'
+
+  if (!verifyPhoneOtp(phone, input.phoneOtp)) {
+    return { ok: false as const, status: 400, error: 'Invalid phone OTP' }
+  }
+  if (!verifyEmailOtp(email, input.emailCode)) {
+    return { ok: false as const, status: 400, error: 'Invalid email code' }
+  }
+  if (!isValidNif(nif)) {
+    return { ok: false as const, status: 400, error: 'Invalid NIF' }
+  }
+
+  const [byPhone, byEmail, byNif] = await Promise.all([
+    prisma.business.findUnique({ where: { phone }, select: { id: true } }),
+    prisma.business.findFirst({ where: { email }, select: { id: true } }),
+    prisma.business.findUnique({ where: { nif }, select: { id: true } }),
+  ])
+  if (byPhone || byEmail || byNif) {
+    return {
+      ok: false as const,
+      status: 409,
+      error: 'One trial per phone, email, and NIF',
+    }
+  }
+
+  const slug = await allocateUniqueSlug(businessName)
+  const passwordHash = await bcrypt.hash(input.password, 10)
+  const now = new Date()
+  const trialEndsAt = new Date(now.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000)
+  const template = normalizeAvailabilityTemplate(null, DEFAULT_OPENING_HOURS)
+
+  const business = await prisma.$transaction(async (tx) => {
+    const created = await tx.business.create({
+      data: {
+        name: businessName,
+        slug,
+        ownerName,
+        category,
+        services: [...SAMPLE_SERVICES],
+        callingPrefix: prefix,
+        phone,
+        email,
+        nif,
+        passwordHash,
+        status: 'trial',
+        trialEndsAt,
+        emailVerifiedAt: now,
+        phoneVerifiedAt: now,
+        maxSpecialists: DEFAULT_MAX_SPECIALISTS,
+        openingHours: DEFAULT_OPENING_HOURS,
+        availability: template,
+      },
+    })
+    await tx.appointmentType.createMany({
+      data: [
+        {
+          businessId: created.id,
+          title: 'Consulta',
+          durationMinutes: 60,
+          sortOrder: 0,
+        },
+        {
+          businessId: created.id,
+          title: 'Seguimiento',
+          durationMinutes: 30,
+          sortOrder: 1,
+        },
+        {
+          businessId: created.id,
+          title: 'Tratamiento',
+          durationMinutes: 45,
+          sortOrder: 2,
+        },
+      ],
+    })
+    await tx.specialist.create({
+      data: {
+        businessId: created.id,
+        name: ownerName.split(/\s+/)[0] || 'Profesional',
+        sortOrder: 0,
+        availability: template,
+        active: true,
+      },
+    })
+    return created
+  })
+
+  const notifyTo = signupNotifyAddress()
+  const notifyResult = await sendMail({
+    to: notifyTo,
+    subject: `Nuevo alta trial: ${businessName}`,
+    text: [
+      'Nuevo registro en agenda (trial 30 días).',
+      `Negocio: ${businessName}`,
+      `Slug: ${slug}`,
+      `Categoría: ${category}`,
+      `Titular: ${ownerName}`,
+      `Móvil: ${phone}`,
+      `Email: ${email}`,
+      `NIF: ${nif}`,
+      `Trial hasta: ${trialEndsAt.toISOString()}`,
+      `Business id: ${business.id}`,
+    ].join('\n'),
+  })
+  if (notifyResult === 'logged') {
+    console.log('[signup-notify]', {
+      businessId: business.id,
+      slug,
+      email,
+      phone,
+      to: notifyTo,
+    })
+  }
+
+  return { ok: true as const, business }
+}
