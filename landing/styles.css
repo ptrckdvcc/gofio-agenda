@@ -150,9 +150,16 @@ a {
 .nav__links a,
 .nav__panel-actions a {
   text-decoration: none;
-  font-weight: 600;
   font-size: 0.95rem;
   color: var(--muted);
+}
+
+.nav__links a {
+  font-weight: 400;
+}
+
+.nav__panel-actions a {
+  font-weight: 600;
 }
 
 .nav__links a:hover,
@@ -284,7 +291,7 @@ a {
 
 .nav.is-open .nav__links {
   display: grid;
-  gap: 0.85rem;
+  gap: 1rem;
 }
 
 .nav.is-open .nav__panel-actions {
@@ -1215,7 +1222,7 @@ form[data-lead-form].card .btn[type='submit'] {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 1.1rem;
+    gap: 1.4rem;
     flex-wrap: nowrap;
   }
 
