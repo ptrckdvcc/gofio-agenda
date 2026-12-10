@@ -1218,8 +1218,7 @@ a.eyebrow--link:focus-visible {
   margin-top: 8px;
 }
 
-.owner-agenda__customers,
-.owner-agenda__new-customer {
+.owner-agenda__customers {
   display: grid;
   gap: 10px;
   margin-bottom: 14px;
@@ -1254,9 +1253,79 @@ a.eyebrow--link:focus-visible {
   font-size: 0.85rem;
 }
 
-.owner-agenda__customer.is-active {
+.owner-agenda__customer.is-active,
+.owner-agenda__customer:hover,
+.owner-agenda__customer:focus-visible {
   border-color: var(--brand);
   background: color-mix(in srgb, var(--brand) 12%, white);
+  outline: none;
+}
+
+.owner-agenda__customer--new {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--brand-secondary) 45%, var(--line));
+  background: color-mix(in srgb, var(--brand-secondary) 6%, white);
+}
+
+.owner-agenda__customer--new strong {
+  color: var(--brand-dark);
+}
+
+.owner-agenda__customer-empty {
+  padding: 8px 4px;
+  font-size: 0.9rem;
+}
+
+.owner-agenda__customer-pick {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--brand);
+  background: color-mix(in srgb, var(--brand) 12%, white);
+}
+
+.owner-agenda__customer-pick.is-new {
+  border-color: color-mix(in srgb, var(--brand-secondary) 55%, var(--line));
+  background: color-mix(in srgb, var(--brand-secondary) 8%, white);
+}
+
+.owner-agenda__customer-pick-main {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.owner-agenda__customer-pick-main strong {
+  color: var(--brand-dark);
+}
+
+.owner-agenda__customer-pick-main span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.owner-agenda__customer-pick-clear {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin: -2px -4px 0 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--brand-dark);
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.owner-agenda__customer-pick-clear:hover,
+.owner-agenda__customer-pick-clear:focus-visible {
+  background: color-mix(in srgb, var(--brand-dark) 8%, white);
+  outline: none;
 }
 
 /* Portaled to document.body via BottomSheet — escapes .slide-up transforms. */

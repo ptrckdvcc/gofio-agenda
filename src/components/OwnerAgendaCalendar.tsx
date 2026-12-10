@@ -182,15 +182,14 @@ export function OwnerAgendaCalendar({
   )
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
   const [pendingCreate, setPendingCreate] = useState<PendingCreate | null>(null)
-  const [customerMode, setCustomerMode] = useState<'existing' | 'new'>(
-    'existing',
-  )
   const [customers, setCustomers] = useState<BusinessCustomer[]>([])
   const [customerQuery, setCustomerQuery] = useState('')
-  const [selectedCustomerPhone, setSelectedCustomerPhone] = useState<
-    string | null
+  const [customerListOpen, setCustomerListOpen] = useState(false)
+  const [customerPick, setCustomerPick] = useState<
+    | { kind: 'existing'; customer: BusinessCustomer }
+    | { kind: 'new'; name: string }
+    | null
   >(null)
-  const [newName, setNewName] = useState('')
   const [newPhone, setNewPhone] = useState('')
   const [toast, setToast] = useState('')
   const [busy, setBusy] = useState(false)
@@ -546,15 +545,21 @@ export function OwnerAgendaCalendar({
     return marks
   }, [timelineStart, timelineEnd])
 
+  const trimmedCustomerQuery = customerQuery.trim()
   const filteredCustomers = useMemo(() => {
-    const q = customerQuery.trim().toLowerCase()
+    const q = trimmedCustomerQuery.toLowerCase()
     if (!q) return customers
+    const digits = q.replace(/\D/g, '')
     return customers.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
-        c.phone.includes(q.replace(/\D/g, '')),
+        (digits.length > 0 && c.phone.includes(digits)),
     )
-  }, [customers, customerQuery])
+  }, [customers, trimmedCustomerQuery])
+  const canCreateWalkIn = trimmedCustomerQuery.length >= 2
+  const showCustomerSuggestions =
+    !customerPick &&
+    (customerListOpen || trimmedCustomerQuery.length > 0)
 
   function showToast(message: string) {
     setToast(message)
@@ -771,13 +776,39 @@ export function OwnerAgendaCalendar({
     }
   }, [moving])
 
+  function resetCustomerPicker() {
+    setCustomerQuery('')
+    setCustomerListOpen(false)
+    setCustomerPick(null)
+    setNewPhone('')
+  }
+
   function closeCreateSheet() {
     setPendingCreate(null)
-    setCustomerMode(customers.length > 0 ? 'existing' : 'new')
+    resetCustomerPicker()
+  }
+
+  function pickExistingCustomer(customer: BusinessCustomer) {
+    setCustomerPick({ kind: 'existing', customer })
     setCustomerQuery('')
-    setSelectedCustomerPhone(null)
-    setNewName('')
+    setCustomerListOpen(false)
     setNewPhone('')
+  }
+
+  function pickNewCustomer(name: string) {
+    const trimmed = name.trim()
+    if (trimmed.length < 2) return
+    setCustomerPick({ kind: 'new', name: trimmed })
+    setCustomerQuery('')
+    setCustomerListOpen(false)
+    setNewPhone('')
+  }
+
+  function clearCustomerPick() {
+    setCustomerPick(null)
+    setNewPhone('')
+    setCustomerQuery('')
+    setCustomerListOpen(true)
   }
 
   function durationFitsCreateSlot(
@@ -879,11 +910,7 @@ export function OwnerAgendaCalendar({
       showToast(t('slotUnavailable'))
       return
     }
-    setCustomerMode(customers.length > 0 ? 'existing' : 'new')
-    setCustomerQuery('')
-    setSelectedCustomerPhone(null)
-    setNewName('')
-    setNewPhone('')
+    resetCustomerPicker()
     setPendingCreate({
       date: selectedKey,
       time,
@@ -1018,16 +1045,16 @@ export function OwnerAgendaCalendar({
     let customerName = ''
     let customerPhone: string | undefined
 
-    if (customerMode === 'existing') {
-      const picked = customers.find((c) => c.phone === selectedCustomerPhone)
-      if (!picked) {
-        showToast(t('enterCustomerName'))
-        return
-      }
-      customerName = picked.name
-      customerPhone = picked.phone
+    if (!customerPick) {
+      showToast(t('enterCustomerName'))
+      return
+    }
+
+    if (customerPick.kind === 'existing') {
+      customerName = customerPick.customer.name
+      customerPhone = customerPick.customer.phone
     } else {
-      customerName = newName.trim()
+      customerName = customerPick.name.trim()
       if (customerName.length < 2) {
         showToast(t('enterCustomerName'))
         return
@@ -1639,70 +1666,62 @@ export function OwnerAgendaCalendar({
               </section>
             ) : null}
 
-            <div className="availability-step" role="group">
-              <button
-                type="button"
-                className={`chip ${customerMode === 'existing' ? 'is-active' : ''}`}
-                aria-pressed={customerMode === 'existing'}
-                onClick={() => setCustomerMode('existing')}
-              >
-                <span className="chip__title">{t('existingCustomer')}</span>
-              </button>
-              <button
-                type="button"
-                className={`chip ${customerMode === 'new' ? 'is-active' : ''}`}
-                aria-pressed={customerMode === 'new'}
-                onClick={() => setCustomerMode('new')}
-              >
-                <span className="chip__title">{t('newCustomer')}</span>
-              </button>
-            </div>
+            <div className="owner-agenda__customers">
+              <label className="field">
+                <span>{t('searchCustomers')}</span>
+                <input
+                  type="search"
+                  value={customerQuery}
+                  onChange={(e) => {
+                    const next = e.target.value
+                    setCustomerQuery(next)
+                    if (customerPick) setCustomerPick(null)
+                    setCustomerListOpen(true)
+                  }}
+                  onFocus={() => {
+                    if (!customerPick) setCustomerListOpen(true)
+                  }}
+                  onBlur={() => {
+                    window.setTimeout(() => setCustomerListOpen(false), 120)
+                  }}
+                  autoComplete="off"
+                  role="combobox"
+                  aria-expanded={showCustomerSuggestions}
+                  aria-controls="owner-create-customer-list"
+                  aria-autocomplete="list"
+                />
+              </label>
 
-            {customerMode === 'existing' ? (
-              <div className="owner-agenda__customers">
-                <label className="field">
-                  <span>{t('searchCustomers')}</span>
-                  <input
-                    type="search"
-                    value={customerQuery}
-                    onChange={(e) => setCustomerQuery(e.target.value)}
-                    autoComplete="off"
-                  />
-                </label>
-                {filteredCustomers.length === 0 ? (
-                  <p className="muted">{t('noCustomersYet')}</p>
-                ) : (
-                  <ul className="owner-agenda__customer-list" role="listbox">
-                    {filteredCustomers.map((c) => (
-                      <li key={c.id}>
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected={selectedCustomerPhone === c.phone}
-                          className={`owner-agenda__customer ${
-                            selectedCustomerPhone === c.phone ? 'is-active' : ''
-                          }`}
-                          onClick={() => setSelectedCustomerPhone(c.phone)}
-                        >
-                          <strong>{c.name}</strong>
-                          <span>{c.phone}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            ) : (
-              <div className="owner-agenda__new-customer">
-                <label className="field">
-                  <span>{t('fullName')}</span>
-                  <input
-                    type="text"
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    autoComplete="name"
-                  />
-                </label>
+              {customerPick ? (
+                <div
+                  className={`owner-agenda__customer-pick ${
+                    customerPick.kind === 'new' ? 'is-new' : ''
+                  }`}
+                >
+                  <div className="owner-agenda__customer-pick-main">
+                    <strong>
+                      {customerPick.kind === 'existing'
+                        ? customerPick.customer.name
+                        : customerPick.name}
+                    </strong>
+                    <span>
+                      {customerPick.kind === 'existing'
+                        ? customerPick.customer.phone
+                        : t('newCustomer')}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="owner-agenda__customer-pick-clear"
+                    aria-label={t('clearCustomerSelection')}
+                    onClick={clearCustomerPick}
+                  >
+                    ×
+                  </button>
+                </div>
+              ) : null}
+
+              {customerPick?.kind === 'new' ? (
                 <label className="field">
                   <span>{t('phoneOptional')}</span>
                   <input
@@ -1712,8 +1731,56 @@ export function OwnerAgendaCalendar({
                     autoComplete="tel"
                   />
                 </label>
-              </div>
-            )}
+              ) : null}
+
+              {showCustomerSuggestions ? (
+                <ul
+                  id="owner-create-customer-list"
+                  className="owner-agenda__customer-list"
+                  role="listbox"
+                >
+                  {filteredCustomers.map((c) => (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        role="option"
+                        className="owner-agenda__customer"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => pickExistingCustomer(c)}
+                      >
+                        <strong>{c.name}</strong>
+                        <span>{c.phone}</span>
+                      </button>
+                    </li>
+                  ))}
+                  {canCreateWalkIn ? (
+                    <li>
+                      <button
+                        type="button"
+                        role="option"
+                        className="owner-agenda__customer owner-agenda__customer--new"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => pickNewCustomer(trimmedCustomerQuery)}
+                      >
+                        <strong>
+                          {t('newCustomerOption', {
+                            name: trimmedCustomerQuery,
+                          })}
+                        </strong>
+                        <span>{t('newCustomer')}</span>
+                      </button>
+                    </li>
+                  ) : null}
+                  {filteredCustomers.length === 0 && !canCreateWalkIn ? (
+                    <li className="owner-agenda__customer-empty muted">
+                      {customers.length === 0
+                        ? t('noCustomersYet')
+                        : t('noCustomerMatches')}
+                    </li>
+                  ) : null}
+                </ul>
+              ) : null}
+            </div>
 
             <button
               type="button"
