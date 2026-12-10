@@ -144,6 +144,7 @@ export function writeRobotsTxt(rootDir: string): void {
     resolve(rootDir, 'public/landing/company.json'),
     readFileSync(resolve(rootDir, 'landing/company.json'), 'utf8'),
   )
+  // Generated from landing/indexation.json (single source) — do not commit.
   writeFileSync(
     resolve(rootDir, 'public/landing/indexation.json'),
     readFileSync(resolve(rootDir, 'landing/indexation.json'), 'utf8'),

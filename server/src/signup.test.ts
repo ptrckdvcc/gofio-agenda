@@ -17,6 +17,7 @@ import {
   sendSignupPhoneOtp,
 } from './signup.js'
 import {
+  isMailProviderConfigured,
   isOtpMessengerConfigured,
   isSignupFlagOpen,
   isSignupOpen,
@@ -24,6 +25,7 @@ import {
   signupClosedPayload,
   signupStatusPayload,
 } from './signupOpen.js'
+import { isRealOtpMessengerImplemented } from './messaging.js'
 
 const base = process.env.DEMO_TEST_BASE || 'http://127.0.0.1:3001'
 
@@ -57,27 +59,38 @@ async function main() {
   assert(isSignupOpen(), 'signup must be open in CI')
   assert(signupClosedPayload().message === SIGNUP_SOON_ES, 'closed copy')
 
-  // Production block: flag on but fake messenger → closed
+  // Production: real messenger not implemented → always closed (env alone insufficient)
   const prevEnv = process.env.VERCEL_ENV
   const prevWa = process.env.WHATSAPP_OTP_PROVIDER
   const prevSms = process.env.SMS_OTP_PROVIDER
   const prevSignup = process.env.SIGNUP_OPEN
+  const prevResend = process.env.RESEND_API_KEY
   process.env.VERCEL_ENV = 'production'
   process.env.SIGNUP_OPEN = 'true'
-  delete process.env.WHATSAPP_OTP_PROVIDER
-  delete process.env.SMS_OTP_PROVIDER
-  assert(!isOtpMessengerConfigured(), 'prod without provider → messaging off')
-  assert(!isSignupOpen(), 'prod without provider → signup closed')
   process.env.WHATSAPP_OTP_PROVIDER = 'meta-cloud'
-  assert(isOtpMessengerConfigured(), 'prod with real provider → messaging on')
-  assert(isSignupOpen(), 'prod with flag+provider → open')
-  process.env.WHATSAPP_OTP_PROVIDER = 'fake'
-  assert(!isOtpMessengerConfigured(), 'prod fake provider → messaging off')
-  // Preview auto-opens flag (E2E) without SIGNUP_OPEN / JSON
+  process.env.RESEND_API_KEY = 're_test'
+  assert(
+    !isRealOtpMessengerImplemented(),
+    'getOtpMessenger still FakeOtpMessenger',
+  )
+  assert(
+    !isOtpMessengerConfigured(),
+    'prod closed until real messenger is implemented',
+  )
+  assert(!isSignupOpen(), 'prod closed: messenger not implemented')
+  // Even with OTP env, missing Resend keeps mail off (and open false)
+  delete process.env.RESEND_API_KEY
+  assert(!isMailProviderConfigured(), 'prod without Resend → mail off')
+  assert(!isSignupOpen(), 'prod SIGNUP_OPEN+OTP env without Resend → closed')
+  process.env.RESEND_API_KEY = 're_test'
+  // Preview auto-opens flag (E2E) with fake messenger + log mail
   process.env.VERCEL_ENV = 'preview'
   delete process.env.SIGNUP_OPEN
   delete process.env.WHATSAPP_OTP_PROVIDER
+  delete process.env.RESEND_API_KEY
   assert(isSignupFlagOpen(), 'preview auto flag')
+  assert(isOtpMessengerConfigured(), 'preview fake messenger OK')
+  assert(isMailProviderConfigured(), 'preview mail OK')
   assert(isSignupOpen(), 'preview open with fake messenger')
   if (prevEnv === undefined) delete process.env.VERCEL_ENV
   else process.env.VERCEL_ENV = prevEnv
@@ -87,6 +100,8 @@ async function main() {
   else process.env.SMS_OTP_PROVIDER = prevSms
   if (prevSignup === undefined) delete process.env.SIGNUP_OPEN
   else process.env.SIGNUP_OPEN = prevSignup
+  if (prevResend === undefined) delete process.env.RESEND_API_KEY
+  else process.env.RESEND_API_KEY = prevResend
 
   const status = await json('/api/signup/status')
   assert(status.status === 200, `status ${status.status}`)
@@ -163,6 +178,34 @@ async function main() {
   assert(mail.ok, `email-code failed: ${'error' in mail ? mail.error : ''}`)
   assert(mail.devCode, 'dev email code missing')
 
+  // 409 slug must not consume OTPs — retry same codes with a free slug → 201
+  const slugClash = await json('/api/signup', {
+    method: 'POST',
+    body: JSON.stringify({
+      businessName: `Registro Clash ${suffix}`,
+      category: 'fisioterapia',
+      city: 'Las Palmas',
+      slug: 'studio-teal',
+      name: 'Owner Test',
+      mobile: phone,
+      email,
+      password: 'secret12',
+      consent: true,
+      nif,
+      phoneOtp: otp.devCode,
+      emailCode: mail.devCode,
+      skipSetup: true,
+    }),
+  })
+  assert(slugClash.status === 409, `slug taken ${slugClash.status}`)
+  assert(slugClash.body.code === 'SLUG_TAKEN', `slug code ${slugClash.body.code}`)
+  const otpStill = await prisma.otpChallenge.findUnique({
+    where: {
+      purpose_destination: { purpose: 'signup_phone', destination: phone },
+    },
+  })
+  assert(otpStill, 'OTP must remain after SLUG_TAKEN')
+
   const createdHttp = await json('/api/signup', {
     method: 'POST',
     body: JSON.stringify({
@@ -187,6 +230,12 @@ async function main() {
     }),
   })
   assert(createdHttp.status === 201, `signup http ${createdHttp.status} ${JSON.stringify(createdHttp.body)}`)
+  const otpGone = await prisma.otpChallenge.findUnique({
+    where: {
+      purpose_destination: { purpose: 'signup_phone', destination: phone },
+    },
+  })
+  assert(!otpGone, 'OTP consumed only after successful create')
   assert(createdHttp.body.business?.slug === preferredSlug, 'preferred slug')
   assert(createdHttp.body.business?.city === 'Las Palmas de Gran Canaria', 'city')
   assert(createdHttp.body.token, 'token required')

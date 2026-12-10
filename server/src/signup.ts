@@ -207,12 +207,17 @@ export async function createTrialSignup(input: SignupInput) {
   const category = input.category.trim().slice(0, 80) || 'otro'
   const city = (input.city || '').trim().slice(0, 120)
 
-  const phoneOtp = await verifyOtp('signup_phone', phone, input.phoneOtp)
+  // Verify codes without consuming — uniqueness / slug failures must keep OTPs.
+  const phoneOtp = await verifyOtp('signup_phone', phone, input.phoneOtp, {
+    consume: false,
+  })
   if (!phoneOtp.ok) {
     const fail = otpFailureSpanish(phoneOtp)
     return { ok: false as const, status: 400 as const, code: fail.code, error: fail.error }
   }
-  const emailOtp = await verifyOtp('signup_email', email, input.emailCode)
+  const emailOtp = await verifyOtp('signup_email', email, input.emailCode, {
+    consume: false,
+  })
   if (!emailOtp.ok) {
     const fail = otpFailureSpanish(emailOtp)
     return { ok: false as const, status: 400 as const, code: fail.code, error: fail.error }
@@ -340,6 +345,15 @@ export async function createTrialSignup(input: SignupInput) {
         availability: template,
         active: true,
       })),
+    })
+    // Consume OTPs only after successful create (same transaction).
+    await tx.otpChallenge.deleteMany({
+      where: {
+        OR: [
+          { purpose: 'signup_phone', destination: phone },
+          { purpose: 'signup_email', destination: email },
+        ],
+      },
     })
     return created
   })

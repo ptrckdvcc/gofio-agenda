@@ -30,10 +30,25 @@ export class FakeOtpMessenger implements OtpMessenger {
   }
 }
 
+/**
+ * Flip to true only when getOtpMessenger returns a real Meta/Twilio (etc.)
+ * implementation — not merely when WHATSAPP_OTP_PROVIDER / SMS_OTP_PROVIDER
+ * is set. Until then production signup stays closed.
+ */
+export const REAL_OTP_MESSENGER_IMPLEMENTED = false
+
+export function isRealOtpMessengerImplemented(): boolean {
+  return REAL_OTP_MESSENGER_IMPLEMENTED
+}
+
 export function getOtpMessenger(channel: OtpChannel = 'whatsapp'): OtpMessenger {
-  // Real WhatsApp/SMS providers land later — always fake for now.
+  // Real WhatsApp/SMS providers land later — always fake until
+  // REAL_OTP_MESSENGER_IMPLEMENTED is flipped and a provider class is wired.
   void process.env.WHATSAPP_OTP_PROVIDER
   void process.env.SMS_OTP_PROVIDER
+  if (REAL_OTP_MESSENGER_IMPLEMENTED) {
+    // Placeholder for future real provider selection by env.
+  }
   return new FakeOtpMessenger(channel)
 }
 

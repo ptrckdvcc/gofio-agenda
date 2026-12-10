@@ -1,11 +1,12 @@
 /**
- * signupOpen gate — landing/indexation.json `signupOpen` + messaging provider.
- * Env SIGNUP_OPEN=true|false overrides the JSON flag for CI / emergency.
- * Registration is open only when the flag is on AND OTP messaging is ready.
+ * signupOpen gate — landing/indexation.json `signupOpen` + real OTP messenger
+ * + mail provider. Env SIGNUP_OPEN=true|false overrides the JSON flag for CI.
+ * Registration opens only when flag ∧ OTP messenger ∧ mail are ready.
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isRealOtpMessengerImplemented } from './messaging.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -17,10 +18,10 @@ type Indexation = {
 export const SIGNUP_SOON_ES = 'Registro disponible muy pronto'
 
 function readIndexation(): Indexation | null {
+  // Single source: landing/indexation.json (public/landing copy is build-generated).
   const candidates = [
     path.resolve(process.cwd(), 'landing/indexation.json'),
     path.resolve(process.cwd(), '../landing/indexation.json'),
-    path.resolve(process.cwd(), 'public/landing/indexation.json'),
     path.resolve(__dirname, '../../../landing/indexation.json'),
     path.resolve(__dirname, '../../landing/indexation.json'),
   ]
@@ -35,7 +36,7 @@ function readIndexation(): Indexation | null {
   return null
 }
 
-/** Raw flag from env or indexation (ignores messaging). */
+/** Raw flag from env or indexation (ignores messaging / mail). */
 export function isSignupFlagOpen(): boolean {
   const env = process.env.SIGNUP_OPEN?.trim().toLowerCase()
   if (env === 'true' || env === '1') return true
@@ -46,28 +47,21 @@ export function isSignupFlagOpen(): boolean {
   return json?.signupOpen === true
 }
 
-function isRealProvider(value: string | undefined): boolean {
-  const v = value?.trim().toLowerCase()
-  return Boolean(v && v !== 'fake' && v !== 'none' && v !== 'off')
-}
-
 /**
  * WhatsApp/SMS OTP messenger ready for live signup.
  * Preview / local / CI: FakeOtpMessenger is intentional for E2E (devCode).
- * Production: requires WHATSAPP_OTP_PROVIDER or SMS_OTP_PROVIDER (not fake).
+ * Production: true only when a real messenger is implemented in getOtpMessenger
+ * (env alone never opens — FakeOtpMessenger still returned today).
  */
 export function isOtpMessengerConfigured(): boolean {
   if (process.env.VERCEL_ENV !== 'production') return true
-  return (
-    isRealProvider(process.env.WHATSAPP_OTP_PROVIDER) ||
-    isRealProvider(process.env.SMS_OTP_PROVIDER)
-  )
+  return isRealOtpMessengerImplemented()
 }
 
 /**
  * Email delivery for owner signup codes.
- * Preview always OK (devCode + log fallback). Production needs Resend.
- * Not part of the hard open gate — documented as launch requirement.
+ * Preview / local / CI: OK (devCode + log fallback).
+ * Production: requires RESEND_API_KEY.
  */
 export function isMailProviderConfigured(): boolean {
   if (process.env.VERCEL_ENV !== 'production') return true
@@ -76,10 +70,14 @@ export function isMailProviderConfigured(): boolean {
 
 /**
  * Self-service registration is open only when signupOpen is true AND
- * messaging (WhatsApp/SMS OTP) is configured for this environment.
+ * a real OTP messenger is configured AND mail can deliver codes.
  */
 export function isSignupOpen(): boolean {
-  return isSignupFlagOpen() && isOtpMessengerConfigured()
+  return (
+    isSignupFlagOpen() &&
+    isOtpMessengerConfigured() &&
+    isMailProviderConfigured()
+  )
 }
 
 export function signupClosedPayload() {
@@ -94,7 +92,7 @@ export function signupStatusPayload() {
   const flag = isSignupFlagOpen()
   const messaging = isOtpMessengerConfigured()
   const mail = isMailProviderConfigured()
-  const open = flag && messaging
+  const open = flag && messaging && mail
   return {
     open,
     signupOpen: flag,

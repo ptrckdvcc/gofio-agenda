@@ -396,6 +396,31 @@ export function Signup({ onBack, onComplete }: Props) {
     )
   }
 
+  if (!open) {
+    return (
+      <main className="screen onboarding registro">
+        <button
+          type="button"
+          className="back-btn"
+          onClick={onBack}
+          aria-label={t('back')}
+        >
+          ←
+        </button>
+        <div className="onboarding__copy fade-in">
+          <img src={assetUrl('gofio-logo.png')} alt="" className="onboarding__mark" />
+          <h1>{t('signupTitle')}</h1>
+        </div>
+        <div className="panel slide-up">
+          <p>{status?.message || SIGNUP_SOON}</p>
+          <button type="button" className="btn btn--ghost" onClick={onBack}>
+            Volver
+          </button>
+        </div>
+      </main>
+    )
+  }
+
   return (
     <main className="screen onboarding registro">
       <button
@@ -430,16 +455,7 @@ export function Signup({ onBack, onComplete }: Props) {
         ))}
       </nav>
 
-      {!open ? (
-        <div className="panel slide-up">
-          <p>{status?.message || SIGNUP_SOON}</p>
-          <button type="button" className="btn btn--ghost" onClick={onBack}>
-            Volver
-          </button>
-        </div>
-      ) : null}
-
-      {open && step === 'business' ? (
+      {step === 'business' ? (
         <form className="panel slide-up" onSubmit={(e) => void handleBusiness(e)}>
           <label className="field">
             <span>{t('signupBusinessName')}</span>
@@ -505,7 +521,7 @@ export function Signup({ onBack, onComplete }: Props) {
         </form>
       ) : null}
 
-      {open && step === 'owner' ? (
+      {step === 'owner' ? (
         <form className="panel slide-up" onSubmit={(e) => void handleOwner(e)}>
           <label className="field">
             <span>{t('signupOwnerName')}</span>
@@ -622,7 +638,7 @@ export function Signup({ onBack, onComplete }: Props) {
         </form>
       ) : null}
 
-      {open && step === 'specialists' ? (
+      {step === 'specialists' ? (
         <form
           className="panel slide-up"
           onSubmit={(e) => void handleSpecialists(e)}
@@ -659,7 +675,7 @@ export function Signup({ onBack, onComplete }: Props) {
         </form>
       ) : null}
 
-      {open && step === 'setup' ? (
+      {step === 'setup' ? (
         <form className="panel slide-up" onSubmit={(e) => void handleSetup(e)}>
           <label className="field field--check">
             <input
@@ -743,7 +759,7 @@ export function Signup({ onBack, onComplete }: Props) {
         </form>
       ) : null}
 
-      {open && step === 'terms' ? (
+      {step === 'terms' ? (
         <form className="panel slide-up" onSubmit={(e) => void handleTerms(e)}>
           <label className="field field--check">
             <input
