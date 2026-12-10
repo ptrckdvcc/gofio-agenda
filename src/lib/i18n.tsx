@@ -266,7 +266,7 @@ const messages = {
     waitingListPickCustomer: 'Elegir cliente…',
     waitingListOrNew: 'O añade un cliente nuevo con nombre y teléfono.',
     waitingListAllAlreadyAdded:
-      'Todos los clientes registrados ya están en la lista.',
+      'No hay clientes disponibles: ya tienen cita o están en la lista.',
     waitingListRemove: 'Quitar',
     waitingListJoin: 'Unirme a la lista de espera',
     waitingListJoinHelp:
@@ -573,7 +573,7 @@ const messages = {
     waitingListPickCustomer: 'Choose a customer…',
     waitingListOrNew: 'Or add a new customer with name and phone.',
     waitingListAllAlreadyAdded:
-      'Every registered customer is already on the list.',
+      'No customers available: they already have a cita or are on the list.',
     waitingListRemove: 'Remove',
     waitingListJoin: 'Join the waiting list',
     waitingListJoinHelp:

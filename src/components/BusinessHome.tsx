@@ -206,8 +206,16 @@ export function BusinessHome({
 
   const waitingCustomerOptions = useMemo(() => {
     const onList = new Set(waitingList.map((entry) => entry.customerId))
-    return customers.filter((item) => !onList.has(item.id))
-  }, [customers, waitingList])
+    // Omit anyone already waiting or holding an upcoming/active cita (today+).
+    const withUpcomingCita = new Set(
+      appointments
+        .filter((apt) => apt.date >= todayKey && apt.customerId)
+        .map((apt) => apt.customerId as string),
+    )
+    return customers.filter(
+      (item) => !onList.has(item.id) && !withUpcomingCita.has(item.id),
+    )
+  }, [customers, waitingList, appointments, todayKey])
 
   const trimmedWaitingQuery = waitingQuery.trim()
   const filteredWaitingCustomers = useMemo(() => {
