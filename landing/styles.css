@@ -824,17 +824,17 @@ a {
   box-shadow: 0 6px 16px #173a6b28;
 }
 
-/* Same phone silhouette as feature `.phone` (390×844, thick black bezel). */
+/* Phone bezel cropped to ~top 55% of the 390×844 screen (shorter step cards). */
 .step__media {
   display: grid;
   place-items: center;
   width: min(280px, 72%);
   margin: 1.35rem auto 0.35rem;
-  aspect-ratio: 390 / 844;
+  aspect-ratio: 390 / 464;
   background: #111827;
   overflow: hidden;
   border: 10px solid #111827;
-  border-radius: 2.15rem;
+  border-radius: 2.15rem 2.15rem 1.25rem 1.25rem;
   box-sizing: border-box;
   box-shadow: 0 18px 40px #173a6b22;
 }
@@ -846,8 +846,8 @@ a {
   max-width: 100%;
   max-height: 100%;
   object-fit: cover;
-  object-position: center;
-  border-radius: 1.45rem;
+  object-position: top center;
+  border-radius: 1.45rem 1.45rem 0.85rem 0.85rem;
 }
 
 .step__copy {
