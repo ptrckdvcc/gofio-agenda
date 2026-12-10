@@ -95,14 +95,18 @@ export function SpecialistsManager({
       await refresh().catch(() => undefined)
       onBusinessTouch?.()
     } catch (err) {
-      const message = err instanceof Error ? err.message : ''
-      if (message.includes('limit') || message.includes('MAX_SPECIALISTS')) {
+      const apiErr = err as Error & { code?: string; maxSpecialists?: number }
+      const message = apiErr instanceof Error ? apiErr.message : ''
+      if (apiErr?.code === 'MAX_SPECIALISTS') {
+        const n = apiErr.maxSpecialists ?? maxSpecialists
         setNameError(
-          'Tu plan incluye hasta 5 profesionales. ¿Necesitas más? Escríbenos',
+          /profesionales/i.test(message)
+            ? message
+            : `Has alcanzado el máximo de ${n} profesionales.`,
         )
         setAtLimit(true)
       } else if (
-        message.includes('SPECIALIST_CONFLICT') ||
+        apiErr?.code === 'SPECIALIST_CONFLICT' ||
         message.includes('No se pudo guardar')
       ) {
         setNameError('No se pudo guardar, inténtalo de nuevo')
@@ -213,14 +217,18 @@ export function SpecialistsManager({
       await refresh().catch(() => undefined)
       onBusinessTouch?.()
     } catch (err) {
-      const message = err instanceof Error ? err.message : ''
-      if (message.includes('limit') || message.includes('MAX_SPECIALISTS')) {
+      const apiErr = err as Error & { code?: string; maxSpecialists?: number }
+      const message = apiErr instanceof Error ? apiErr.message : ''
+      if (apiErr?.code === 'MAX_SPECIALISTS') {
+        const n = apiErr.maxSpecialists ?? maxSpecialists
         showToast(
-          'Tu plan incluye hasta 5 profesionales. ¿Necesitas más? Escríbenos',
+          /profesionales/i.test(message)
+            ? message
+            : `Has alcanzado el máximo de ${n} profesionales.`,
         )
         setAtLimit(true)
       } else if (
-        message.includes('SPECIALIST_CONFLICT') ||
+        apiErr?.code === 'SPECIALIST_CONFLICT' ||
         message.includes('No se pudo guardar')
       ) {
         showToast('No se pudo guardar, inténtalo de nuevo')

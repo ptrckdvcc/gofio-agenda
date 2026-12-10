@@ -168,20 +168,33 @@ async function request<T>(
       throw new Error('API_UNAVAILABLE')
     }
     let message = `Request failed (${res.status})`
+    let code: string | undefined
+    let maxSpecialists: number | undefined
     try {
       const data = (await res.json()) as {
         error?: string
         code?: string
         message?: string
         needsName?: boolean
+        maxSpecialists?: number
       }
       if (data.needsName) message = 'Name required'
       else if (data.code === 'SIGNUP_CLOSED' && data.message) message = data.message
       else if (data.error) message = data.error
+      if (data.code) code = data.code
+      if (typeof data.maxSpecialists === 'number') {
+        maxSpecialists = data.maxSpecialists
+      }
     } catch {
       throw new Error('API_UNAVAILABLE')
     }
-    throw new Error(message)
+    const err = new Error(message) as Error & {
+      code?: string
+      maxSpecialists?: number
+    }
+    if (code) err.code = code
+    if (maxSpecialists !== undefined) err.maxSpecialists = maxSpecialists
+    throw err
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T

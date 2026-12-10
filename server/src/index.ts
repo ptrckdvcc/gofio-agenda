@@ -1176,7 +1176,7 @@ app.post('/api/business/me/specialists', requireBusiness, async (req, res) => {
     )
     if (result.blocked) {
       res.status(403).json({
-        error: 'Specialist limit reached',
+        error: `Has alcanzado el máximo de ${result.maxSpecialists} profesionales.`,
         code: 'MAX_SPECIALISTS',
         maxSpecialists: result.maxSpecialists,
       })
@@ -1297,7 +1297,7 @@ app.patch(
       }
       if ('blocked' in result && result.blocked) {
         res.status(403).json({
-          error: 'Specialist limit reached',
+          error: `Has alcanzado el máximo de ${result.maxSpecialists} profesionales.`,
           code: 'MAX_SPECIALISTS',
           maxSpecialists: result.maxSpecialists,
         })
