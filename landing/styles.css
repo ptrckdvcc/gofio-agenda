@@ -558,7 +558,9 @@ a {
 .section--alt .faq__item p,
 .section--alt .field label,
 .section--alt .calc__notice,
-.section--alt .price__amount span,
+.section--alt .price__amount .price__period,
+.section--alt .price__amount .price__tax-sep,
+.section--alt .price__amount .price__tax,
 .section--alt .price ul {
   color: var(--muted);
 }
@@ -1050,11 +1052,26 @@ a {
   color: var(--brand-dark);
 }
 
-.price__amount span {
-  font-size: 1rem;
+.price__amount .price__period,
+.price__amount .price__tax-sep,
+.price__amount .price__tax {
   font-family: var(--font);
   color: var(--muted);
   font-weight: 400;
+}
+
+.price__amount .price__period {
+  font-size: 1rem;
+}
+
+.price__amount .price__tax-sep {
+  font-size: 0.85rem;
+  margin-inline: 0.35rem;
+}
+
+.price__amount .price__tax {
+  font-size: 0.72rem;
+  letter-spacing: 0.01em;
 }
 
 .price ul {
