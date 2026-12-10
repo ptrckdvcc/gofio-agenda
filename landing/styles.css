@@ -703,11 +703,6 @@ a {
   border: 0;
 }
 
-/* Nearly flush cards — thin hairline only (no blue track gaps). */
-.pain-slide + .pain-slide {
-  border-left: 1px solid var(--line);
-}
-
 /* Same phone silhouette as feature `.phone` / step frames (no landscape squash). */
 .pain-slide__media {
   display: grid;
