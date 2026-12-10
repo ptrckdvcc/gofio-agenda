@@ -48,7 +48,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Stessi nomi di variabili (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, …) con **valori diversi** per Production vs Preview
 - **Mai** puntare le anteprime al database di produzione
 - **Mai** abilitare Neon deployment branching (Neon Free: max 10 branch; i branch per anteprima hanno riempito il limite → «Resource provisioning failed» il 7 dicembre 2026)
-- Variabili (solo nomi): `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (diretta, `directUrl` Prisma), `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DEMO_OWNER_PASSWORD` (sensitive; required for seed — never log), **`CRON_SECRET` required** for daily cron (`Authorization: Bearer …` only — `x-vercel-cron` alone is rejected; missing secret → 401), optional `RESEND_API_KEY` / `MAIL_FROM` / `SIGNUP_NOTIFY_EMAIL` (signup + trial emails; production signup requires Resend; without it `sendMail` logs masked recipient + subject only), optional `SIGNUP_OPEN=true|false` overrides `landing/indexation.json` flag, optional `WHATSAPP_OTP_PROVIDER` / `SMS_OTP_PROVIDER` (unused until a real messenger is wired in `getOtpMessenger` — env alone does not open production signup), optional `CUSTOMER_OTP_REQUIRED` (default true — leave unset; see Launch checklist)
+- Variabili (solo nomi): `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (diretta, `directUrl` Prisma), `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DEMO_OWNER_PASSWORD` (sensitive; required for seed — never log), **`CRON_SECRET` required** for daily cron (`Authorization: Bearer …` only — `x-vercel-cron` alone is rejected; missing secret → 401), optional `RESEND_API_KEY` / `MAIL_FROM` / `SIGNUP_NOTIFY_EMAIL` (signup + trial emails; production signup requires Resend; without it `sendMail` logs masked recipient + subject only), optional `SIGNUP_OPEN=true|false` overrides `landing/indexation.json` flag, optional `WHATSAPP_OTP_PROVIDER` / `SMS_OTP_PROVIDER` (unused until a real messenger is wired in `getOtpMessenger` — env alone does not open production signup), optional `CUSTOMER_OTP_REQUIRED` (default true — leave unset; see Launch checklist), optional Stripe (sandbox on Preview only until go-live — see **Stripe Billing**): `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_MONTHLY`, optional `PAYMENTS_OPEN=true|false`, optional `STRIPE_TAX_ENABLED=true|false`
 - Account Neon nato da Vercel con email privata Apple → console Neon non raggiungibile; gestione solo da Vercel Storage
 
 ## Migrazioni
@@ -59,7 +59,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Seed idempotente: "Studio Teal" per telefono — su DB vuoto crea con password da `DEMO_OWNER_PASSWORD`; su DB già popolato non tocca `passwordHash` né altri owner fields (solo assicura slug `studio-teal`)
 - Ogni migrazione nuova deve funzionare su DB vuoto e su DB già aggiornato
 - `Business.slug` (unique): public booking key; Studio Teal → `studio-teal`
-- `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`, default `active`), `trialEndsAt?`, `email?` (unique when set), `ownerName?`, `nif?` (unique when set), `city` (default `""`), `maxSpecialists` Int default 5
+- `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`|`past_due`|`canceled`, default `active`), `trialEndsAt?`, `email?` (unique when set), `ownerName?`, `nif?` (unique when set), `city` (default `""`), `maxSpecialists` Int default 5, optional Stripe ids (`stripeCustomerId?`, `stripeSubscriptionId?`) — see **Stripe Billing**
 - `Specialist.active` (default true): soft-deactivate; create/reactivate rejected when active count ≥ `maxSpecialists` (existing over-limit studios untouched)
 - Registro signup (`/registro`): multi-step Spanish flow (negocio → titular+OTP → equipo ≤5 → horarios/servicios o «lo hago después» → términos → listo con enlace/QR + panel). Gate = `signupOpen` ∧ **real** OTP messenger implemented ∧ mail configured (`server/src/signupOpen.ts` — production stays closed while `getOtpMessenger` returns `FakeOtpMessenger`). When closed: `/registro` shows only «Registro disponible muy pronto» (no step indicator, no mailto). Server **403** `SIGNUP_CLOSED` on mutating `/api/signup*`. Open APIs: `GET /api/signup/status`, `POST /api/signup/check-slug`, `/otp`, `/email-code`, `/signup` — trial 30d; preferred editable slug; OTP verified without consume then consumed in the create transaction; Spanish 409 (`PHONE_REGISTERED`, `SLUG_TAKEN`, …); IP rate limit. **preview/CI** use `FakeOtpMessenger` + `devCode`. OTP send endpoints never reveal if phone/email already registered. `landing/indexation.json` is the single source (Vite generates `public/landing/indexation.json` at build; not committed)
 - `OtpChallenge` table: hashed codes + expiry + attempts (signup phone/email + customer login) — not in-memory Maps
@@ -81,7 +81,7 @@ File di regole condivise per Cursor agents e Build Lead.
 
 - `landing/company.json` is the **single source** for legal/contact data. Vite plugin `scripts/vite-landing-inject.ts` injects `{{company.*}}` into landing + legal HTML (JSON-LD, footer, contact, aviso/privacidad/cookies/términos) and syncs `public/landing/company.json`
 - Current values are **fake** until launch — Gofio Software S.L., NIF B00000000, Calle del Ejemplo 1, 35002 Las Palmas de Gran Canaria, hola@gofio.app, +34 928 000 000
-- `landing/indexation.json` → `publicLaunch` (default `false`) + `signupOpen` (default `false`). Single source; Vite writes `public/landing/indexation.json` at build (gitignored). `publicLaunch` drives meta robots + `public/robots.txt`; `vercel.json` `X-Robots-Tag` must stay in lockstep. `signupOpen` is the flag third of the registro gate (flag ∧ real OTP messenger ∧ mail)
+- `landing/indexation.json` → `publicLaunch` (default `false`) + `signupOpen` (default `false`) + `paymentsOpen` (default `false`). Single source; Vite writes `public/landing/indexation.json` at build (gitignored). `publicLaunch` drives meta robots + `public/robots.txt`; `vercel.json` `X-Robots-Tag` must stay in lockstep. `signupOpen` is the flag third of the registro gate (flag ∧ real OTP messenger ∧ mail). `paymentsOpen` gates Stripe Checkout/Portal (like signup — closed in production until Patrick flips it)
 - Marketing copy: price upsell «¿Más de 5 profesionales? Escríbenos»; trial «Prueba 30 días gratis · Sin tarjeta · Sin permanencia»; landing trial CTAs → `/registro`; contact keeps mailto in the aside (no «o escríbenos» next to Empieza la prueba gratis). When signup closed, `/registro` shows only «Registro disponible muy pronto»
 - Audience: small appointment businesses (1–5 pros), multi-profession (not physio-only); demo example remains Fisioterapia Alisio
 - Phone mockup screenshots: `scripts/screenshots.ts` (Playwright, local only — **not** in Vercel build); placeholders OK in `public/landing/*.webp`
@@ -110,6 +110,66 @@ File di regole condivise per Cursor agents e Build Lead.
 - Verify: max **5** attempts per code; then Spanish `OTP_ATTEMPTS` and a new send is required.
 - Daily cron deletes `OtpChallenge` rows with `expiresAt` older than 24h (and stale send logs).
 - Specialist create/patch: Serializable + `FOR UPDATE` with explicit `maxWait`/`timeout`; retries on Prisma `P2034`/`P2028`, then **409** `SPECIALIST_CONFLICT` (Spanish «No se pudo guardar, inténtalo de nuevo») — never 500 for those.
+
+## Stripe Billing
+
+Monthly SaaS subscription for gofio.app / agenda. Prefer Stripe Checkout + Customer Portal + signed webhooks (no custom card form). **Do not** put live/sandbox secret keys in the repo or agent chat; Patrick wires Preview/Production env. Agents mock the Stripe SDK in tests. No Stripe MCP in this environment — follow [docs.stripe.com](https://docs.stripe.com/billing/subscriptions/build-subscriptions).
+
+### Product & price
+
+- Source of truth for amount: `landing/company.json` `priceMonthlyEur` (**29** €/mes today). Marketing copy: «IGIC no incluido», hasta `maxProfessionals` (5).
+- One Product (`agenda` monthly) + one recurring Price `EUR` / month / unit_amount = `priceMonthlyEur * 100`.
+- Price id in env: `STRIPE_PRICE_ID_MONTHLY` (never hardcode). Idempotent script `server/scripts/stripe-ensure-products.ts` (Patrick runs with sandbox `STRIPE_SECRET_KEY`) creates/looks up product+price by lookup_key `agenda_monthly` and prints the price id — agent does **not** call Stripe with real keys.
+- Landing / términos stay «Sin tarjeta» for the 30-day trial; card is collected only when converting after trial (or when owner chooses «Activar suscripción» while still in trial — Checkout starts billing after trial end via `subscription_data.trial_end` or immediate pay if trial already ended).
+
+### Trial vs Stripe
+
+- App trial stays **card-free** (existing signup → `status=trial`, `trialEndsAt` +30d). No Stripe Customer/Subscription during trial until Checkout.
+- After trial (or on owner CTA): Checkout Session `mode=subscription`, one line item = `STRIPE_PRICE_ID_MONTHLY`, `customer_email` / create-or-reuse Customer with `metadata.businessId`, attach `Business.nif` as Customer tax id (`es_cif` / `es_nif` as applicable).
+- Success → webhook provisions `stripeCustomerId` + `stripeSubscriptionId` and sets `status=active`.
+- Customer Portal for card update, invoices, cancel (`POST` portal session → redirect). Demo businesses (`isDemo`) never hit Stripe.
+
+### Status mapping (Business.status)
+
+| App status | Meaning | Access |
+| --- | --- | --- |
+| `trial` | Free trial, no paid sub | Full (existing) |
+| `active` | Stripe sub `active` / `trialing` after Checkout | Full |
+| `past_due` | Stripe `past_due` (dunning) | Full + Spanish banner; urge Portal |
+| `paused` | Trial expired **without** Checkout (existing cron) | Read-only + export; booking 404; `TRIAL_PAUSED` |
+| `canceled` | Stripe `canceled` / `unpaid` terminal | Same access as `paused` (`TRIAL_PAUSED` / billing-canceled UX) |
+
+Webhook (raw body + `STRIPE_WEBHOOK_SECRET` signature; reject unsigned): handle at least `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`. Idempotent via `StripeEvent` table (`id` = Stripe event id). Map subscription status → Business.status; store customer/subscription ids from metadata/`client_reference_id=businessId`.
+
+### Tax & invoices (Canaries)
+
+- Seller is Canary Islands (Las Palmas) — local tax is **IGIC**, not peninsular **IVA**. Landing already says «IGIC no incluido».
+- Stripe Tax `automatic_tax.enabled` only when `STRIPE_TAX_ENABLED=true` (**default off** — Patrick not tax-registered yet). When off, Checkout still collects tax IDs for invoice fields; invoices show NIF/CIF from Customer tax_ids / `Business.nif`.
+- Do not assume Stripe Tax maps ES→IVA correctly for Canarias until Patrick completes Stripe Tax registrations; document before enabling the flag.
+- Checkout: `tax_id_collection.enabled=true` when payments open; invoice_creation / Billing invoices are Stripe-managed for subscriptions.
+
+### Feature gate (payments closed by default)
+
+- `landing/indexation.json` `paymentsOpen` default **false** + optional env `PAYMENTS_OPEN=true|false` (same override pattern as `SIGNUP_OPEN`).
+- When closed: owner UI hides pay CTAs / shows «Muy pronto»; `POST /api/billing/checkout` and `/api/billing/portal` return **403** `PAYMENTS_CLOSED`. Webhook route stays mounted (no-op without secret) so Preview can be wired later without code change.
+- Preview may set `PAYMENTS_OPEN=true` + sandbox keys; **agent never writes Vercel env**.
+
+### API surface (owner JWT unless noted)
+
+- `GET /api/billing/status` — `{ paymentsOpen, status, trialEndsAt, stripeCustomerId?, priceMonthlyEur }` (price from company.json / cached constant matching landing).
+- `POST /api/billing/checkout` → `{ url }` Checkout Session (subscription).
+- `POST /api/billing/portal` → `{ url }` Billing Portal (requires `stripeCustomerId`).
+- `POST /api/stripe/webhook` — Stripe signature; no owner auth.
+
+### Schema / migrations
+
+- Additive only: `Business.stripeCustomerId String? @unique`, `Business.stripeSubscriptionId String? @unique`; `StripeEvent` `{ id String @id, type String, createdAt }` for idempotency. Safe on empty + already-migrated DBs. No Neon branching; Preview migrate-on-deploy picks it up.
+
+### Tests & ops
+
+- Mock Stripe client (no network, no keys). Cover: signature reject, idempotent event, status transitions trial→active→past_due→canceled, payments closed 403, demo blocked.
+- Wire into `server/scripts/run-tests.sh` + CI. Spanish UX copy in Ajustes → Suscripción / Facturación.
+- Launch add-on (after OTP/signup checklist): sandbox products script → Preview keys + webhook endpoint → flip `paymentsOpen` / `PAYMENTS_OPEN` → live keys only when Patrick is ready; keep `STRIPE_TAX_ENABLED` off until tax registration.
 
 ## Flusso di lavoro
 
