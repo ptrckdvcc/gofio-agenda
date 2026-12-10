@@ -201,7 +201,7 @@ export function BusinessHome({
           className="linkish"
           onClick={() => setPendingCancel(apt)}
         >
-          {t('cancel')}
+          {t('cancelAppointment')}
         </button>
       </div>
     )
