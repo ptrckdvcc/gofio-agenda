@@ -108,7 +108,7 @@ const copy = {
     featuresLead: 'Una función por bloque. Prueba también la demo interactiva de Alisio.',
     feature1Title: 'Reserva online clara',
     feature1Body:
-      'El cliente ve días y horas disponibles según tu cadencia. Tú dejas de negociar huecos mensaje a mensaje.',
+      'El cliente elige día en el calendario, el servicio, el profesional y un hueco libre según tu cadencia. Confirma en el móvil — tú dejas de negociar horarios mensaje a mensaje.',
     feature1Alt: 'Pantalla de reserva online en el móvil',
     feature2Title: 'Agenda del negocio',
     feature2Body:
@@ -308,7 +308,7 @@ const copy = {
     featuresLead: 'One job per block. Also try the interactive Alisio demo.',
     feature1Title: 'Clear online booking',
     feature1Body:
-      'Clients see available days and times for your cadence. You stop negotiating slots message by message.',
+      'Clients pick a day on the calendar, the service, the professional and an open slot for your cadence. They confirm on their phone — you stop negotiating times message by message.',
     feature1Alt: 'Online booking screen on a phone',
     feature2Title: 'Business agenda',
     feature2Body:
