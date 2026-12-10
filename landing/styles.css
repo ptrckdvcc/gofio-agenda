@@ -775,7 +775,8 @@ a {
 .steps {
   list-style: none;
   margin: 0;
-  padding: 0;
+  /* Room for step badges centered on each card’s bottom-left corner */
+  padding: 0 1.95rem 1.95rem;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -783,6 +784,7 @@ a {
   counter-reset: step;
   max-width: 420px;
   margin-inline: auto;
+  box-sizing: content-box;
 }
 
 .step {
@@ -792,11 +794,34 @@ a {
 }
 
 .step__card {
+  position: relative;
   background: #fffffff5;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  overflow: hidden;
+  /* visible so the number badge can hang on the corner */
+}
+
+/* Circle center sits on the card’s bottom-left corner (2× previous size). */
+.step__card::before {
+  counter-increment: step;
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 3.7rem;
+  height: 3.7rem;
+  transform: translate(-50%, 50%);
+  border-radius: 999px;
+  background: var(--brand-fill);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 1.9rem;
+  line-height: 1;
+  box-shadow: 0 6px 16px #173a6b28;
 }
 
 /* Same phone silhouette as feature `.phone` (390×844, thick black bezel). */
@@ -826,25 +851,7 @@ a {
 }
 
 .step__copy {
-  position: relative;
-  padding: 1.15rem 1.2rem 1.35rem 3.4rem;
-}
-
-.step__copy::before {
-  counter-increment: step;
-  content: counter(step);
-  position: absolute;
-  left: 1.1rem;
-  top: 1.15rem;
-  width: 1.85rem;
-  height: 1.85rem;
-  border-radius: 999px;
-  background: var(--brand-fill);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  font-size: 0.95rem;
+  padding: 1.15rem 1.2rem 1.35rem;
 }
 
 .step__copy h3 {
