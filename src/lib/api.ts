@@ -41,6 +41,12 @@ export type PublicBusiness = {
   closedDates: string[]
   closedWeekdays: number[]
   openDates: string[]
+  status?: string
+  trialEndsAt?: string | null
+  maxSpecialists?: number
+  ownerName?: string
+  email?: string
+  isDemo?: boolean
 }
 
 export type WaitingListEntry = {
@@ -162,13 +168,33 @@ async function request<T>(
       throw new Error('API_UNAVAILABLE')
     }
     let message = `Request failed (${res.status})`
+    let code: string | undefined
+    let maxSpecialists: number | undefined
     try {
-      const data = (await res.json()) as { error?: string }
-      if (data.error) message = data.error
+      const data = (await res.json()) as {
+        error?: string
+        code?: string
+        message?: string
+        needsName?: boolean
+        maxSpecialists?: number
+      }
+      if (data.needsName) message = 'Name required'
+      else if (data.code === 'SIGNUP_CLOSED' && data.message) message = data.message
+      else if (data.error) message = data.error
+      if (data.code) code = data.code
+      if (typeof data.maxSpecialists === 'number') {
+        maxSpecialists = data.maxSpecialists
+      }
     } catch {
       throw new Error('API_UNAVAILABLE')
     }
-    throw new Error(message)
+    const err = new Error(message) as Error & {
+      code?: string
+      maxSpecialists?: number
+    }
+    if (code) err.code = code
+    if (maxSpecialists !== undefined) err.maxSpecialists = maxSpecialists
+    throw err
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
@@ -189,21 +215,62 @@ export function fetchMe() {
 }
 
 export function customerLookup(phone: string) {
-  return request<
-    | { exists: false; phone: string }
-    | { exists: true; token: string; session: Session }
-  >('/api/auth/customer', {
+  return request<{
+    exists: boolean
+    phone: string
+    otpRequired: boolean
+    token?: string
+    session?: Session
+  }>('/api/auth/customer', {
     method: 'POST',
     body: JSON.stringify({ phone }),
   })
 }
 
-export function customerRegister(phone: string, name: string) {
+export function fetchCustomerOtpRequired() {
+  return request<{ otpRequired: boolean }>('/api/auth/customer/otp-required')
+}
+
+export function requestCustomerOtp(
+  phone: string,
+  channel?: 'whatsapp' | 'sms',
+) {
+  return request<{
+    ok: true
+    phone: string
+    channel: string
+    devCode?: string
+  }>('/api/auth/customer/otp', {
+    method: 'POST',
+    body: JSON.stringify({ phone, channel }),
+  })
+}
+
+export function verifyCustomerOtp(input: {
+  phone: string
+  code: string
+  name?: string
+}) {
+  return request<{
+    exists: true
+    token: string
+    session: Session
+  }>('/api/auth/customer/verify', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function customerRegister(
+  phone: string,
+  name: string,
+  code?: string,
+) {
   return request<{ token: string; session: Session }>(
     '/api/auth/customer/register',
     {
       method: 'POST',
-      body: JSON.stringify({ phone, name }),
+      body: JSON.stringify({ phone, name, ...(code ? { code } : {}) }),
     },
   )
 }
@@ -217,6 +284,55 @@ export function businessLogin(phone: string, password: string) {
     method: 'POST',
     body: JSON.stringify({ phone, password }),
   })
+}
+
+export function requestSignupOtp(phone: string, channel?: 'whatsapp' | 'sms') {
+  return request<{
+    ok: true
+    phone: string
+    channel: string
+    devCode?: string
+  }>('/api/signup/otp', {
+    method: 'POST',
+    body: JSON.stringify({ phone, channel }),
+  })
+}
+
+export function requestSignupEmailCode(email: string) {
+  return request<{ ok: true; email: string; devCode?: string }>(
+    '/api/signup/email-code',
+    {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    },
+  )
+}
+
+export function signupBusiness(input: {
+  businessName: string
+  category: string
+  name: string
+  mobile: string
+  email: string
+  password: string
+  consent: true
+  nif: string
+  phoneOtp: string
+  emailCode: string
+  callingPrefix?: string
+}) {
+  return request<{
+    token: string
+    session: Session
+    business: PublicBusiness
+  }>('/api/signup', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+}
+
+export function exportBusinessData() {
+  return request<Record<string, unknown>>('/api/business/me/export')
 }
 
 export function updateCustomerName(name: string) {
@@ -290,6 +406,9 @@ export function listSpecialists(businessId: string) {
 export function listMySpecialists() {
   return request<{
     specialists: (Specialist & { availability: AvailabilityTemplate })[]
+    maxSpecialists: number
+    activeCount: number
+    atLimit: boolean
   }>('/api/business/me/specialists')
 }
 
@@ -304,7 +423,11 @@ export function createSpecialist(input: { name: string }) {
 
 export function updateSpecialist(
   id: string,
-  input: { name?: string; availability?: AvailabilityTemplate },
+  input: {
+    name?: string
+    availability?: AvailabilityTemplate
+    active?: boolean
+  },
 ) {
   return request<{
     specialist: Specialist & { availability: AvailabilityTemplate }

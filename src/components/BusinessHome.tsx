@@ -385,8 +385,25 @@ export function BusinessHome({
       pickedSpecialistId !== (editingSpecialist.specialistId ?? null),
   )
 
+  const paused = business.status === 'paused'
+
   return (
     <main className="screen business">
+      {paused ? (
+        <div className="trial-paused-banner" role="status">
+          <div>
+            <p className="trial-paused-banner__title">{t('trialPausedTitle')}</p>
+            <p className="trial-paused-banner__body">{t('trialPausedBody')}</p>
+          </div>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={onOpenSettings}
+          >
+            {t('exportData')}
+          </button>
+        </div>
+      ) : null}
       <header className="calendar__top fade-in">
         <div>
           <h1>{business.name || session.name}</h1>

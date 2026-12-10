@@ -18,7 +18,18 @@ model Business {
   /// Lifecycle: trial | active | paused.
   status        String   @default("active")
   trialEndsAt   DateTime?
-  email         String?
+  email         String?  @unique
+  /// Owner contact name from signup (Fase 3).
+  ownerName     String?
+  /// Spanish NIF/CIF — one trial per NIF.
+  nif           String?  @unique
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  trialDay23EmailedAt DateTime?
+  trialExpiredEmailedAt DateTime?
+  pausedAt      DateTime?
+  /// Plan cap for active specialists (Patrick may raise per studio).
+  maxSpecialists Int @default(5)
   address       String   @default("")
   category      String
   services      String[]
@@ -55,6 +66,8 @@ model Specialist {
   businessId   String
   name         String
   sortOrder    Int      @default(0)
+  /// Soft-deactivate; reactivate counts against maxSpecialists.
+  active       Boolean  @default(true)
   /// Biweekly availability template for this specialist.
   availability Json?
   createdAt    DateTime @default(now())
@@ -149,4 +162,32 @@ model Lead {
 
   @@index([createdAt])
   @@index([email])
+}
+
+/// Hashed one-time codes (signup phone/email, customer WhatsApp login).
+model OtpChallenge {
+  id          String   @id @default(cuid())
+  /// signup_phone | signup_email | customer_login
+  purpose     String
+  /// Normalized phone digits or lowercased email.
+  destination String
+  codeHash    String
+  expiresAt   DateTime
+  attempts    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([purpose, destination])
+  @@index([expiresAt])
+}
+
+/// OTP send audit (customer phone, owner signup phone/email). Resend appends; does not reset.
+model OtpSendLog {
+  id          String   @id @default(cuid())
+  /// customer_login | signup_phone | signup_email
+  purpose     String
+  destination String
+  createdAt   DateTime @default(now())
+
+  @@index([purpose, destination, createdAt])
 }

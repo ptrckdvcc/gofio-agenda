@@ -128,3 +128,21 @@ export function rejectDemoMutation(req: Request, res: Response): boolean {
   }
   return false
 }
+
+/** Paused trials: owner stays read-only (export still allowed). */
+export async function rejectPausedMutation(
+  req: Request,
+  res: Response,
+  loadStatus: (businessId: string) => Promise<string | null>,
+): Promise<boolean> {
+  if (req.user?.role !== 'business') return false
+  const status = await loadStatus(req.user.businessId)
+  if (status === 'paused') {
+    res.status(403).json({
+      error: 'Trial paused — read-only. Export available in settings.',
+      code: 'TRIAL_PAUSED',
+    })
+    return true
+  }
+  return false
+}

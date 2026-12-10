@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'cursor/**']
+  pull_request:
+
+jobs:
+  server-tests:
+    name: Server tests (Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gofio
+          POSTGRES_PASSWORD: gofio
+          POSTGRES_DB: gofio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gofio -d gofio"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    defaults:
+      run:
+        working-directory: server
+
+    env:
+      DATABASE_URL: postgresql://gofio:gofio@127.0.0.1:5432/gofio?schema=public
+      DATABASE_URL_UNPOOLED: postgresql://gofio:gofio@127.0.0.1:5432/gofio?schema=public
+      JWT_SECRET: ci-jwt-secret
+      DEMO_OWNER_PASSWORD: ci-demo-password
+      # 32-byte key as 64 hex chars (WhatsApp encrypt path may touch crypto)
+      TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      DEMO_TEST_BASE: http://127.0.0.1:3001
+      PORT: '3001'
+      HOST: 127.0.0.1
+      # Override landing/indexation.json signupOpen:false so signup HTTP tests can run.
+      SIGNUP_OPEN: 'true'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install server deps
+        run: npm ci
+
+      - name: Prisma generate + migrate + seed
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+          npx tsx src/seed.ts
+
+      - name: Start API
+        run: |
+          npx tsx src/index.ts > /tmp/agenda-api.log 2>&1 &
+          echo $! > /tmp/agenda-api.pid
+
+      - name: Run tests
+        run: npm test
+
+      - name: API logs on failure
+        if: failure()
+        run: |
+          echo '--- API log ---'
+          cat /tmp/agenda-api.log || true
+          kill "$(cat /tmp/agenda-api.pid)" 2>/dev/null || true

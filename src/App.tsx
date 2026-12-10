@@ -7,6 +7,7 @@ import { DemoSplitView } from './components/DemoSplitView'
 import { Login } from './components/Login'
 import { Onboarding } from './components/Onboarding'
 import { PortraitGate } from './components/PortraitGate'
+import { Signup } from './components/Signup'
 import {
   claimDemoSession,
   customerRegister,
@@ -43,7 +44,7 @@ import {
 } from './lib/storage'
 import type { Session } from './lib/types'
 
-type View = 'login' | 'onboarding' | 'customer' | 'business' | 'settings'
+type View = 'login' | 'signup' | 'onboarding' | 'customer' | 'business' | 'settings'
 
 function withStudioDefaults(pub: PublicBusiness): PublicBusiness {
   return {
@@ -101,6 +102,7 @@ export default function App() {
   const [view, setView] = useState<View>('login')
   const [session, setLocalSession] = useState<Session | null>(null)
   const [pendingPhone, setPendingPhone] = useState('')
+  const [pendingOtpCode, setPendingOtpCode] = useState('')
   const [pendingBooking, setPendingBooking] = useState<PendingBooking | null>(
     null,
   )
@@ -110,6 +112,15 @@ export default function App() {
   const [business, setBusiness] = useState<PublicBusiness | null>(null)
   const [loadError, setLoadError] = useState('')
   const [demoError, setDemoError] = useState('')
+  const wantsSignup =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).has('signup')
+
+  useEffect(() => {
+    if (route.kind === 'app' && wantsSignup) {
+      setView('signup')
+    }
+  }, [route.kind, wantsSignup])
 
   useEffect(() => {
     let cancelled = false
@@ -444,12 +455,33 @@ export default function App() {
   if (route.kind === 'app') {
     return (
       <PortraitGate>
-        {view === 'login' || !session ? (
+        {view === 'signup' && !session ? (
+          <Signup
+            onBack={() => {
+              const url = new URL(window.location.href)
+              url.searchParams.delete('signup')
+              window.history.replaceState({}, '', url.pathname + url.search)
+              setView('login')
+            }}
+            onComplete={(token, next, biz) => {
+              persistAuth(token, next)
+              setLocalSession(next)
+              setBusiness(biz)
+              const url = new URL(window.location.href)
+              url.searchParams.delete('signup')
+              window.history.replaceState({}, '', url.pathname + url.search)
+              setView('business')
+            }}
+          />
+        ) : null}
+
+        {(view === 'login' || (!session && view !== 'signup')) ? (
           <Login
             ownerPhone=""
             bookingContext={false}
             initialMode="business"
             allowModeSwitch={false}
+            onSignup={() => setView('signup')}
             onCustomerNeedsName={() => undefined}
             onCustomerReady={() => undefined}
             onBusinessReady={(token, next, biz) => {
@@ -474,6 +506,7 @@ export default function App() {
         {view === 'settings' && session?.role === 'business' ? (
           <BusinessSettings
             business={business ?? studio}
+            demo={session.demo === true || business?.isDemo === true}
             onBack={() => setView('business')}
             onBusinessUpdated={(token, next, biz) => {
               persistAuth(token, next)
@@ -501,8 +534,9 @@ export default function App() {
             setLoginMode('customer')
             setView('customer')
           }}
-          onCustomerNeedsName={(phone) => {
+          onCustomerNeedsName={(phone, code) => {
             setPendingPhone(phone)
+            setPendingOtpCode(code)
             setView('onboarding')
           }}
           onCustomerReady={(token, next) => {
@@ -523,7 +557,11 @@ export default function App() {
           phone={pendingPhone}
           onBack={() => openLogin('customer')}
           onComplete={async (name) => {
-            const result = await customerRegister(pendingPhone, name)
+            const result = await customerRegister(
+              pendingPhone,
+              name,
+              pendingOtpCode,
+            )
             finishCustomerAuth(result.token, result.session)
           }}
         />

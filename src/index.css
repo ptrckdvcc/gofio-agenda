@@ -171,6 +171,42 @@ img {
   font-size: 1.15rem;
 }
 
+.field--check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.field--check input {
+  margin-top: 0.2rem;
+  width: auto;
+}
+
+.booking-link__url {
+  word-break: break-all;
+  margin: 0;
+}
+
+.booking-link__url code {
+  font-size: 0.85rem;
+}
+
+.booking-link__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.booking-link__qr {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.booking-link__qr canvas {
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
 .settings-section {
   display: grid;
   gap: 14px;
@@ -1471,6 +1507,49 @@ a.eyebrow--link:focus-visible {
   margin: 0;
   color: var(--muted);
   max-width: 22rem;
+}
+
+.trial-paused-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, #b45309 35%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, #f59e0b 14%, white);
+  color: var(--ink);
+}
+
+.trial-paused-banner__title {
+  margin: 0 0 4px;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.trial-paused-banner__body {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  max-width: 36rem;
+}
+
+.otp-dev-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 0 12px;
+}
+
+.otp-dev-code {
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.05);
 }
 
 .demo-banner {

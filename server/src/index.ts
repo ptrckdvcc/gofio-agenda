@@ -25,6 +25,27 @@ import {
   loadDemoBusiness,
 } from './demo.js'
 import { enforceDemoIsolation } from './demoIsolation.js'
+import {
+  CUSTOMER_SESSION_TTL,
+  isCustomerOtpRequired,
+  sendCustomerLoginOtp,
+  verifyCustomerLogin,
+} from './customerAuth.js'
+import { purgeExpiredOtpChallenges } from './messaging.js'
+import {
+  createTrialSignup,
+  DEFAULT_MAX_SPECIALISTS,
+  sendSignupEmailCode,
+  sendSignupPhoneOtp,
+} from './signup.js'
+import { isSignupOpen } from './signupOpen.js'
+import {
+  isSerializationConflict,
+  SPECIALIST_CONFLICT_ES,
+  SPECIALIST_TX_OPTIONS,
+  withSerializableRetry,
+} from './serializeRetry.js'
+import { runTrialMaintenance } from './trial.js'
 import { encryptSecret } from './crypto.js'
 import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
@@ -101,12 +122,45 @@ function publicSpecialist(specialist: {
   id: string
   name: string
   sortOrder: number
+  active?: boolean | null
 }) {
   return {
     id: specialist.id,
     name: specialist.name,
     sortOrder: specialist.sortOrder,
+    active: specialist.active !== false,
   }
+}
+
+async function businessStatus(businessId: string): Promise<string | null> {
+  const row = await prisma.business.findUnique({
+    where: { id: businessId },
+    select: { status: true },
+  })
+  return row?.status ?? null
+}
+
+/** Paused trial: owner read-only (export still allowed). */
+async function blockIfPaused(
+  req: express.Request,
+  res: express.Response,
+): Promise<boolean> {
+  if (req.user?.role !== 'business') return false
+  const status = await businessStatus(req.user.businessId)
+  if (status === 'paused') {
+    res.status(403).json({
+      error: 'Trial paused — read-only. Export available in settings.',
+      code: 'TRIAL_PAUSED',
+    })
+    return true
+  }
+  return false
+}
+
+async function countActiveSpecialists(businessId: string): Promise<number> {
+  return prisma.specialist.count({
+    where: { businessId, active: true },
+  })
 }
 
 async function resolveAvailabilityTemplate(
@@ -346,8 +400,19 @@ function publicBusiness(
     closedDates?: unknown
     closedWeekdays?: unknown
     openDates?: unknown
+    status?: string | null
+    trialEndsAt?: Date | null
+    maxSpecialists?: number | null
+    ownerName?: string | null
+    email?: string | null
+    isDemo?: boolean | null
   },
-  specialists: { id: string; name: string; sortOrder: number }[] = [],
+  specialists: {
+    id: string
+    name: string
+    sortOrder: number
+    active?: boolean | null
+  }[] = [],
 ) {
   const template = normalizeAvailabilityTemplate(
     business.availability,
@@ -379,6 +444,17 @@ function publicBusiness(
     slotStartIntervalMinutes: normalizeSlotStartInterval(
       business.slotStartIntervalMinutes,
     ),
+    status: business.status || 'active',
+    trialEndsAt: business.trialEndsAt
+      ? business.trialEndsAt.toISOString()
+      : null,
+    maxSpecialists:
+      business.maxSpecialists == null
+        ? DEFAULT_MAX_SPECIALISTS
+        : business.maxSpecialists,
+    ownerName: business.ownerName || undefined,
+    email: business.email || undefined,
+    isDemo: business.isDemo === true,
     ...publicClosedDays(business),
   }
 }
@@ -422,15 +498,21 @@ async function autoRemoveFromWaitingList(
   // Guard with shouldSendNotifications(business) — never for isDemo sandboxes.
 }
 
-async function loadPublicBusiness(businessId: string) {
+async function loadPublicBusiness(
+  businessId: string,
+  opts: { includeInactiveSpecialists?: boolean } = {},
+) {
   const business = await prisma.business.findUnique({
     where: { id: businessId },
   })
   if (!business) return null
   const specialists = await prisma.specialist.findMany({
-    where: { businessId },
+    where: {
+      businessId,
+      ...(opts.includeInactiveSpecialists ? {} : { active: true }),
+    },
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-    select: { id: true, name: true, sortOrder: true },
+    select: { id: true, name: true, sortOrder: true, active: true },
   })
   return publicBusiness(business, specialists)
 }
@@ -475,7 +557,9 @@ app.get('/api/business/me', requireBusiness, async (req, res) => {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
-  const payload = await loadPublicBusiness(req.user.businessId)
+  const payload = await loadPublicBusiness(req.user.businessId, {
+    includeInactiveSpecialists: true,
+  })
   if (!payload) {
     res.status(404).json({ error: 'Not found' })
     return
@@ -483,11 +567,64 @@ app.get('/api/business/me', requireBusiness, async (req, res) => {
   res.json({ business: payload })
 })
 
+/** Owner data export (allowed while paused). */
+app.get('/api/business/me/export', requireBusiness, async (req, res) => {
+  if (req.user?.role !== 'business') {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  const businessId = req.user.businessId
+  const business = await prisma.business.findUnique({ where: { id: businessId } })
+  if (!business) {
+    res.status(404).json({ error: 'Not found' })
+    return
+  }
+  const [appointments, specialists, types, customers] = await Promise.all([
+    prisma.appointment.findMany({
+      where: { businessId },
+      orderBy: [{ date: 'asc' }, { time: 'asc' }],
+    }),
+    prisma.specialist.findMany({
+      where: { businessId },
+      orderBy: [{ sortOrder: 'asc' }],
+    }),
+    listAppointmentTypesForBusiness(businessId),
+    prisma.customer.findMany({
+      where: {
+        appointments: { some: { businessId } },
+      },
+      select: { id: true, name: true, phone: true, createdAt: true },
+    }),
+  ])
+  res.json({
+    exportedAt: new Date().toISOString(),
+    business: {
+      id: business.id,
+      name: business.name,
+      slug: business.slug,
+      status: business.status,
+      trialEndsAt: business.trialEndsAt,
+      email: business.email,
+      phone: business.phone,
+      nif: business.nif,
+      category: business.category,
+      address: business.address,
+      ownerName: business.ownerName,
+      maxSpecialists: business.maxSpecialists,
+    },
+    specialists,
+    appointmentTypes: types,
+    customers,
+    appointments,
+  })
+})
+
 app.patch('/api/business/me', requireBusiness, async (req, res) => {
   if (req.user?.role !== 'business') {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
+  if (await blockIfPaused(req, res)) return
   const body = z
     .object({
       phone: z.string().min(8).optional(),
@@ -684,6 +821,7 @@ app.put('/api/business/me/whatsapp', requireBusiness, async (req, res) => {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
+  if (await blockIfPaused(req, res)) return
   if (rejectDemoMutation(req, res)) return
   const demoBiz = await prisma.business.findUnique({
     where: { id: req.user.businessId },
@@ -752,6 +890,7 @@ app.post('/api/business/me/appointment-types', requireBusiness, async (req, res)
     res.status(403).json({ error: 'Forbidden' })
     return
   }
+  if (await blockIfPaused(req, res)) return
   const body = z
     .object({
       title: z.string().min(1).max(80),
@@ -831,6 +970,7 @@ app.patch(
       res.status(403).json({ error: 'Forbidden' })
       return
     }
+    if (await blockIfPaused(req, res)) return
     const body = z
       .object({
         title: z.string().min(1).max(80).optional(),
@@ -929,6 +1069,7 @@ app.delete(
       res.status(403).json({ error: 'Forbidden' })
       return
     }
+    if (await blockIfPaused(req, res)) return
     const existing = await findAppointmentTypeForBusiness(
       req.user.businessId,
       req.params.id,
@@ -947,16 +1088,25 @@ app.get('/api/business/me/specialists', requireBusiness, async (req, res) => {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
+  const business = await prisma.business.findUnique({
+    where: { id: req.user.businessId },
+    select: { maxSpecialists: true, openingHours: true },
+  })
   const specialists = await prisma.specialist.findMany({
     where: { businessId: req.user.businessId },
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
   })
+  const maxSpecialists = business?.maxSpecialists ?? DEFAULT_MAX_SPECIALISTS
+  const activeCount = specialists.filter((item) => item.active !== false).length
   res.json({
+    maxSpecialists,
+    activeCount,
+    atLimit: activeCount >= maxSpecialists,
     specialists: specialists.map((item) => ({
       ...publicSpecialist(item),
       availability: normalizeAvailabilityTemplate(
         item.availability,
-        DEFAULT_OPENING_HOURS,
+        business?.openingHours ?? DEFAULT_OPENING_HOURS,
       ),
     })),
   })
@@ -967,36 +1117,83 @@ app.post('/api/business/me/specialists', requireBusiness, async (req, res) => {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
+  if (await blockIfPaused(req, res)) return
   const body = z.object({ name: z.string().min(1).max(80) }).safeParse(req.body)
   if (!body.success) {
     res.status(400).json({ error: 'Invalid payload' })
     return
   }
-  const business = await prisma.business.findUnique({
-    where: { id: req.user.businessId },
-    select: { openingHours: true, availability: true },
-  })
-  const seedTemplate = normalizeAvailabilityTemplate(
-    business?.availability,
-    business?.openingHours ?? DEFAULT_OPENING_HOURS,
-  )
-  const count = await prisma.specialist.count({
-    where: { businessId: req.user.businessId },
-  })
-  const created = await prisma.specialist.create({
-    data: {
-      businessId: req.user.businessId,
-      name: body.data.name.trim(),
-      sortOrder: count,
-      availability: seedTemplate,
-    },
-  })
-  res.status(201).json({
-    specialist: {
-      ...publicSpecialist(created),
-      availability: seedTemplate,
-    },
-  })
+  const businessId = req.user.businessId
+  try {
+    const result = await withSerializableRetry(() =>
+      prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT id FROM "Business" WHERE id = ${businessId} FOR UPDATE`
+          const business = await tx.business.findUnique({
+            where: { id: businessId },
+            select: {
+              openingHours: true,
+              availability: true,
+              maxSpecialists: true,
+            },
+          })
+          const maxSpecialists = business?.maxSpecialists ?? DEFAULT_MAX_SPECIALISTS
+          const activeCount = await tx.specialist.count({
+            where: { businessId, active: true },
+          })
+          if (activeCount >= maxSpecialists) {
+            return {
+              blocked: true as const,
+              maxSpecialists,
+            }
+          }
+          const seedTemplate = normalizeAvailabilityTemplate(
+            business?.availability,
+            business?.openingHours ?? DEFAULT_OPENING_HOURS,
+          )
+          const count = await tx.specialist.count({
+            where: { businessId },
+          })
+          const created = await tx.specialist.create({
+            data: {
+              businessId,
+              name: body.data.name.trim(),
+              sortOrder: count,
+              availability: seedTemplate,
+              active: true,
+            },
+          })
+          return {
+            blocked: false as const,
+            specialist: {
+              ...publicSpecialist(created),
+              availability: seedTemplate,
+            },
+          }
+        },
+        SPECIALIST_TX_OPTIONS,
+      ),
+    )
+    if (result.blocked) {
+      res.status(403).json({
+        error: `Has alcanzado el máximo de ${result.maxSpecialists} profesionales.`,
+        code: 'MAX_SPECIALISTS',
+        maxSpecialists: result.maxSpecialists,
+      })
+      return
+    }
+    res.status(201).json({ specialist: result.specialist })
+  } catch (err) {
+    if (isSerializationConflict(err)) {
+      res.status(409).json({
+        error: SPECIALIST_CONFLICT_ES,
+        code: 'SPECIALIST_CONFLICT',
+      })
+      return
+    }
+    console.error('create specialist failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
 })
 
 app.patch(
@@ -1007,52 +1204,117 @@ app.patch(
       res.status(403).json({ error: 'Forbidden' })
       return
     }
+    if (await blockIfPaused(req, res)) return
     const body = z
       .object({
         name: z.string().min(1).max(80).optional(),
         availability: z.unknown().optional(),
+        active: z.boolean().optional(),
       })
       .safeParse(req.body)
     if (!body.success) {
       res.status(400).json({ error: 'Invalid payload' })
       return
     }
-    const existing = await prisma.specialist.findFirst({
-      where: { id: req.params.id, businessId: req.user.businessId },
-    })
-    if (!existing) {
-      res.status(404).json({ error: 'Not found' })
-      return
-    }
-    const business = await prisma.business.findUnique({
-      where: { id: req.user.businessId },
-      select: { openingHours: true, availability: true },
-    })
-    const data: { name?: string; availability?: AvailabilityTemplate } = {}
-    if (body.data.name !== undefined) data.name = body.data.name.trim()
-    if (body.data.availability !== undefined) {
-      let template = normalizeAvailabilityTemplate(
-        body.data.availability,
-        business?.openingHours ?? DEFAULT_OPENING_HOURS,
-      )
-      if (cadenceFromAvailabilityRaw(business?.availability) === 'weekly') {
-        template = syncTemplateToWeekly(template)
-      }
-      data.availability = template
-    }
-    const updated = await prisma.specialist.update({
-      where: { id: existing.id },
-      data,
-    })
-    res.json({
-      specialist: {
-        ...publicSpecialist(updated),
-        availability: normalizeAvailabilityTemplate(
-          updated.availability,
-          business?.openingHours ?? DEFAULT_OPENING_HOURS,
+    const businessId = req.user.businessId
+    try {
+      const result = await withSerializableRetry(() =>
+        prisma.$transaction(
+          async (tx) => {
+            await tx.$executeRaw`SELECT id FROM "Business" WHERE id = ${businessId} FOR UPDATE`
+            const locked = await tx.specialist.findFirst({
+              where: { id: req.params.id, businessId },
+            })
+            if (!locked) return { missing: true as const }
+
+            const biz = await tx.business.findUnique({
+              where: { id: businessId },
+              select: {
+                openingHours: true,
+                availability: true,
+                maxSpecialists: true,
+              },
+            })
+            if (body.data.active === true && locked.active === false) {
+              const maxSpecialists = biz?.maxSpecialists ?? DEFAULT_MAX_SPECIALISTS
+              const activeCount = await tx.specialist.count({
+                where: { businessId, active: true },
+              })
+              if (activeCount >= maxSpecialists) {
+                return { blocked: true as const, maxSpecialists }
+              }
+            }
+            const data: {
+              name?: string
+              availability?: AvailabilityTemplate
+              active?: boolean
+            } = {}
+            if (body.data.name !== undefined) data.name = body.data.name.trim()
+            if (body.data.active !== undefined) data.active = body.data.active
+            if (body.data.availability !== undefined) {
+              let template = normalizeAvailabilityTemplate(
+                body.data.availability,
+                biz?.openingHours ?? DEFAULT_OPENING_HOURS,
+              )
+              if (cadenceFromAvailabilityRaw(biz?.availability) === 'weekly') {
+                template = syncTemplateToWeekly(template)
+              }
+              data.availability = template
+            }
+            const updated = await tx.specialist.update({
+              where: { id: locked.id },
+              data,
+            })
+            if (updated.active === false) {
+              try {
+                await tx.$executeRaw`
+                  UPDATE "AppointmentType"
+                  SET "specialistIds" = array_remove("specialistIds", ${locked.id})
+                  WHERE "businessId" = ${businessId}
+                `
+              } catch (err) {
+                if (!isMissingSpecialistIdsColumn(err)) throw err
+              }
+            }
+            return {
+              missing: false as const,
+              blocked: false as const,
+              specialist: {
+                ...publicSpecialist(updated),
+                availability: normalizeAvailabilityTemplate(
+                  updated.availability,
+                  biz?.openingHours ?? DEFAULT_OPENING_HOURS,
+                ),
+              },
+            }
+          },
+          SPECIALIST_TX_OPTIONS,
         ),
-      },
-    })
+      )
+      if ('missing' in result && result.missing) {
+        res.status(404).json({ error: 'Not found' })
+        return
+      }
+      if ('blocked' in result && result.blocked) {
+        res.status(403).json({
+          error: `Has alcanzado el máximo de ${result.maxSpecialists} profesionales.`,
+          code: 'MAX_SPECIALISTS',
+          maxSpecialists: result.maxSpecialists,
+        })
+        return
+      }
+      res.json({ specialist: result.specialist })
+    } catch (err) {
+      if (isSerializationConflict(err)) {
+        res.status(409).json({
+          error: SPECIALIST_CONFLICT_ES,
+          code: 'SPECIALIST_CONFLICT',
+        })
+        return
+      }
+      console.error('patch specialist failed', err)
+      res.status(500).json({ error: 'Server error' })
+    }
   },
 )
 
@@ -1064,6 +1326,7 @@ app.delete(
       res.status(403).json({ error: 'Forbidden' })
       return
     }
+    if (await blockIfPaused(req, res)) return
     const existing = await prisma.specialist.findFirst({
       where: { id: req.params.id, businessId: req.user.businessId },
     })
@@ -1080,7 +1343,11 @@ app.delete(
     } catch (err) {
       if (!isMissingSpecialistIdsColumn(err)) throw err
     }
-    await prisma.specialist.delete({ where: { id: existing.id } })
+    // Soft-deactivate so reactivate can re-check maxSpecialists.
+    await prisma.specialist.update({
+      where: { id: existing.id },
+      data: { active: false },
+    })
     res.json({ ok: true })
   },
 )
@@ -1113,6 +1380,7 @@ app.put('/api/business/me/availability', requireBusiness, async (req, res) => {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
+  if (await blockIfPaused(req, res)) return
   const body = z.object({ availability: z.unknown() }).safeParse(req.body)
   if (!body.success) {
     res.status(400).json({ error: 'Invalid payload' })
@@ -1157,10 +1425,18 @@ app.get('/api/business/:id/availability', async (req, res) => {
       typeof req.query.specialistId === 'string' && req.query.specialistId
         ? req.query.specialistId
         : null
+    const studioStatus = await prisma.business.findUnique({
+      where: { id: req.params.id },
+      select: { status: true },
+    })
+    if (studioStatus?.status === 'paused') {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
     const specialists = await prisma.specialist.findMany({
-      where: { businessId: req.params.id },
+      where: { businessId: req.params.id, active: true },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-      select: { id: true, name: true, sortOrder: true },
+      select: { id: true, name: true, sortOrder: true, active: true },
     })
     if (specialists.length > 0 && !specialistId) {
       const business = await prisma.business.findUnique({
@@ -1269,6 +1545,7 @@ app.put('/api/business/me/closed-dates', requireBusiness, async (req, res) => {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
+  if (await blockIfPaused(req, res)) return
   const body = z
     .object({
       closedDates: z.array(z.string()),
@@ -1329,10 +1606,18 @@ app.put('/api/business/me/closed-dates', requireBusiness, async (req, res) => {
 
 app.get('/api/business/:id/specialists', async (req, res) => {
   try {
+    const studio = await prisma.business.findUnique({
+      where: { id: req.params.id },
+      select: { status: true },
+    })
+    if (studio?.status === 'paused') {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
     const specialists = await prisma.specialist.findMany({
-      where: { businessId: req.params.id },
+      where: { businessId: req.params.id, active: true },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-      select: { id: true, name: true, sortOrder: true },
+      select: { id: true, name: true, sortOrder: true, active: true },
     })
     res.json({ specialists: specialists.map(publicSpecialist) })
   } catch (err) {
@@ -1354,6 +1639,11 @@ app.get('/api/business/:id/appointment-types', async (req, res) => {
   }
 })
 
+/**
+ * Customer phone probe / legacy login.
+ * When CUSTOMER_OTP_REQUIRED=false: issues session from phone alone (risk).
+ * Default (unset/true): exists probe only — no session without OTP verify.
+ */
 app.post('/api/auth/customer', async (req, res) => {
   const body = z.object({ phone: z.string().min(8) }).safeParse(req.body)
   if (!body.success) {
@@ -1363,47 +1653,206 @@ app.post('/api/auth/customer', async (req, res) => {
   const phone = digits(body.data.phone)
   const existing = await prisma.customer.findUnique({ where: { phone } })
   if (!existing) {
-    res.json({ exists: false, phone })
+    res.json({ exists: false, phone, otpRequired: isCustomerOtpRequired() })
     return
   }
-  const token = signToken({
-    role: 'customer',
-    customerId: existing.id,
-    phone: existing.phone,
-    name: existing.name,
-  })
+  if (!isCustomerOtpRequired()) {
+    const token = signToken(
+      {
+        role: 'customer',
+        customerId: existing.id,
+        phone: existing.phone,
+        name: existing.name,
+      },
+      CUSTOMER_SESSION_TTL,
+    )
+    res.json({
+      exists: true,
+      otpRequired: false,
+      token,
+      session: {
+        role: 'customer',
+        phone: existing.phone,
+        name: existing.name,
+      },
+    })
+    return
+  }
   res.json({
     exists: true,
-    token,
-    session: { role: 'customer', phone: existing.phone, name: existing.name },
+    phone: existing.phone,
+    otpRequired: true,
   })
 })
 
-app.post('/api/auth/customer/register', async (req, res) => {
+app.get('/api/auth/customer/otp-required', (_req, res) => {
+  res.json({ otpRequired: isCustomerOtpRequired() })
+})
+
+app.post('/api/auth/customer/otp', async (req, res) => {
   const body = z
-    .object({ phone: z.string().min(8), name: z.string().min(2) })
+    .object({
+      phone: z.string().min(8).max(40),
+      channel: z.enum(['whatsapp', 'sms']).optional(),
+    })
     .safeParse(req.body)
   if (!body.success) {
     res.status(400).json({ error: 'Invalid payload' })
     return
   }
-  const phone = digits(body.data.phone)
-  const name = body.data.name.trim()
-  const customer = await prisma.customer.upsert({
-    where: { phone },
-    update: { name },
-    create: { phone, name },
-  })
-  const token = signToken({
-    role: 'customer',
-    customerId: customer.id,
-    phone: customer.phone,
-    name: customer.name,
-  })
-  res.json({
-    token,
-    session: { role: 'customer', phone: customer.phone, name: customer.name },
-  })
+  try {
+    const result = await sendCustomerLoginOtp(body.data)
+    if (!result.ok) {
+      res.status(result.status).json({
+        error: result.error,
+        ...('code' in result && result.code ? { code: result.code } : {}),
+      })
+      return
+    }
+    res.json({
+      ok: true,
+      phone: result.phone,
+      channel: result.channel,
+      ...(result.devCode ? { devCode: result.devCode } : {}),
+    })
+  } catch (err) {
+    console.error('customer otp failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+app.post('/api/auth/customer/verify', async (req, res) => {
+  const body = z
+    .object({
+      phone: z.string().min(8).max(40),
+      code: z.string().trim().min(4).max(10),
+      name: z.string().trim().min(2).max(120).optional(),
+    })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  try {
+    const result = await verifyCustomerLogin(body.data)
+    if (!result.ok) {
+      if ('needsName' in result && result.needsName) {
+        res.status(404).json({
+          exists: false,
+          needsName: true,
+          phone: result.phone,
+          error: result.error,
+        })
+        return
+      }
+      res.status(result.status).json({
+        error: result.error,
+        ...('code' in result && result.code ? { code: result.code } : {}),
+      })
+      return
+    }
+    const token = signToken(
+      {
+        role: 'customer',
+        customerId: result.customer.id,
+        phone: result.customer.phone,
+        name: result.customer.name,
+      },
+      CUSTOMER_SESSION_TTL,
+    )
+    res.json({
+      exists: true,
+      token,
+      session: {
+        role: 'customer',
+        phone: result.customer.phone,
+        name: result.customer.name,
+      },
+    })
+  } catch (err) {
+    console.error('customer verify failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+/** Register after OTP (or phone-only when CUSTOMER_OTP_REQUIRED=false). */
+app.post('/api/auth/customer/register', async (req, res) => {
+  const body = z
+    .object({
+      phone: z.string().min(8),
+      name: z.string().min(2),
+      code: z.string().trim().min(4).max(10).optional(),
+    })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  try {
+    if (!isCustomerOtpRequired()) {
+      const phone = digits(body.data.phone)
+      const name = body.data.name.trim()
+      const customer = await prisma.customer.upsert({
+        where: { phone },
+        update: { name },
+        create: { phone, name },
+      })
+      const token = signToken(
+        {
+          role: 'customer',
+          customerId: customer.id,
+          phone: customer.phone,
+          name: customer.name,
+        },
+        CUSTOMER_SESSION_TTL,
+      )
+      res.json({
+        token,
+        session: {
+          role: 'customer',
+          phone: customer.phone,
+          name: customer.name,
+        },
+      })
+      return
+    }
+    if (!body.data.code) {
+      res.status(400).json({ error: 'Invalid payload' })
+      return
+    }
+    const result = await verifyCustomerLogin({
+      phone: body.data.phone,
+      code: body.data.code,
+      name: body.data.name,
+    })
+    if (!result.ok) {
+      res.status(result.status).json({
+        error: result.error,
+        ...('code' in result && result.code ? { code: result.code } : {}),
+      })
+      return
+    }
+    const token = signToken(
+      {
+        role: 'customer',
+        customerId: result.customer.id,
+        phone: result.customer.phone,
+        name: result.customer.name,
+      },
+      CUSTOMER_SESSION_TTL,
+    )
+    res.json({
+      token,
+      session: {
+        role: 'customer',
+        phone: result.customer.phone,
+        name: result.customer.name,
+      },
+    })
+  } catch (err) {
+    console.error('customer register failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
 })
 
 app.post('/api/auth/business/login', async (req, res) => {
@@ -1566,6 +2015,8 @@ app.get('/api/business/me/customers', requireBusiness, async (req, res) => {
  * horizon, closed days, hours, overlap.
  */
 app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
+  if (await blockIfPaused(req, res)) return
+
   if (req.user?.role !== 'business') {
     res.status(403).json({ error: 'Forbidden' })
     return
@@ -1685,7 +2136,7 @@ app.post('/api/business/me/appointments', requireBusiness, async (req, res) => {
   // Owner may force any active specialist even outside the type mapping
   // (customer booking still enforces specialistAllowedForType).
   const specialists = await prisma.specialist.findMany({
-    where: { businessId: req.user.businessId },
+    where: { businessId: req.user.businessId, active: true },
     select: { id: true },
   })
   let specialistId: string | null = null
@@ -1788,6 +2239,14 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
     res.status(400).json({ error: 'Invalid payload' })
     return
   }
+  const bookable = await prisma.business.findUnique({
+    where: { id: body.data.businessId },
+    select: { status: true },
+  })
+  if (!bookable || bookable.status === 'paused') {
+    res.status(404).json({ error: 'Not found' })
+    return
+  }
   const customer = await prisma.customer.findUniqueOrThrow({
     where: { id: req.user.customerId },
   })
@@ -1854,7 +2313,7 @@ app.post('/api/appointments', requireCustomer, async (req, res) => {
   }
 
   const specialists = await prisma.specialist.findMany({
-    where: { businessId: body.data.businessId },
+    where: { businessId: body.data.businessId, active: true },
     select: { id: true },
   })
   let specialistId: string | null = null
@@ -1963,6 +2422,7 @@ app.patch('/api/appointments/:id', requireBusiness, async (req, res) => {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
+  if (await blockIfPaused(req, res)) return
   const body = z
     .object({
       date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -2010,7 +2470,7 @@ app.patch('/api/appointments/:id', requireBusiness, async (req, res) => {
   // Owner reschedule / change-specialist: any active specialist is allowed
   // even when the appointment type mapping would exclude them.
   const specialists = await prisma.specialist.findMany({
-    where: { businessId: req.user.businessId },
+    where: { businessId: req.user.businessId, active: true },
     select: { id: true },
   })
   let specialistId: string | null = appointment.specialistId
@@ -2100,6 +2560,7 @@ app.delete('/api/appointments/:id', requireAuth, async (req, res) => {
     res.status(404).json({ error: 'Not found' })
     return
   }
+  if (req.user?.role === 'business' && (await blockIfPaused(req, res))) return
   const user = req.user!
   const allowed =
     (user.role === 'customer' &&
@@ -2189,6 +2650,7 @@ app.post('/api/business/me/waiting-list', requireBusiness, async (req, res) => {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
+  if (await blockIfPaused(req, res)) return
   const body = z
     .object({
       customerId: z.string().min(1).optional(),
@@ -2257,6 +2719,7 @@ app.delete(
       res.status(403).json({ error: 'Forbidden' })
       return
     }
+    if (await blockIfPaused(req, res)) return
     const customerId = req.params.customerId
     const business = await prisma.business.findUnique({
       where: { id: req.user.businessId },
@@ -2388,14 +2851,11 @@ function allowDemoStart(ip: string): boolean {
   return allowIpRequest(demoRateHits, ip, demoRateMax, demoRateWindowMs)
 }
 
+/** Cron auth: Bearer CRON_SECRET only. Reject if secret missing or header wrong. */
 function cronAuthorized(req: express.Request): boolean {
-  const cronSecret = process.env.CRON_SECRET
-  if (cronSecret) {
-    const header = req.headers.authorization
-    if (header === `Bearer ${cronSecret}`) return true
-  }
-  // Vercel Cron sends this header on Hobby/Pro scheduled invocations.
-  return req.headers['x-vercel-cron'] === '1'
+  const cronSecret = process.env.CRON_SECRET?.trim()
+  if (!cronSecret) return false
+  return req.headers.authorization === `Bearer ${cronSecret}`
 }
 
 /**
@@ -2533,18 +2993,24 @@ app.post('/api/demo/session', async (req, res) => {
   }
 })
 
-/** Daily Hobby cron: delete sandboxes older than 24h. */
+/** Combined daily Hobby jobs: demo cleanup + trial + OTP purge. */
+async function runDailyCron() {
+  const demo = await cleanupExpiredDemoSandboxes()
+  const live = await countLiveDemoSandboxes()
+  const trial = await runTrialMaintenance()
+  const otp = await purgeExpiredOtpChallenges()
+  return { ok: true as const, demo: { ...demo, live }, trial, otp }
+}
+
 app.post('/api/demo/cleanup', async (req, res) => {
   if (!cronAuthorized(req)) {
     res.status(401).json({ error: 'Unauthorized' })
     return
   }
   try {
-    const result = await cleanupExpiredDemoSandboxes()
-    const live = await countLiveDemoSandboxes()
-    res.json({ ok: true, ...result, live })
+    res.json(await runDailyCron())
   } catch (err) {
-    console.error('demo cleanup failed', err)
+    console.error('daily cron failed', err)
     res.status(500).json({ error: 'Server error' })
   }
 })
@@ -2555,11 +3021,168 @@ app.get('/api/demo/cleanup', async (req, res) => {
     return
   }
   try {
-    const result = await cleanupExpiredDemoSandboxes()
-    const live = await countLiveDemoSandboxes()
-    res.json({ ok: true, ...result, live })
+    res.json(await runDailyCron())
   } catch (err) {
-    console.error('demo cleanup failed', err)
+    console.error('daily cron failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+/** Signup rate limit (stricter than leads). */
+const signupRateWindowMs = 15 * 60 * 1000
+const signupRateMax = 10
+const signupRateHits = new Map<string, { count: number; resetAt: number }>()
+
+function allowSignupRequest(ip: string): boolean {
+  return allowIpRequest(signupRateHits, ip, signupRateMax, signupRateWindowMs)
+}
+
+app.post('/api/signup/otp', async (req, res) => {
+  if (!isSignupOpen()) {
+    res.status(403).json({
+      error: 'Signup closed',
+      code: 'SIGNUP_CLOSED',
+      message: 'Muy pronto. ¿Quieres probarlo antes? Escríbenos',
+    })
+    return
+  }
+  const ip = clientIp(req)
+  if (!allowSignupRequest(ip)) {
+    res.status(429).json({ error: 'Too many requests' })
+    return
+  }
+  const body = z
+    .object({
+      phone: z.string().min(8).max(40),
+      channel: z.enum(['whatsapp', 'sms']).optional(),
+    })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  try {
+    const result = await sendSignupPhoneOtp(body.data)
+    if (!result.ok) {
+      res.status(result.status).json({
+        error: result.error,
+        ...('code' in result && result.code ? { code: result.code } : {}),
+      })
+      return
+    }
+    res.json({
+      ok: true,
+      phone: result.phone,
+      channel: result.channel,
+      ...(result.devCode ? { devCode: result.devCode } : {}),
+    })
+  } catch (err) {
+    console.error('signup otp failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+app.post('/api/signup/email-code', async (req, res) => {
+  if (!isSignupOpen()) {
+    res.status(403).json({
+      error: 'Signup closed',
+      code: 'SIGNUP_CLOSED',
+      message: 'Muy pronto. ¿Quieres probarlo antes? Escríbenos',
+    })
+    return
+  }
+  const ip = clientIp(req)
+  if (!allowSignupRequest(ip)) {
+    res.status(429).json({ error: 'Too many requests' })
+    return
+  }
+  const body = z
+    .object({ email: z.string().trim().email().max(200) })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  try {
+    const result = await sendSignupEmailCode(body.data)
+    if (!result.ok) {
+      res.status(result.status).json({
+        error: result.error,
+        ...('code' in result && result.code ? { code: result.code } : {}),
+      })
+      return
+    }
+    res.json({
+      ok: true,
+      email: result.email,
+      ...(result.devCode ? { devCode: result.devCode } : {}),
+    })
+  } catch (err) {
+    console.error('signup email-code failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+app.post('/api/signup', async (req, res) => {
+  if (!isSignupOpen()) {
+    res.status(403).json({
+      error: 'Signup closed',
+      code: 'SIGNUP_CLOSED',
+      message: 'Muy pronto. ¿Quieres probarlo antes? Escríbenos',
+    })
+    return
+  }
+  const ip = clientIp(req)
+  if (!allowSignupRequest(ip)) {
+    res.status(429).json({ error: 'Too many requests' })
+    return
+  }
+  const body = z
+    .object({
+      businessName: z.string().trim().min(2).max(120),
+      category: z.string().trim().min(2).max(80),
+      name: z.string().trim().min(2).max(120),
+      mobile: z.string().min(8).max(40),
+      email: z.string().trim().email().max(200),
+      password: z.string().min(6).max(120),
+      consent: z.literal(true),
+      nif: z.string().trim().min(8).max(20),
+      phoneOtp: z.string().trim().min(4).max(10),
+      emailCode: z.string().trim().min(4).max(10),
+      callingPrefix: z.string().min(1).max(5).optional(),
+    })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  try {
+    const result = await createTrialSignup(body.data)
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error })
+      return
+    }
+    const business = result.business
+    const token = signToken({
+      role: 'business',
+      businessId: business.id,
+      phone: business.phone,
+      name: business.name,
+    })
+    const payload = await loadPublicBusiness(business.id, {
+      includeInactiveSpecialists: true,
+    })
+    res.status(201).json({
+      token,
+      session: {
+        role: 'business',
+        phone: business.phone,
+        name: business.name,
+      },
+      business: payload,
+    })
+  } catch (err) {
+    console.error('signup failed', err)
     res.status(500).json({ error: 'Server error' })
   }
 })

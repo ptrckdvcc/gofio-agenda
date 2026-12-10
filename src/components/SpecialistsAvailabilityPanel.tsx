@@ -127,7 +127,7 @@ export function SpecialistsAvailabilityPanel({
       biz.availability,
       biz.openingHours ?? business.openingHours,
     )
-    setSpecialists(mine.specialists)
+    setSpecialists(mine.specialists.filter((item) => item.active !== false))
     setBusinessAvailability(availability)
     setCadence(
       normalizeAvailabilityCadence(
