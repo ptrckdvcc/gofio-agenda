@@ -20,6 +20,8 @@ const copy = {
     docTitle: 'gofio agenda — citas online con recordatorios WhatsApp para tu negocio',
     heroEyebrow: 'Para negocios de citas',
     heroTitle: 'Tu agenda llena. Tu teléfono en silencio.',
+    heroTitleLine1: 'Tu agenda llena.',
+    heroTitleLine2: 'Tu teléfono en silencio.',
     heroLead:
       'Reserva online para fisioterapeutas, centros de estética, peluquerías, nutricionistas y más. Tus clientes eligen hueco; tú trabajas. Recordatorios por WhatsApp y SMS para reducir ausencias.',
     heroCta: 'Prueba 30 días gratis',
@@ -218,6 +220,8 @@ const copy = {
     docTitle: 'gofio agenda — online appointments with WhatsApp reminders for your business',
     heroEyebrow: 'For appointment businesses',
     heroTitle: 'A full calendar. A quiet phone.',
+    heroTitleLine1: 'A full calendar.',
+    heroTitleLine2: 'A quiet phone.',
     heroLead:
       'Online booking for physios, beauty studios, salons, nutritionists and more. Clients pick a slot; you work. WhatsApp and SMS reminders to cut no-shows.',
     heroCta: 'Try 30 days free',

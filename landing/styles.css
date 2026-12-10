@@ -399,7 +399,7 @@ a {
 
 .hero h1 {
   font-size: clamp(2.5rem, 7.8vw, 4.05rem);
-  max-width: 14ch;
+  max-width: 18ch;
 }
 
 .lead {
