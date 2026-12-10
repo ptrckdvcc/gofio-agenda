@@ -39,6 +39,8 @@
 
 html {
   scroll-behavior: smooth;
+  /* Sticky header so in-page anchors (#como-funciona, nav, …) aren’t hidden */
+  scroll-padding-top: var(--nav-h);
 }
 
 body {
