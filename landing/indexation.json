@@ -1,0 +1,4 @@
+{
+  "publicLaunch": false,
+  "note": "Single indexation flag. false → meta robots noindex + robots.txt Disallow + vercel.json X-Robots-Tag. Flip to true (and remove X-Robots-Tag headers) when Patrick okays public launch."
+}

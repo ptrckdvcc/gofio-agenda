@@ -1,5 +1,6 @@
 User-agent: *
 Disallow: /
 
-# noindex until public launch. Flip Disallow and landing meta robots together.
+# Generated from landing/indexation.json (publicLaunch=false).
+# Flip publicLaunch + remove vercel.json X-Robots-Tag when launching.
 Sitemap: https://gofio-agenda.vercel.app/sitemap.xml
