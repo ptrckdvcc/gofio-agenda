@@ -1170,8 +1170,10 @@ form[data-lead-form].card .btn[type='submit'] {
 
 .site-footer nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.1rem;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.45rem;
 }
 
 .site-footer a {
