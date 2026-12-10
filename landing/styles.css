@@ -27,6 +27,7 @@
   --font: 'Outfit', 'Segoe UI', sans-serif;
   --display: 'Fraunces', Georgia, serif;
   --max: 1120px;
+  --gutter: 1.45rem;
   --nav-h: 64px;
 }
 
@@ -77,8 +78,9 @@ a {
 }
 
 .wrap {
-  width: min(var(--max), calc(100% - 2rem));
+  width: min(var(--max), calc(100% - (var(--gutter) * 2)));
   margin-inline: auto;
+  padding-inline: 0;
 }
 
 .site-header {
@@ -579,7 +581,7 @@ a {
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
-  padding: 0.25rem max(1rem, calc((100vw - var(--max)) / 2 + 1rem)) 0.75rem;
+  padding: 0.25rem max(var(--gutter), calc((100vw - var(--max)) / 2 + var(--gutter))) 0.75rem;
   scrollbar-width: none;
 }
 
@@ -648,7 +650,7 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  width: min(var(--max), calc(100% - 2rem));
+  width: min(var(--max), calc(100% - (var(--gutter) * 2)));
   margin: 0.35rem auto 0;
 }
 
