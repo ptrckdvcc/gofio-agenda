@@ -811,8 +811,8 @@ a {
 .steps {
   list-style: none;
   margin: 0;
-  /* Room for larger badges centered on each card’s top-left corner */
-  padding: 3.8rem 0 0 3.8rem;
+  /* Room for badge overhang: ~33% above card top, 50% left of card */
+  padding: 2.45rem 0 0 3.8rem;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -838,7 +838,7 @@ a {
   /* visible so the number badge can hang on the corner */
 }
 
-/* Circle center on top-left corner; 2× larger again (3.7 → 7.4rem). */
+/* Top-left badge: ~33% above the card edge, ~67% inside (translateY -33%). */
 .step__card::before {
   counter-increment: step;
   content: counter(step);
@@ -848,7 +848,7 @@ a {
   z-index: 2;
   width: 7.4rem;
   height: 7.4rem;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -33%);
   border-radius: 999px;
   background: var(--brand-fill);
   color: #fff;
