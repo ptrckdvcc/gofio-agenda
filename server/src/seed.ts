@@ -19,7 +19,7 @@ export function demoOwnerPassword() {
 
 /**
  * Create the demo business only when the Business table is empty.
- * Safe for shared Preview/Production Neon: never resets an existing password.
+ * Runtime helper (not the Vercel build seed): never resets an existing password.
  */
 export async function ensureDemoBusiness() {
   const existing = await prisma.business.findFirst({
@@ -54,7 +54,11 @@ export async function ensureDemoBusiness() {
   }
 }
 
-/** Local / production build seed: upsert demo owner and refresh demo password. */
+/**
+ * Vercel build seed (production + preview) and local `db:seed`.
+ * Idempotent: upserts Studio Teal by phone — safe on empty DB and re-runs
+ * (no duplicate rows; refreshes demo login fields only).
+ */
 async function main() {
   const phone = demoOwnerPhone()
   const passwordHash = await bcrypt.hash(demoOwnerPassword(), 10)
