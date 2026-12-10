@@ -31,21 +31,22 @@ export type IndexationConfig = {
   note?: string
 }
 
-export const SIGNUP_SOON_MESSAGE =
-  'Muy pronto. ¿Quieres probarlo antes? Escríbenos'
+/** Neutral closed copy (no mailto). Kept for any legacy callers / docs. */
+export const SIGNUP_SOON_MESSAGE = 'Registro disponible muy pronto'
 
-/** When signupOpen is false, turn /app/?signup=1 CTAs into mailto with closed copy. */
+/**
+ * Trial CTAs always point at `/registro`. Closed signup is handled inside the
+ * registro flow («Registro disponible muy pronto») — never rewrite to mailto.
+ * «¿Más de 5 profesionales? Escríbenos» stays untouched on the landing.
+ */
 export function injectSignupCtas(
   html: string,
-  signupOpen: boolean,
-  contactEmail: string,
+  _signupOpen: boolean,
+  _contactEmail: string,
 ): string {
-  if (signupOpen) return html
-  const mailto = `mailto:${contactEmail}?subject=${encodeURIComponent('Quiero probar agenda')}`
-  return html.replace(
-    /<a(\s[^>]*?)href="\/app\/\?signup=1"([^>]*)>[\s\S]*?<\/a>/g,
-    `<a$1href="${mailto}"$2>${SIGNUP_SOON_MESSAGE}</a>`,
-  )
+  return html
+    .replaceAll('href="/app/?signup=1"', 'href="/registro"')
+    .replaceAll("href='/app/?signup=1'", "href='/registro'")
 }
 
 function loadJson<T>(rootDir: string, rel: string): T {

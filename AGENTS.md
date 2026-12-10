@@ -20,6 +20,7 @@ File di regole condivise per Cursor agents e Build Lead.
 
 - `/` — Spanish marketing landing (Fase 1); `<meta name="robots" content="noindex">` until public launch
 - `/app/` — owner login + agenda (Vite `base` `/app/`, entry `app/index.html`)
+- `/registro` — multi-step Spanish self-service trial signup (SPA → `app/index.html`); legacy `/app/?signup=1` redirects here
 - `/reserva/:slug` — customer booking for that business (`GET /api/business/by-slug/:slug`)
 - `/demo`, `/demo/negocio`, `/demo/cliente` — Fisioterapia Alisio interactive sandbox (Fase 2): `POST /api/demo/start` + `/api/demo/session`; JWT ticket 24h in URL hash + `sessionStorage` (`agenda.demoTicket`) so landing «Probar como negocio/cliente» and `/demo/*` reuse the same sandbox in one browser; session token in memory only (never localStorage)
 - Demo tenancy: JWT claim `demo:true` → `enforceDemoIsolation` on `/api` rejects **403** any read/write whose `businessId` (path/body) or appointment/type/specialist id resolves outside the sandbox (`server/src/demoIsolation.ts`; regressions via `npm test` in `/server`: `demoIsolation.test.ts`, `signup.test.ts`, `customerOtp.test.ts`)
@@ -47,7 +48,7 @@ File di regole condivise per Cursor agents e Build Lead.
 - Stessi nomi di variabili (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, …) con **valori diversi** per Production vs Preview
 - **Mai** puntare le anteprime al database di produzione
 - **Mai** abilitare Neon deployment branching (Neon Free: max 10 branch; i branch per anteprima hanno riempito il limite → «Resource provisioning failed» il 7 dicembre 2026)
-- Variabili (solo nomi): `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (diretta, `directUrl` Prisma), `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DEMO_OWNER_PASSWORD` (sensitive; required for seed — never log), **`CRON_SECRET` required** for daily cron (`Authorization: Bearer …` only — `x-vercel-cron` alone is rejected; missing secret → 401), optional `RESEND_API_KEY` / `MAIL_FROM` / `SIGNUP_NOTIFY_EMAIL` (signup + trial emails; without Resend, `sendMail` logs masked recipient + subject only — never OTP/NIF/phone/email body), optional `SIGNUP_OPEN=true|false` overrides `landing/indexation.json`, optional `CUSTOMER_OTP_REQUIRED` (default true — leave unset; see Launch checklist)
+- Variabili (solo nomi): `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (diretta, `directUrl` Prisma), `JWT_SECRET`, `TOKEN_ENCRYPTION_KEY`, `DEMO_OWNER_PASSWORD` (sensitive; required for seed — never log), **`CRON_SECRET` required** for daily cron (`Authorization: Bearer …` only — `x-vercel-cron` alone is rejected; missing secret → 401), optional `RESEND_API_KEY` / `MAIL_FROM` / `SIGNUP_NOTIFY_EMAIL` (signup + trial emails; without Resend, `sendMail` logs masked recipient + subject only — never OTP/NIF/phone/email body), optional `SIGNUP_OPEN=true|false` overrides `landing/indexation.json` flag, optional `WHATSAPP_OTP_PROVIDER` / `SMS_OTP_PROVIDER` (production must be a real provider — not `fake` — for signup to open), optional `CUSTOMER_OTP_REQUIRED` (default true — leave unset; see Launch checklist)
 - Account Neon nato da Vercel con email privata Apple → console Neon non raggiungibile; gestione solo da Vercel Storage
 
 ## Migrazioni
@@ -58,17 +59,17 @@ File di regole condivise per Cursor agents e Build Lead.
 - Seed idempotente: "Studio Teal" per telefono — su DB vuoto crea con password da `DEMO_OWNER_PASSWORD`; su DB già popolato non tocca `passwordHash` né altri owner fields (solo assicura slug `studio-teal`)
 - Ogni migrazione nuova deve funzionare su DB vuoto e su DB già aggiornato
 - `Business.slug` (unique): public booking key; Studio Teal → `studio-teal`
-- `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`, default `active`), `trialEndsAt?`, `email?` (unique when set), `ownerName?`, `nif?` (unique when set), `maxSpecialists` Int default 5
+- `Business.isDemo` (default false), `status` (`trial`|`active`|`paused`, default `active`), `trialEndsAt?`, `email?` (unique when set), `ownerName?`, `nif?` (unique when set), `city` (default `""`), `maxSpecialists` Int default 5
 - `Specialist.active` (default true): soft-deactivate; create/reactivate rejected when active count ≥ `maxSpecialists` (existing over-limit studios untouched)
-- Signup (Fase 3): gated by `landing/indexation.json` `signupOpen` (default **false**). When closed: landing CTAs + `/app/?signup=1` show «Muy pronto. ¿Quieres probarlo antes? Escríbenos»; server **403** `SIGNUP_CLOSED` on `/api/signup*`. When open: `POST /api/signup/otp`, `/email-code`, `/signup` — trial 30d, sample services/hours/specialist, one trial per phone+email+NIF (409 only on final signup), IP rate limit; OTP via swappable WhatsApp/SMS (`messaging.ts`, fake until real provider); OTP endpoints never reveal if phone/email already registered
+- Registro signup (`/registro`): multi-step Spanish flow (negocio → titular+OTP → equipo ≤5 → horarios/servicios o «lo hago después» → términos → listo con enlace/QR + panel). Gate = `signupOpen` **and** messaging provider configured (`server/src/signupOpen.ts`). When closed: UI shows neutral «Registro disponible muy pronto» (no mailto / no «Escríbenos» on trial CTAs). Server **403** `SIGNUP_CLOSED` on mutating `/api/signup*`. Open APIs: `GET /api/signup/status`, `POST /api/signup/check-slug`, `/otp`, `/email-code`, `/signup` — trial 30d; preferred editable slug; optional specialists/services/hours; one trial per phone+email (+NIF if provided); Spanish 409 (`PHONE_REGISTERED`, `SLUG_TAKEN`, …); IP rate limit. OTP via swappable WhatsApp/SMS (`messaging.ts`); **preview/CI** use `FakeOtpMessenger` and return `devCode` (never in production). OTP send endpoints never reveal if phone/email already registered
 - `OtpChallenge` table: hashed codes + expiry + attempts (signup phone/email + customer login) — not in-memory Maps
 - Customer login: `POST /api/auth/customer/otp` + `/verify` (6-digit WhatsApp/SMS, no password); JWT **90d**; UI copy-code when `devCode` present (non-production)
 - Paused trial: clear UI banner + read-only + export; public booking 404; mutations `TRIAL_PAUSED`; data kept **60 days** then deleted by daily cron (documented in `privacidad.html` / `terminos.html`)
 - Specialist cap: create/reactivate check+insert in **Serializable** transaction with `SELECT … FOR UPDATE` on Business
 - UI specialist limit copy (exact): «Tu plan incluye hasta 5 profesionales. ¿Necesitas más? Escríbenos»
 - Demo sandboxes (`isDemo=true`, slug `demo-<hex>`): cloned Fisioterapia Alisio template (CP **35002**, 5 tipos…); fake phones `34555…`; JWT ticket 24h; session `demo:true` `24h`; no WhatsApp/SMS; forbidden: phone change, WhatsApp credentials, account delete; live cap ~200; IP rate limit on `/api/demo/start`; daily Hobby cron `GET|POST /api/demo/cleanup` also runs trial day-23/expiry emails + pause + 60d retention — **requires `CRON_SECRET` Bearer**; orphan customer delete hard-filtered to `34555*` phones
-- `Lead` table: landing contact requests — trial CTA opens `/app/?signup=1` only when `signupOpen`
-- Booking link: `/reserva/<slug>` with Copiar enlace + QR in Ajustes → Negocio
+- `Lead` table: landing contact requests (trial CTAs go to `/registro`, not the lead form)
+- Booking link: `/reserva/<slug>` with Copiar enlace + QR in Ajustes → Negocio (also shown on registro success)
 - `Business.slotStartIntervalMinutes` (15|30|60, default 60): cadenza di inizio citas su booking + agenda; indipendente dalla durata dei tipi
 - Disponibilidad cadence (`weekly` | `biweekly`, default `biweekly`) is stored inside `Business.availability` JSON as `"cadence"` (no separate column — historical choice when previews shared Neon)
 - Cancel policy + generic waiting list also live in `Business.availability` JSON (`allowCancelWithin24h` default `false`, `waitingList: [{ customerId, joinedAt }]`) — same JSON approach; `packAvailability` must preserve those keys. Customer cancel blocked in last 24h unless policy on; owner always can. Waiting list auto-removes on customer book or owner-created cita for that customer.
@@ -80,20 +81,21 @@ File di regole condivise per Cursor agents e Build Lead.
 
 - `landing/company.json` is the **single source** for legal/contact data. Vite plugin `scripts/vite-landing-inject.ts` injects `{{company.*}}` into landing + legal HTML (JSON-LD, footer, contact, aviso/privacidad/cookies/términos) and syncs `public/landing/company.json`
 - Current values are **fake** until launch — Gofio Software S.L., NIF B00000000, Calle del Ejemplo 1, 35002 Las Palmas de Gran Canaria, hola@gofio.app, +34 928 000 000
-- `landing/indexation.json` → `publicLaunch` (default `false`) + `signupOpen` (default `false`). `publicLaunch` drives meta robots + `public/robots.txt`; `vercel.json` `X-Robots-Tag` must stay in lockstep. `signupOpen` gates self-service trial (landing inject + app + API)
-- Marketing copy: price upsell «¿Más de 5 profesionales? Escríbenos»; trial «Prueba 30 días gratis · Sin tarjeta · Sin permanencia»; landing CTAs «Probar como negocio» / «Probar como cliente»; when `signupOpen` false, signup CTAs become «Muy pronto. ¿Quieres probarlo antes? Escríbenos»
+- `landing/indexation.json` → `publicLaunch` (default `false`) + `signupOpen` (default `false`). `publicLaunch` drives meta robots + `public/robots.txt`; `vercel.json` `X-Robots-Tag` must stay in lockstep. `signupOpen` is the flag half of the registro gate (flag ∧ messaging provider)
+- Marketing copy: price upsell «¿Más de 5 profesionales? Escríbenos» (only place trial CTAs invite email); trial «Prueba 30 días gratis · Sin tarjeta · Sin permanencia»; landing trial CTAs («Prueba 30 días gratis» / «Empieza…») → `/registro`; demo CTAs «Probar como negocio» / «Probar como cliente». When signup closed, `/registro` shows «Registro disponible muy pronto» — **no** mailto rewrite on trial buttons
 - Audience: small appointment businesses (1–5 pros), multi-profession (not physio-only); demo example remains Fisioterapia Alisio
 - Phone mockup screenshots: `scripts/screenshots.ts` (Playwright, local only — **not** in Vercel build); placeholders OK in `public/landing/*.webp`
 - No fake stats or testimonials on the landing (testimonials block hidden / omitted)
 
 ## Launch checklist (do in order — do not flip flags early)
 
-1. **Real OTP provider** — replace `FakeOtpMessenger` for customer + owner signup WhatsApp/SMS (env hooks `WHATSAPP_OTP_PROVIDER` / `SMS_OTP_PROVIDER` exist; still fake until wired).
-2. **Open signup** — set `landing/indexation.json` `signupOpen: true` **and** Vercel env `SIGNUP_OPEN=true` (prod + preview). Keep `CRON_SECRET` set (Bearer-only daily cron).
-3. **Remove CDN noindex** — delete the `X-Robots-Tag: noindex, nofollow` headers block from `vercel.json`.
-4. **Public indexation** — set `landing/indexation.json` `publicLaunch: true` and rebuild so meta robots + `public/robots.txt` Allow. Skipping step 3 leaves the site noindexed at the CDN even after this flag.
-5. **Fake company data** — replace `landing/company.json` with the real legal entity before public marketing.
-6. **Reminders** — WhatsApp/SMS appointment reminders must work for real (landing may describe them while `noindex` remains).
+1. **Real WhatsApp/SMS OTP provider** — wire `getOtpMessenger` for customer + owner signup (env `WHATSAPP_OTP_PROVIDER` / `SMS_OTP_PROVIDER`; values other than empty/`fake`). Until this lands, production signup stays closed even if `signupOpen` is true.
+2. **Owner email codes in production** — set Vercel Production `RESEND_API_KEY` (+ `MAIL_FROM`). Without Resend, `sendMail` only logs a masked recipient (user never receives the email OTP). **Proposal:** keep `signupOpen` false until Resend is live, or treat missing `RESEND_API_KEY` in production as a launch blocker before flipping the flag. Preview/CI keep `devCode` so E2E works with the fake messenger + log mail.
+3. **Open signup** — set `landing/indexation.json` `signupOpen: true` **and** (optional but recommended) Vercel `SIGNUP_OPEN=true` on Production. Preview may use `SIGNUP_OPEN=true` for E2E while JSON stays false. Keep `CRON_SECRET` set (Bearer-only daily cron). Confirm `GET /api/signup/status` → `open: true` (needs flag ∧ messaging).
+4. **Remove CDN noindex** — delete the `X-Robots-Tag: noindex, nofollow` headers block from `vercel.json`.
+5. **Public indexation** — set `landing/indexation.json` `publicLaunch: true` and rebuild so meta robots + `public/robots.txt` Allow. Skipping step 4 leaves the site noindexed at the CDN even after this flag.
+6. **Fake company data** — replace `landing/company.json` with the real legal entity before public marketing.
+7. **Reminders** — WhatsApp/SMS appointment reminders must work for real (landing may describe them while `noindex` remains).
 
 ### CUSTOMER_OTP_REQUIRED (prepared, do not set yet)
 

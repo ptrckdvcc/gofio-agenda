@@ -176,7 +176,10 @@ async function main() {
   assert(!still, 'stale challenge gone after purge')
 
   // Day-limit constant is exported for CI documentation / guards.
-  assert(typeof OTP_RATE_DAY_ES === 'string' && OTP_RATE_DAY_ES.length > 10)
+  assert(
+    typeof OTP_RATE_DAY_ES === 'string' && OTP_RATE_DAY_ES.length > 10,
+    'OTP_RATE_DAY_ES present',
+  )
 
   await prisma.otpSendLog.deleteMany({
     where: {

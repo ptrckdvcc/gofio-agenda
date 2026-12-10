@@ -30,7 +30,7 @@ import {
 } from './lib/demoAuth'
 import { LanguageSwitcher, useLocale } from './lib/i18n'
 import { DEFAULT_OPENING_HOURS } from './lib/openingHours'
-import { ownerAppPath, parseAppRoute } from './lib/routes'
+import { ownerAppPath, parseAppRoute, registroPath } from './lib/routes'
 import {
   clearAuth,
   persistAuth,
@@ -117,10 +117,17 @@ export default function App() {
     new URLSearchParams(window.location.search).has('signup')
 
   useEffect(() => {
+    // Legacy /app/?signup=1 → /registro
     if (route.kind === 'app' && wantsSignup) {
-      setView('signup')
+      window.location.replace(registroPath())
     }
   }, [route.kind, wantsSignup])
+
+  useEffect(() => {
+    if (route.kind === 'registro') {
+      setView('signup')
+    }
+  }, [route.kind])
 
   useEffect(() => {
     let cancelled = false
@@ -186,6 +193,11 @@ export default function App() {
             setBusiness(null)
           }
         }
+        if (!cancelled) setReady(true)
+        return
+      }
+
+      if (route.kind === 'registro') {
         if (!cancelled) setReady(true)
         return
       }
@@ -417,6 +429,23 @@ export default function App() {
     )
   }
 
+  if (route.kind === 'registro') {
+    return (
+      <PortraitGate>
+        <Signup
+          onBack={() => {
+            window.location.assign('/')
+          }}
+          onComplete={(token, next) => {
+            persistAuth(token, next)
+            window.location.assign(ownerAppPath())
+          }}
+        />
+        <LanguageSwitcher />
+      </PortraitGate>
+    )
+  }
+
   if (route.kind === 'unknown') {
     return (
       <PortraitGate>
@@ -481,7 +510,9 @@ export default function App() {
             bookingContext={false}
             initialMode="business"
             allowModeSwitch={false}
-            onSignup={() => setView('signup')}
+            onSignup={() => {
+              window.location.assign(registroPath())
+            }}
             onCustomerNeedsName={() => undefined}
             onCustomerReady={() => undefined}
             onBusinessReady={(token, next, biz) => {

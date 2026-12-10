@@ -51,6 +51,10 @@ export const OTP_RATE_DAY_ES =
   'Has alcanzado el límite diario de códigos. Inténtalo mañana.'
 export const OTP_ATTEMPTS_ES =
   'Demasiados intentos con este código. Solicita uno nuevo.'
+export const OTP_EXPIRED_ES =
+  'El código ha caducado. Solicita uno nuevo.'
+export const OTP_INVALID_ES =
+  'Código no válido. Compruébalo e inténtalo de nuevo.'
 
 function otpPepper(): string {
   return process.env.JWT_SECRET || process.env.TOKEN_ENCRYPTION_KEY || 'dev-otp'
@@ -176,7 +180,11 @@ export async function storeCustomerLoginOtp(phone: string, code: string) {
 
 export type VerifyOtpResult =
   | { ok: true }
-  | { ok: false; exhausted?: boolean }
+  | {
+      ok: false
+      reason: 'missing' | 'expired' | 'invalid' | 'exhausted'
+      exhausted?: boolean
+    }
 
 export async function verifyOtp(
   purpose: OtpPurpose,
@@ -188,10 +196,10 @@ export async function verifyOtp(
   const row = await prisma.otpChallenge.findUnique({
     where: { purpose_destination: { purpose, destination } },
   })
-  if (!row) return { ok: false }
+  if (!row) return { ok: false, reason: 'missing' }
   if (Date.now() >= row.expiresAt.getTime()) {
     await prisma.otpChallenge.delete({ where: { id: row.id } }).catch(() => undefined)
-    return { ok: false }
+    return { ok: false, reason: 'expired' }
   }
   if (row.codeHash !== hashOtpCode(code)) {
     const attempts = row.attempts + 1
@@ -199,13 +207,13 @@ export async function verifyOtp(
       await prisma.otpChallenge
         .delete({ where: { id: row.id } })
         .catch(() => undefined)
-      return { ok: false, exhausted: true }
+      return { ok: false, reason: 'exhausted', exhausted: true }
     }
     await prisma.otpChallenge.update({
       where: { id: row.id },
       data: { attempts },
     })
-    return { ok: false }
+    return { ok: false, reason: 'invalid' }
   }
   if (consume) {
     await prisma.otpChallenge.delete({ where: { id: row.id } }).catch(() => undefined)
@@ -219,6 +227,19 @@ export async function verifyPhoneOtp(phone: string, code: string): Promise<boole
 
 export async function verifyEmailOtp(email: string, code: string): Promise<boolean> {
   return (await verifyOtp('signup_email', email.toLowerCase(), code)).ok
+}
+
+export function otpFailureSpanish(result: Exclude<VerifyOtpResult, { ok: true }>): {
+  code: 'OTP_EXPIRED' | 'OTP_INVALID' | 'OTP_ATTEMPTS'
+  error: string
+} {
+  if (result.reason === 'expired' || result.reason === 'missing') {
+    return { code: 'OTP_EXPIRED', error: OTP_EXPIRED_ES }
+  }
+  if (result.reason === 'exhausted') {
+    return { code: 'OTP_ATTEMPTS', error: OTP_ATTEMPTS_ES }
+  }
+  return { code: 'OTP_INVALID', error: OTP_INVALID_ES }
 }
 
 export async function verifyCustomerLoginOtp(

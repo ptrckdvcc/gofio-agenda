@@ -19,6 +19,7 @@ export type PublicBusiness = {
   name: string
   slug?: string
   address: string
+  city?: string
   category: string
   services: string[]
   callingPrefix: string
@@ -286,6 +287,25 @@ export function businessLogin(phone: string, password: string) {
   })
 }
 
+export type SignupStatus = {
+  open: boolean
+  signupOpen: boolean
+  messagingConfigured: boolean
+  mailConfigured: boolean
+  message: string | null
+}
+
+export function fetchSignupStatus() {
+  return request<SignupStatus>('/api/signup/status')
+}
+
+export function checkSignupSlug(slug: string) {
+  return request<{ slug: string; available: boolean }>('/api/signup/check-slug', {
+    method: 'POST',
+    body: JSON.stringify({ slug }),
+  })
+}
+
 export function requestSignupOtp(phone: string, channel?: 'whatsapp' | 'sms') {
   return request<{
     ok: true
@@ -311,15 +331,25 @@ export function requestSignupEmailCode(email: string) {
 export function signupBusiness(input: {
   businessName: string
   category: string
+  city?: string
+  slug?: string
   name: string
   mobile: string
   email: string
   password: string
   consent: true
-  nif: string
+  nif?: string
   phoneOtp: string
   emailCode: string
   callingPrefix?: string
+  specialists?: { name: string }[]
+  services?: {
+    title: string
+    durationMinutes?: number
+    priceCents?: number | null
+  }[]
+  openingHours?: unknown
+  skipSetup?: boolean
 }) {
   return request<{
     token: string

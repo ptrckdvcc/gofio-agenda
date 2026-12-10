@@ -77,8 +77,14 @@ export async function verifyCustomerLogin(input: {
       return {
         ok: false as const,
         status: 401,
-        error: verified.exhausted ? OTP_ATTEMPTS_ES : 'Invalid code',
-        code: verified.exhausted ? ('OTP_ATTEMPTS' as const) : undefined,
+        error:
+          !verified.ok && verified.exhausted
+            ? OTP_ATTEMPTS_ES
+            : 'Invalid code',
+        code:
+          !verified.ok && verified.exhausted
+            ? ('OTP_ATTEMPTS' as const)
+            : undefined,
       }
     }
     return {
@@ -98,8 +104,14 @@ export async function verifyCustomerLogin(input: {
       return {
         ok: false as const,
         status: 401,
-        error: verified.exhausted ? OTP_ATTEMPTS_ES : 'Invalid code',
-        code: verified.exhausted ? ('OTP_ATTEMPTS' as const) : undefined,
+        error:
+          !verified.ok && verified.exhausted
+            ? OTP_ATTEMPTS_ES
+            : 'Invalid code',
+        code:
+          !verified.ok && verified.exhausted
+            ? ('OTP_ATTEMPTS' as const)
+            : undefined,
       }
     }
     return {
@@ -119,7 +131,9 @@ export async function verifyCustomerLogin(input: {
       ok: false as const,
       status: 401,
       error: verified.exhausted ? OTP_ATTEMPTS_ES : 'Invalid code',
-      code: verified.exhausted ? ('OTP_ATTEMPTS' as const) : undefined,
+      code: verified.exhausted
+        ? ('OTP_ATTEMPTS' as const)
+        : undefined,
     }
   }
 

@@ -1,5 +1,5 @@
 {
   "publicLaunch": false,
   "signupOpen": false,
-  "note": "publicLaunch: false → meta robots noindex + robots.txt Disallow; vercel.json X-Robots-Tag must match on launch. signupOpen: false → landing CTAs + /app/?signup=1 show «Muy pronto…»; server 403 on /api/signup*. Flip signupOpen only after real WhatsApp/SMS OTP provider is wired."
+  "note": "publicLaunch: false → meta robots noindex + robots.txt Disallow; vercel.json X-Robots-Tag must match on launch. signupOpen: false → /registro shows «Registro disponible muy pronto»; server 403 SIGNUP_CLOSED on /api/signup* until signupOpen ∧ real WhatsApp/SMS OTP provider (preview uses FakeOtpMessenger + SIGNUP_OPEN for E2E)."
 }
