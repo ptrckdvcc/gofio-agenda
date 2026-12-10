@@ -866,22 +866,23 @@ a {
   line-height: 1.5;
 }
 
-/* Thick black frame — no phone chrome/notch. */
+/* Phone-like frame — rounded bezel, no notch chrome. */
 .phone {
   width: min(280px, 72vw);
   margin-inline: auto;
   background: #111827;
-  border: 6px solid #111827;
-  border-radius: 0;
+  border: 10px solid #111827;
+  border-radius: 2.15rem;
   padding: 0;
   box-shadow: 0 18px 40px #173a6b22;
   box-sizing: border-box;
+  overflow: hidden;
 }
 
 .phone__screen {
   display: grid;
   place-items: center;
-  border-radius: 0;
+  border-radius: 1.45rem;
   overflow: hidden;
   background: #f3f6fa;
   aspect-ratio: 390 / 844;
