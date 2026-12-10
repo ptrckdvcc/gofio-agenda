@@ -1083,7 +1083,7 @@ form[data-lead-form].card .btn[type='submit'] {
 }
 
 .site-footer {
-  padding: 2.5rem 0 7rem;
+  padding: 2.5rem 0;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 0.9rem;
@@ -1115,21 +1115,6 @@ form[data-lead-form].card .btn[type='submit'] {
 
 .site-footer__brand p {
   margin: 0;
-}
-
-.sticky-cta {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 40;
-  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
-  background: #fffffff5;
-  border-top: 1px solid var(--line);
-  backdrop-filter: blur(10px);
-  display: flex;
-  justify-content: center;
-  gap: 0.65rem;
 }
 
 .legal-page {
@@ -1277,11 +1262,4 @@ form[data-lead-form].card .btn[type='submit'] {
     grid-template-columns: repeat(4, 1fr);
   }
 
-  .sticky-cta {
-    display: none;
-  }
-
-  .site-footer {
-    padding-bottom: 2.5rem;
-  }
 }
