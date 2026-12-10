@@ -27,6 +27,7 @@ assert(
   appShellSrc.includes('APP_PORTAL_ID') && appShellSrc.includes('app-shell__portal'),
   'AppShell must mount app portal',
 )
+assert(appShellSrc.includes('app-shell__scroll'), 'AppShell must wrap content in scroller')
 assert(APP_PORTAL_ID === 'app-portal', 'APP_PORTAL_ID must be app-portal')
 assert(!appSrc.includes('PortraitGate'), 'App must not use PortraitGate')
 assert(!appSrc.includes('allowDesktop'), 'App must not pass allowDesktop')
@@ -34,6 +35,30 @@ assert(appSrc.includes('AppShell wide'), 'Dual-frame demo must use AppShell wide
 assert(!i18n.includes('desktopTitle'), 'Dead desktop block copy must be removed')
 assert(!i18n.includes('rotateTitle'), 'Dead rotate block copy must be removed')
 assert(!css.includes('portrait-gate'), 'portrait-gate CSS must be removed')
+assert(css.includes('.app-shell__scroll'), 'CSS must define app-shell__scroll')
+assert(
+  i18n.includes('createPortal') && i18n.includes('getAppPortalRoot'),
+  'LanguageSwitcher must portal into #app-portal',
+)
+// B1: outer frame must not combine transform containing-block with overflow scroll.
+const wideBlock = css.slice(css.indexOf('@media (min-width: 431px)'))
+const shellRuleMatch = wideBlock.match(
+  /\.app-shell:not\(\.app-shell--wide\)\s*\{([^}]+)\}/,
+)
+assert(shellRuleMatch, 'desktop .app-shell rule missing')
+assert(
+  !/\boverflow\s*:/.test(shellRuleMatch[1]),
+  'desktop .app-shell must not set overflow (scroll lives on .app-shell__scroll)',
+)
+assert(
+  /transform:\s*translateZ\(0\)/.test(shellRuleMatch[1]),
+  'desktop .app-shell must keep transform containing block',
+)
+assert(
+  wideBlock.includes('.app-shell:not(.app-shell--wide) .app-shell__scroll') &&
+    /overflow:\s*auto/.test(wideBlock),
+  'desktop scroll must be on .app-shell__scroll',
+)
 assert(
   agents.includes(
     "L'app è mobile first; su desktop si mostra identica in colonna centrata, mai schermate di blocco",

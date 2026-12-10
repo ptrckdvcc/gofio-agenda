@@ -7,6 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
+import { getAppPortalRoot } from './appShell'
 
 export type Locale = 'es' | 'en'
 
@@ -880,8 +882,13 @@ export function translateService(
 
 export function LanguageSwitcher() {
   const { locale, setLocale, t } = useLocale()
+  // Wait until #app-portal is in the DOM (sibling of the column scroller).
+  const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    setPortalRoot(getAppPortalRoot())
+  }, [])
 
-  return (
+  const switcher = (
     <div className="lang-switcher" role="group" aria-label={t('langLabel')}>
       <button
         type="button"
@@ -901,4 +908,7 @@ export function LanguageSwitcher() {
       </button>
     </div>
   )
+
+  if (!portalRoot) return null
+  return createPortal(switcher, portalRoot)
 }

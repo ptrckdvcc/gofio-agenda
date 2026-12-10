@@ -73,8 +73,12 @@ img {
   max-width: none;
 }
 
+.app-shell__scroll {
+  min-height: 100%;
+}
+
 .app-shell__portal {
-  /* Mount only — overlays use position:fixed into this node. */
+  /* Mount only — overlays use position:fixed into this node (outside scroller). */
   display: contents;
 }
 
@@ -1806,17 +1810,23 @@ a.eyebrow--link:focus-visible {
   }
 
   .app-shell:not(.app-shell--wide) {
-    /* Containing block for position:fixed (lang, sheets, toasts) — desktop only
-       so mobile fixed bars stay viewport-relative (unchanged). */
+    /* Frame = fixed containing block. No overflow here — scrolling is on
+       .app-shell__scroll so position:fixed overlays (lang/sheets/toasts) stay put. */
     transform: translateZ(0);
     isolation: isolate;
     min-height: 100dvh;
     height: 100dvh;
-    overflow: auto;
     border-left: 1px solid rgba(23, 58, 107, 0.08);
     border-right: 1px solid rgba(23, 58, 107, 0.08);
     background: linear-gradient(180deg, #ffffff 0%, var(--bg-wash) 100%);
     box-shadow: 0 0 48px rgba(23, 58, 107, 0.06);
+  }
+
+  .app-shell:not(.app-shell--wide) .app-shell__scroll {
+    height: 100%;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
   }
 }
 
