@@ -515,6 +515,20 @@ a {
   background: var(--brand);
 }
 
+/* Contact company block: no white card on navy — transparent + light type. */
+.section--alt .contact__aside.card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  color: #f4f7fb;
+}
+
+.section--alt .contact__aside.card strong,
+.section--alt .contact__aside.card span {
+  color: #f4f7fb;
+}
+
 .section--alt .contact__aside a {
   color: var(--brand);
 }
@@ -998,7 +1012,8 @@ a {
 }
 
 .feature .phone {
-  width: min(559px, 94vw);
+  /* ~33% smaller than prior min(559px, 94vw) */
+  width: min(374px, 78vw);
 }
 
 .phone__screen {
@@ -1357,8 +1372,8 @@ form[data-lead-form].card .btn[type='submit'] {
 
   .feature .phone {
     flex: 0 0 auto;
-    /* ~33% larger than prior min(442px, 47%) */
-    width: min(588px, 55%);
+    /* ~33% smaller than prior min(588px, 55%) */
+    width: min(394px, 37%);
     margin-inline: 0;
   }
 
@@ -1366,8 +1381,7 @@ form[data-lead-form].card .btn[type='submit'] {
     flex: 1 1 0;
     width: auto;
     min-width: 0;
-    /* Tighter so enlarged phones + equal gutters still fit */
-    max-width: min(26rem, 100%);
+    max-width: min(32rem, 100%);
   }
 
   .calc {
