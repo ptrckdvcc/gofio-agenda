@@ -4,6 +4,7 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { getAppPortalRoot } from '../lib/appShell'
 
 type CommonProps = {
   open: boolean
@@ -28,8 +29,8 @@ type FormProps = CommonProps & {
 type Props = DivProps | FormProps
 
 /**
- * Viewport-fixed bottom sheet portaled to document.body.
- * Avoids being trapped by ancestor transforms (e.g. .slide-up panels).
+ * Column-fixed bottom sheet portaled into `#app-portal` (inside `.app-shell`).
+ * Escapes ancestor transforms (e.g. .slide-up) while staying in the phone column.
  */
 export function BottomSheet(props: Props) {
   const {
@@ -77,6 +78,6 @@ export function BottomSheet(props: Props) {
     <div className="sheet-backdrop" onClick={onDismiss}>
       {panel}
     </div>,
-    document.body,
+    getAppPortalRoot(),
   )
 }

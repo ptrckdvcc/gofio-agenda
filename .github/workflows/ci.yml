@@ -6,6 +6,32 @@ on:
   pull_request:
 
 jobs:
+  app-shell:
+    name: App shell (desktop column)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Contract checks
+        run: npm run test:app-shell
+
+      - name: Build
+        run: npm run build
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Desktop 1440×900 column
+        run: npm run test:desktop-column
+
   server-tests:
     name: Server tests (Postgres)
     runs-on: ubuntu-latest

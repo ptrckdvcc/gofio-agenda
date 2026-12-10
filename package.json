@@ -13,7 +13,9 @@
     "start": "npm run build && npm run start --prefix server",
     "db:push": "npm run db:push --prefix server",
     "db:seed": "npm run db:seed --prefix server",
-    "screenshots": "tsx scripts/screenshots.ts"
+    "screenshots": "tsx scripts/screenshots.ts",
+    "test:app-shell": "tsx src/lib/appShell.test.ts",
+    "test:desktop-column": "tsx scripts/desktop-column.test.ts"
   },
   "dependencies": {
     "@fontsource/fraunces": "^5.3.1",

@@ -6,7 +6,7 @@ import { DemoBanner } from './components/DemoBanner'
 import { DemoSplitView } from './components/DemoSplitView'
 import { Login } from './components/Login'
 import { Onboarding } from './components/Onboarding'
-import { PortraitGate } from './components/PortraitGate'
+import { AppShell } from './components/AppShell'
 import { Signup } from './components/Signup'
 import {
   claimDemoSession,
@@ -319,7 +319,7 @@ export default function App() {
 
   if (!ready) {
     return (
-      <PortraitGate allowDesktop={isDemoRoute && preferDesktopSplit}>
+      <AppShell wide={isDemoRoute && preferDesktopSplit}>
         <main className="screen splash">
           <img
             src={assetUrl('gofio-logo.png')}
@@ -328,7 +328,7 @@ export default function App() {
           />
         </main>
         <LanguageSwitcher />
-      </PortraitGate>
+      </AppShell>
     )
   }
 
@@ -338,39 +338,39 @@ export default function App() {
       preferDesktopSplit)
   ) {
     return (
-      <PortraitGate allowDesktop>
+      <AppShell wide>
         <DemoSplitView />
         <LanguageSwitcher />
-      </PortraitGate>
+      </AppShell>
     )
   }
 
   if (route.kind === 'demo-negocio' || route.kind === 'demo-cliente') {
     if (demoError || !session || !business) {
       return (
-        <PortraitGate>
+        <AppShell>
           <DemoStub
             title={t('demoTitle')}
             body={demoError || t('demoStartFailed')}
           />
           <LanguageSwitcher />
-        </PortraitGate>
+        </AppShell>
       )
     }
 
     const demoBusiness = business ?? getDemoMemoryBusiness()
     if (!demoBusiness) {
       return (
-        <PortraitGate>
+        <AppShell>
           <DemoStub title={t('demoTitle')} body={t('demoStartFailed')} />
           <LanguageSwitcher />
-        </PortraitGate>
+        </AppShell>
       )
     }
 
     if (route.kind === 'demo-negocio') {
       return (
-        <PortraitGate>
+        <AppShell>
           <DemoBanner side="business" />
           {view === 'settings' && session.role === 'business' ? (
             <BusinessSettings
@@ -392,12 +392,12 @@ export default function App() {
             />
           )}
           <LanguageSwitcher />
-        </PortraitGate>
+        </AppShell>
       )
     }
 
     return (
-      <PortraitGate>
+      <AppShell>
         <DemoBanner side="customer" />
         <BookingCalendar
           session={session.role === 'customer' ? session : null}
@@ -425,13 +425,13 @@ export default function App() {
           onAccountDeleted={logout}
         />
         <LanguageSwitcher />
-      </PortraitGate>
+      </AppShell>
     )
   }
 
   if (route.kind === 'registro') {
     return (
-      <PortraitGate>
+      <AppShell>
         <Signup
           onBack={() => {
             window.location.assign('/')
@@ -442,28 +442,28 @@ export default function App() {
           }}
         />
         <LanguageSwitcher />
-      </PortraitGate>
+      </AppShell>
     )
   }
 
   if (route.kind === 'unknown') {
     return (
-      <PortraitGate>
+      <AppShell>
         <DemoStub title="404" body={loadError || 'Ruta no encontrada'} />
         <LanguageSwitcher />
-      </PortraitGate>
+      </AppShell>
     )
   }
 
   if (route.kind === 'reserva' && (loadError || !business)) {
     return (
-      <PortraitGate>
+      <AppShell>
         <DemoStub
           title="No encontrado"
           body={loadError || 'Negocio no encontrado'}
         />
         <LanguageSwitcher />
-      </PortraitGate>
+      </AppShell>
     )
   }
 
@@ -483,7 +483,7 @@ export default function App() {
   // /app/ — owner login + agenda only
   if (route.kind === 'app') {
     return (
-      <PortraitGate>
+      <AppShell>
         {view === 'signup' && !session ? (
           <Signup
             onBack={() => {
@@ -548,13 +548,13 @@ export default function App() {
         ) : null}
 
         <LanguageSwitcher />
-      </PortraitGate>
+      </AppShell>
     )
   }
 
   // /reserva/:slug — customer booking
   return (
-    <PortraitGate>
+    <AppShell>
       {view === 'login' ? (
         <Login
           ownerPhone={studio.phone}
@@ -626,6 +626,6 @@ export default function App() {
       ) : null}
 
       <LanguageSwitcher />
-    </PortraitGate>
+    </AppShell>
   )
 }

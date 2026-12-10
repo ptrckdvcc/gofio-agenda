@@ -298,12 +298,6 @@ const messages = {
     rescheduleSaved: 'Cita reprogramada',
     rescheduleFailed: 'No se pudo reprogramar.',
     slotUnavailable: 'Ese horario no está libre.',
-    rotateTitle: 'Gira el teléfono',
-    rotateCopy:
-      'agenda está pensada en vertical. Pon el dispositivo en vertical para continuar.',
-    desktopTitle: 'Ábrelo en el móvil',
-    desktopCopy:
-      'agenda está pensada para el teléfono en vertical. En el ordenador puedes probar la demo en dos marcos.',
     demoBanner: 'Estás en una demo',
     demoSwitchCustomer: 'Ver como cliente',
     demoSwitchBusiness: 'Ver como negocio',
@@ -693,12 +687,6 @@ const messages = {
     rescheduleSaved: 'Appointment rescheduled',
     rescheduleFailed: 'Couldn’t reschedule.',
     slotUnavailable: 'That slot isn’t free.',
-    rotateTitle: 'Rotate your phone',
-    rotateCopy:
-      'agenda is designed for portrait. Turn your device upright to continue.',
-    desktopTitle: 'Open it on your phone',
-    desktopCopy:
-      'agenda is built for portrait phones. On desktop you can try the side-by-side demo.',
     demoBanner: 'You’re in a demo',
     demoSwitchCustomer: 'View as customer',
     demoSwitchBusiness: 'View as business',
