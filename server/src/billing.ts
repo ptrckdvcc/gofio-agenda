@@ -34,6 +34,14 @@ export function setBillingTestFailNextHandler(value: boolean) {
   failNextHandler = value
 }
 
+/** Test-only: run after storing stripeCheckoutSessionId, before the race re-read. */
+let afterCheckoutSessionStored: (() => Promise<void>) | null = null
+export function setBillingTestAfterCheckoutStored(
+  fn: (() => Promise<void>) | null,
+) {
+  afterCheckoutSessionStored = fn
+}
+
 type Tx = Prisma.TransactionClient
 
 /** True when owner mutations + public booking should be blocked. */
@@ -323,6 +331,52 @@ export async function createCheckoutSessionForBusiness(businessId: string): Prom
       where: { id: business.id },
       data: { stripeCheckoutSessionId: session.id },
     })
+    if (afterCheckoutSessionStored) {
+      await afterCheckoutSessionStored()
+    }
+    // Concurrent Checkout: if another request won the write, expire ours.
+    const fresh = await prisma.business.findUnique({
+      where: { id: business.id },
+      select: { stripeCheckoutSessionId: true },
+    })
+    if (
+      fresh?.stripeCheckoutSessionId &&
+      fresh.stripeCheckoutSessionId !== session.id
+    ) {
+      try {
+        await stripe.checkout.sessions.expire(session.id)
+      } catch (expireErr) {
+        console.error('expire raced checkout session failed', {
+          businessId,
+          sessionId: session.id,
+          error:
+            expireErr instanceof Error ? expireErr.message : String(expireErr),
+        })
+      }
+      try {
+        const winner = await stripe.checkout.sessions.retrieve(
+          fresh.stripeCheckoutSessionId,
+        )
+        if (winner.url) return { ok: true, url: winner.url }
+      } catch (retrieveErr) {
+        console.error('retrieve winning checkout session failed', {
+          businessId,
+          sessionId: fresh.stripeCheckoutSessionId,
+          error:
+            retrieveErr instanceof Error
+              ? retrieveErr.message
+              : String(retrieveErr),
+        })
+      }
+      return {
+        ok: false,
+        status: 503,
+        body: {
+          error: BILLING_UNAVAILABLE_ES,
+          code: 'BILLING_UNAVAILABLE',
+        },
+      }
+    }
     return { ok: true, url: session.url }
   } catch (err) {
     console.error('checkout.sessions.create failed', err)
@@ -490,26 +544,25 @@ async function cancelDuplicateCheckoutSubscription(
 ): Promise<void> {
   const stripe = getStripe()
   if (!stripe?.subscriptions?.cancel) {
-    console.error(
+    const err = new Error(
       'duplicate checkout subscription — cannot cancel (no Stripe client)',
-      { businessId, subscriptionId, existingSubscriptionId },
     )
-    return
-  }
-  try {
-    await stripe.subscriptions.cancel(subscriptionId)
-    console.error(
-      'canceled duplicate checkout subscription (business already has active sub)',
-      { businessId, canceledSubscriptionId: subscriptionId, existingSubscriptionId },
-    )
-  } catch (err) {
-    console.error('failed to cancel duplicate checkout subscription', {
+    console.error(err.message, {
       businessId,
       subscriptionId,
       existingSubscriptionId,
-      error: err instanceof Error ? err.message : String(err),
     })
+    throw err
   }
+  await stripe.subscriptions.cancel(subscriptionId)
+  console.error(
+    'canceled duplicate checkout subscription (business already has active sub)',
+    {
+      businessId,
+      canceledSubscriptionId: subscriptionId,
+      existingSubscriptionId,
+    },
+  )
 }
 
 async function applySubscriptionToBusiness(
@@ -608,34 +661,21 @@ async function applyStripeEventHandlers(
         subscriptionId,
       })
       if (!id) break
-      if (await shouldIgnoreStaleEvent(tx, id, eventCreated)) {
-        return { ignored: true }
-      }
 
       const current = await tx.business.findUnique({
         where: { id },
         select: {
           status: true,
           stripeSubscriptionId: true,
-          stripeCheckoutSessionId: true,
         },
       })
-      // Race / double Checkout: already linked to a different active sub → cancel the new one.
+      // Before stale check: different active/past_due sub → cancel incoming, do not mutate row.
       if (
         subscriptionId &&
         current?.stripeSubscriptionId &&
         current.stripeSubscriptionId !== subscriptionId &&
         (current.status === 'active' || current.status === 'past_due')
       ) {
-        await tx.business.update({
-          where: { id },
-          data: {
-            stripeCheckoutSessionId: null,
-            ...(typeof eventCreated === 'number'
-              ? { stripeLastEventCreated: eventCreated }
-              : {}),
-          },
-        })
         return {
           ignored: true,
           cancelSubscriptionId: subscriptionId,
@@ -644,6 +684,10 @@ async function applyStripeEventHandlers(
             existingSubscriptionId: current.stripeSubscriptionId,
           },
         }
+      }
+
+      if (await shouldIgnoreStaleEvent(tx, id, eventCreated)) {
+        return { ignored: true }
       }
 
       const data: {
@@ -678,6 +722,17 @@ async function applyStripeEventHandlers(
         subscriptionId: sub.id,
       })
       if (!id) break
+      const linked = await tx.business.findUnique({
+        where: { id },
+        select: { stripeSubscriptionId: true },
+      })
+      // Foreign / duplicate subscription events must not overwrite the linked sub.
+      if (
+        linked?.stripeSubscriptionId &&
+        linked.stripeSubscriptionId !== sub.id
+      ) {
+        return { ignored: true }
+      }
       if (await shouldIgnoreStaleEvent(tx, id, eventCreated)) {
         return { ignored: true }
       }
@@ -864,11 +919,24 @@ export async function processStripeEvent(event: Stripe.Event): Promise<{
   }
 
   if (result.cancelSubscriptionId && result.cancelMeta) {
-    await cancelDuplicateCheckoutSubscription(
-      result.cancelSubscriptionId,
-      result.cancelMeta.businessId,
-      result.cancelMeta.existingSubscriptionId,
-    )
+    try {
+      await cancelDuplicateCheckoutSubscription(
+        result.cancelSubscriptionId,
+        result.cancelMeta.businessId,
+        result.cancelMeta.existingSubscriptionId,
+      )
+    } catch (err) {
+      // StripeEvent already committed — delete so Stripe can retry cancel.
+      try {
+        await prisma.stripeEvent.delete({ where: { id: event.id } })
+      } catch (delErr) {
+        console.error('failed to delete StripeEvent after cancel failure', {
+          eventId: event.id,
+          error: delErr instanceof Error ? delErr.message : String(delErr),
+        })
+      }
+      throw err
+    }
     return { handled: true, ignored: true, canceledDuplicate: true }
   }
 
@@ -915,6 +983,16 @@ export async function handleStripeWebhook(
     }
   }
 
-  const result = await processStripeEvent(event)
-  return { ok: true, duplicate: result.duplicate }
+  try {
+    const result = await processStripeEvent(event)
+    return { ok: true, duplicate: result.duplicate }
+  } catch (err) {
+    // 500 so Stripe retries (e.g. duplicate-sub cancel failed after StripeEvent insert).
+    console.error('processStripeEvent failed', err)
+    return {
+      ok: false,
+      status: 500,
+      body: { error: 'Webhook handler failed', code: 'WEBHOOK_HANDLER_FAILED' },
+    }
+  }
 }

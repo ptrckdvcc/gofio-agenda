@@ -12,6 +12,7 @@ import {
   isBillingReadOnly,
   mapSubscriptionStatus,
   processStripeEvent,
+  setBillingTestAfterCheckoutStored,
   setBillingTestFailNextHandler,
   stripeTaxIdTypeForNif,
   stripeTrialEndUnix,
@@ -472,7 +473,7 @@ async function main() {
     'new open session id stored',
   )
 
-  // Duplicate checkout.session.completed while another active sub exists → cancel new sub.
+  // Out-of-order completed: C@200 then D@100 → cancel D, no business mutation.
   const canceledSubs: string[] = []
   setStripeMock({
     subscriptions: {
@@ -486,44 +487,322 @@ async function main() {
   await prisma.business.update({
     where: { id: business.id },
     data: {
+      status: 'trial',
+      stripeCustomerId: `cus_mock_${suffix}`,
+      stripeSubscriptionId: null,
+      stripeCheckoutSessionId: `cs_keep_${suffix}`,
+      stripeLastEventCreated: null,
+      pausedAt: null,
+    },
+  })
+  await processStripeEvent({
+    id: `evt_cs_c_${suffix}`,
+    object: 'event',
+    type: 'checkout.session.completed',
+    created: 200,
+    data: {
+      object: {
+        id: `cs_c_${suffix}`,
+        object: 'checkout.session',
+        mode: 'subscription',
+        client_reference_id: business.id,
+        customer: `cus_mock_${suffix}`,
+        subscription: `sub_c_${suffix}`,
+        metadata: { businessId: business.id },
+      },
+    },
+  } as unknown as Stripe.Event)
+  const afterC = await prisma.business.findUniqueOrThrow({
+    where: { id: business.id },
+  })
+  assert(afterC.stripeSubscriptionId === `sub_c_${suffix}`, 'C linked')
+  assert(afterC.stripeLastEventCreated === 200, 'C created stored')
+  assert(afterC.stripeCheckoutSessionId == null, 'C cleared open session')
+
+  const snapBeforeD = {
+    status: afterC.status,
+    stripeSubscriptionId: afterC.stripeSubscriptionId,
+    stripeLastEventCreated: afterC.stripeLastEventCreated,
+    stripeCheckoutSessionId: afterC.stripeCheckoutSessionId,
+    pausedAt: afterC.pausedAt?.getTime() ?? null,
+  }
+  const dupOlder = await processStripeEvent({
+    id: `evt_cs_d_${suffix}`,
+    object: 'event',
+    type: 'checkout.session.completed',
+    created: 100,
+    data: {
+      object: {
+        id: `cs_d_${suffix}`,
+        object: 'checkout.session',
+        mode: 'subscription',
+        client_reference_id: business.id,
+        customer: `cus_mock_${suffix}`,
+        subscription: `sub_d_${suffix}`,
+        metadata: { businessId: business.id },
+      },
+    },
+  } as unknown as Stripe.Event)
+  assert(dupOlder.canceledDuplicate === true, 'D canceled as duplicate')
+  assert(canceledSubs.includes(`sub_d_${suffix}`), 'D sub canceled')
+  const afterD = await prisma.business.findUniqueOrThrow({
+    where: { id: business.id },
+  })
+  assert(afterD.status === snapBeforeD.status, 'D did not mutate status')
+  assert(
+    afterD.stripeSubscriptionId === snapBeforeD.stripeSubscriptionId,
+    'D did not mutate stripeSubscriptionId',
+  )
+  assert(
+    afterD.stripeLastEventCreated === snapBeforeD.stripeLastEventCreated,
+    'D did not mutate stripeLastEventCreated',
+  )
+  assert(
+    afterD.stripeCheckoutSessionId === snapBeforeD.stripeCheckoutSessionId,
+    'D did not mutate stripeCheckoutSessionId',
+  )
+
+  // K@100 then N@200 (canceled); updated/deleted(N) must not touch K.
+  canceledSubs.length = 0
+  await prisma.stripeEvent.deleteMany({
+    where: {
+      id: {
+        in: [`evt_cs_c_${suffix}`, `evt_cs_d_${suffix}`],
+      },
+    },
+  })
+  await prisma.business.update({
+    where: { id: business.id },
+    data: {
+      status: 'trial',
+      stripeCustomerId: `cus_mock_${suffix}`,
+      stripeSubscriptionId: null,
+      stripeCheckoutSessionId: null,
+      stripeLastEventCreated: null,
+      pausedAt: null,
+    },
+  })
+  await processStripeEvent({
+    id: `evt_cs_k_${suffix}`,
+    object: 'event',
+    type: 'checkout.session.completed',
+    created: 100,
+    data: {
+      object: {
+        id: `cs_k_${suffix}`,
+        object: 'checkout.session',
+        mode: 'subscription',
+        client_reference_id: business.id,
+        customer: `cus_mock_${suffix}`,
+        subscription: `sub_k_${suffix}`,
+        metadata: { businessId: business.id },
+      },
+    },
+  } as unknown as Stripe.Event)
+  const afterK = await processStripeEvent({
+    id: `evt_cs_n_${suffix}`,
+    object: 'event',
+    type: 'checkout.session.completed',
+    created: 200,
+    data: {
+      object: {
+        id: `cs_n_${suffix}`,
+        object: 'checkout.session',
+        mode: 'subscription',
+        client_reference_id: business.id,
+        customer: `cus_mock_${suffix}`,
+        subscription: `sub_n_${suffix}`,
+        metadata: { businessId: business.id },
+      },
+    },
+  } as unknown as Stripe.Event)
+  assert(afterK.canceledDuplicate === true, 'N canceled as duplicate')
+  assert(canceledSubs.includes(`sub_n_${suffix}`), 'N sub canceled')
+  const midKN = await prisma.business.findUniqueOrThrow({
+    where: { id: business.id },
+  })
+  assert(midKN.stripeSubscriptionId === `sub_k_${suffix}`, 'still K after N')
+  assert(midKN.status === 'active', 'still active after N')
+  assert(midKN.stripeLastEventCreated === 100, 'N did not bump lastEvent')
+
+  const updN = await processStripeEvent({
+    id: `evt_upd_n_${suffix}`,
+    object: 'event',
+    type: 'customer.subscription.updated',
+    created: 202,
+    data: {
+      object: {
+        id: `sub_n_${suffix}`,
+        object: 'subscription',
+        status: 'canceled',
+        customer: `cus_mock_${suffix}`,
+        metadata: { businessId: business.id },
+      },
+    },
+  } as unknown as Stripe.Event)
+  assert(updN.ignored === true, 'updated(N) ignored')
+  const delN = await processStripeEvent({
+    id: `evt_del_n_${suffix}`,
+    object: 'event',
+    type: 'customer.subscription.deleted',
+    created: 203,
+    data: {
+      object: {
+        id: `sub_n_${suffix}`,
+        object: 'subscription',
+        status: 'canceled',
+        customer: `cus_mock_${suffix}`,
+        metadata: { businessId: business.id },
+      },
+    },
+  } as unknown as Stripe.Event)
+  assert(delN.ignored === true, 'deleted(N) ignored')
+  const afterKN = await prisma.business.findUniqueOrThrow({
+    where: { id: business.id },
+  })
+  assert(afterKN.status === 'active', 'stays active after N lifecycle')
+  assert(
+    afterKN.stripeSubscriptionId === `sub_k_${suffix}`,
+    'stays on K after N lifecycle',
+  )
+  assert(afterKN.stripeLastEventCreated === 100, 'lastEvent still from K')
+
+  // Cancel fails after StripeEvent commit → delete event + 500; retry cancels.
+  canceledSubs.length = 0
+  let cancelAttempts = 0
+  setStripeMock({
+    subscriptions: {
+      cancel: async (id: string) => {
+        cancelAttempts += 1
+        if (cancelAttempts === 1) throw new Error('cancel boom')
+        canceledSubs.push(id)
+        return { id, status: 'canceled' }
+      },
+    },
+  } as unknown as Stripe)
+  await prisma.business.update({
+    where: { id: business.id },
+    data: {
       status: 'active',
       stripeCustomerId: `cus_mock_${suffix}`,
       stripeSubscriptionId: `sub_keep_${suffix}`,
-      stripeCheckoutSessionId: `cs_dup_${suffix}`,
+      stripeCheckoutSessionId: `cs_retry_${suffix}`,
       stripeLastEventCreated: 5_000,
     },
   })
-  const dup = await processStripeEvent({
-    id: `evt_dup_cs_${suffix}`,
+  const cancelFailPayload = JSON.stringify({
+    id: `evt_cancel_fail_${suffix}`,
     object: 'event',
     type: 'checkout.session.completed',
     created: 6_000,
     data: {
       object: {
-        id: `cs_dup_${suffix}`,
+        id: `cs_retry_${suffix}`,
         object: 'checkout.session',
         mode: 'subscription',
         client_reference_id: business.id,
         customer: `cus_mock_${suffix}`,
-        subscription: `sub_dup_new_${suffix}`,
+        subscription: `sub_retry_new_${suffix}`,
         metadata: { businessId: business.id },
       },
     },
-  } as unknown as Stripe.Event)
-  assert(dup.canceledDuplicate === true, 'duplicate checkout flagged')
-  assert(
-    canceledSubs.includes(`sub_dup_new_${suffix}`),
-    'new duplicate subscription canceled',
+  })
+  const cancelFailHeader = generateTestWebhookHeader(
+    cancelFailPayload,
+    WEBHOOK_SECRET,
   )
-  const afterDup = await prisma.business.findUniqueOrThrow({
+  const failWh = await handleStripeWebhook(
+    Buffer.from(cancelFailPayload),
+    cancelFailHeader,
+  )
+  assert(failWh.ok === false && failWh.status === 500, 'cancel fail → 500')
+  const orphanCancel = await prisma.stripeEvent.findUnique({
+    where: { id: `evt_cancel_fail_${suffix}` },
+  })
+  assert(!orphanCancel, 'StripeEvent deleted after cancel failure')
+  const afterFailBiz = await prisma.business.findUniqueOrThrow({
     where: { id: business.id },
   })
   assert(
-    afterDup.stripeSubscriptionId === `sub_keep_${suffix}`,
-    'kept existing subscription',
+    afterFailBiz.stripeSubscriptionId === `sub_keep_${suffix}`,
+    'business untouched on cancel fail',
   )
-  assert(afterDup.status === 'active', 'status stays active')
-  assert(afterDup.stripeCheckoutSessionId == null, 'open session cleared')
+  const retryWh = await handleStripeWebhook(
+    Buffer.from(cancelFailPayload),
+    cancelFailHeader,
+  )
+  assert(retryWh.ok === true, 'cancel retry ok')
+  assert(
+    canceledSubs.includes(`sub_retry_new_${suffix}`),
+    'retry canceled duplicate sub',
+  )
+
+  // Concurrent Checkout: after store, if stripeCheckoutSessionId changed, expire ours.
+  await prisma.business.update({
+    where: { id: business.id },
+    data: {
+      status: 'trial',
+      stripeCustomerId: `cus_mock_${suffix}`,
+      stripeSubscriptionId: null,
+      stripeCheckoutSessionId: null,
+      stripeLastEventCreated: null,
+      pausedAt: null,
+      trialEndsAt: new Date(Date.now() + 10 * 24 * 3600 * 1000),
+    },
+  })
+  expiredSessions.length = 0
+  checkoutCreateCount = 0
+  const winnerId = `cs_race_winner_${suffix}`
+  setStripeMock({
+    customers: {
+      listTaxIds: async () => ({ data: [] }),
+      createTaxId: async () => ({ id: 'txi' }),
+      deleteTaxId: async () => ({}),
+    },
+    checkout: {
+      sessions: {
+        expire: async (id: string) => {
+          expiredSessions.push(id)
+          return { id, status: 'expired' }
+        },
+        retrieve: async (id: string) => ({
+          id,
+          url: `https://checkout.stripe.com/c/pay/${id}`,
+        }),
+        create: async () => {
+          checkoutCreateCount += 1
+          const id = `cs_race_${checkoutCreateCount}_${suffix}`
+          return {
+            id,
+            url: `https://checkout.stripe.com/c/pay/${id}`,
+          }
+        },
+      },
+    },
+  } as unknown as Stripe)
+  setBillingTestAfterCheckoutStored(async () => {
+    await prisma.business.update({
+      where: { id: business.id },
+      data: { stripeCheckoutSessionId: winnerId },
+    })
+  })
+  const raced = await createCheckoutSessionForBusiness(business.id)
+  setBillingTestAfterCheckoutStored(null)
+  assert(
+    expiredSessions.some((id) => id.startsWith(`cs_race_1_`)),
+    'raced session expired',
+  )
+  assert(raced.ok === true, 'race returns winner url')
+  if (raced.ok) {
+    assert(raced.url.includes(winnerId), 'returned winning checkout url')
+  }
+  const afterRace = await prisma.business.findUniqueOrThrow({
+    where: { id: business.id },
+  })
+  assert(
+    afterRace.stripeCheckoutSessionId === winnerId,
+    'winner session id kept',
+  )
 
   // S2: already active + subscription → portal / 409, not second checkout
   await prisma.business.update({
@@ -598,7 +877,13 @@ async function main() {
           `evt_stale_upd_${suffix}`,
           `evt_stale_paid_${suffix}`,
           `evt_new_paid_${suffix}`,
-          `evt_dup_cs_${suffix}`,
+          `evt_cs_c_${suffix}`,
+          `evt_cs_d_${suffix}`,
+          `evt_cs_k_${suffix}`,
+          `evt_cs_n_${suffix}`,
+          `evt_upd_n_${suffix}`,
+          `evt_del_n_${suffix}`,
+          `evt_cancel_fail_${suffix}`,
         ],
       },
     },
