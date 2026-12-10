@@ -1,5 +1,22 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/demo/cleanup",
+      "schedule": "15 4 * * *"
+    }
+  ],
   "services": {
     "app": {
       "root": ".",
@@ -21,6 +38,7 @@
         { "source": "/app", "destination": "/app/index.html" },
         { "source": "/app/(.*)", "destination": "/app/index.html" },
         { "source": "/reserva/(.*)", "destination": "/app/index.html" },
+        { "source": "/demo", "destination": "/app/index.html" },
         { "source": "/demo/(.*)", "destination": "/app/index.html" }
       ]
     },

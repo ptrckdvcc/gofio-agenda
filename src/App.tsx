@@ -2,22 +2,40 @@ import { useEffect, useState } from 'react'
 import { BookingCalendar } from './components/BookingCalendar'
 import { BusinessHome } from './components/BusinessHome'
 import { BusinessSettings } from './components/BusinessSettings'
+import { DemoBanner } from './components/DemoBanner'
+import { DemoSplitView } from './components/DemoSplitView'
 import { Login } from './components/Login'
 import { Onboarding } from './components/Onboarding'
 import { PortraitGate } from './components/PortraitGate'
 import {
+  claimDemoSession,
   customerRegister,
   fetchBusinessBySlug,
   fetchMe,
   fetchMyBusiness,
+  startDemoSandbox,
   type PublicBusiness,
 } from './lib/api'
 import { assetUrl } from './lib/assets'
 import type { PendingBooking } from './lib/booking'
-import { LanguageSwitcher } from './lib/i18n'
+import {
+  clearTicketStorage,
+  getDemoMemoryBusiness,
+  getDemoTicket,
+  isEmbeddedFrame,
+  readTicketFromHash,
+  readTicketFromStorage,
+  writeTicketHash,
+} from './lib/demoAuth'
+import { LanguageSwitcher, useLocale } from './lib/i18n'
 import { DEFAULT_OPENING_HOURS } from './lib/openingHours'
 import { ownerAppPath, parseAppRoute } from './lib/routes'
-import { clearAuth, persistAuth, readPersistedSession } from './lib/session'
+import {
+  clearAuth,
+  persistAuth,
+  persistDemoAuth,
+  readPersistedSession,
+} from './lib/session'
 import {
   clearLegacyClientData,
   DEMO_BUSINESS,
@@ -54,9 +72,31 @@ function DemoStub({ title, body }: { title: string; body: string }) {
   )
 }
 
+function usePreferDesktopSplit(routeKind: string) {
+  const [prefer, setPrefer] = useState(() => {
+    if (typeof window === 'undefined') return false
+    if (isEmbeddedFrame()) return false
+    return window.matchMedia('(min-width: 860px)').matches
+  })
+  useEffect(() => {
+    if (isEmbeddedFrame()) {
+      setPrefer(false)
+      return
+    }
+    const mq = window.matchMedia('(min-width: 860px)')
+    const update = () => setPrefer(mq.matches)
+    update()
+    mq.addEventListener?.('change', update)
+    return () => mq.removeEventListener?.('change', update)
+  }, [routeKind])
+  return prefer
+}
+
 export default function App() {
   const route = parseAppRoute()
   const routeSlug = route.kind === 'reserva' ? route.slug : ''
+  const { t } = useLocale()
+  const preferDesktopSplit = usePreferDesktopSplit(route.kind)
   const [ready, setReady] = useState(false)
   const [view, setView] = useState<View>('login')
   const [session, setLocalSession] = useState<Session | null>(null)
@@ -69,20 +109,76 @@ export default function App() {
   )
   const [business, setBusiness] = useState<PublicBusiness | null>(null)
   const [loadError, setLoadError] = useState('')
+  const [demoError, setDemoError] = useState('')
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       clearLegacyClientData()
 
-      if (route.kind === 'demo-negocio') {
+      if (route.kind === 'demo') {
         if (!cancelled) setReady(true)
         return
       }
-      if (route.kind === 'demo-cliente') {
+
+      if (route.kind === 'demo-negocio' || route.kind === 'demo-cliente') {
+        // Desktop (not iframe): host side-by-side phones instead of single pane.
+        if (preferDesktopSplit) {
+          if (!cancelled) setReady(true)
+          return
+        }
+        try {
+          const role =
+            route.kind === 'demo-negocio' ? 'business' : 'customer'
+          let ticket =
+            readTicketFromHash() ||
+            getDemoTicket() ||
+            readTicketFromStorage()
+          let claimed = null as Awaited<
+            ReturnType<typeof claimDemoSession>
+          > | null
+          if (ticket) {
+            try {
+              claimed = await claimDemoSession(ticket, role)
+            } catch {
+              // Expired / cleaned sandbox — mint a fresh ticket.
+              clearTicketStorage()
+              ticket = null
+            }
+          }
+          if (!claimed) {
+            const started = await startDemoSandbox()
+            ticket = started.ticket
+            writeTicketHash(ticket)
+            claimed = await claimDemoSession(ticket, role)
+          } else {
+            writeTicketHash(claimed.ticket)
+          }
+          if (cancelled) return
+          persistDemoAuth({
+            token: claimed.token,
+            session: claimed.session,
+            business: claimed.business,
+            ticket: claimed.ticket,
+            slug: claimed.slug,
+          })
+          const pub = withStudioDefaults(claimed.business)
+          setCallingPrefix(pub.callingPrefix || '34')
+          setBusiness(pub)
+          setLocalSession({ ...claimed.session, demo: true })
+          setView(role === 'business' ? 'business' : 'customer')
+          setDemoError('')
+        } catch {
+          if (!cancelled) {
+            setDemoError(t('demoStartFailed'))
+            setLocalSession(null)
+            setBusiness(null)
+          }
+        }
         if (!cancelled) setReady(true)
         return
       }
+
       if (route.kind === 'unknown') {
         if (!cancelled) {
           setLoadError('Ruta no encontrada')
@@ -157,13 +253,17 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [route.kind, routeSlug])
+  }, [route.kind, routeSlug, preferDesktopSplit, t])
 
   function logout() {
     clearAuth()
     setLocalSession(null)
     setPendingPhone('')
     setPendingBooking(null)
+    if (route.kind === 'demo-negocio' || route.kind === 'demo-cliente') {
+      window.location.assign('/')
+      return
+    }
     if (route.kind === 'app') {
       setLoginMode('business')
       setView('login')
@@ -189,9 +289,14 @@ export default function App() {
     setView('customer')
   }
 
+  const isDemoRoute =
+    route.kind === 'demo' ||
+    route.kind === 'demo-negocio' ||
+    route.kind === 'demo-cliente'
+
   if (!ready) {
     return (
-      <PortraitGate>
+      <PortraitGate allowDesktop={isDemoRoute && preferDesktopSplit}>
         <main className="screen splash">
           <img
             src={assetUrl('gofio-logo.png')}
@@ -204,24 +309,97 @@ export default function App() {
     )
   }
 
-  if (route.kind === 'demo-negocio') {
+  if (
+    route.kind === 'demo' ||
+    ((route.kind === 'demo-negocio' || route.kind === 'demo-cliente') &&
+      preferDesktopSplit)
+  ) {
     return (
-      <PortraitGate>
-        <DemoStub
-          title="Demo negocio"
-          body="Sandbox demo del panel (Fase 2). Usa /app/ para el login real."
-        />
+      <PortraitGate allowDesktop>
+        <DemoSplitView />
         <LanguageSwitcher />
       </PortraitGate>
     )
   }
 
-  if (route.kind === 'demo-cliente') {
+  if (route.kind === 'demo-negocio' || route.kind === 'demo-cliente') {
+    if (demoError || !session || !business) {
+      return (
+        <PortraitGate>
+          <DemoStub
+            title={t('demoTitle')}
+            body={demoError || t('demoStartFailed')}
+          />
+          <LanguageSwitcher />
+        </PortraitGate>
+      )
+    }
+
+    const demoBusiness = business ?? getDemoMemoryBusiness()
+    if (!demoBusiness) {
+      return (
+        <PortraitGate>
+          <DemoStub title={t('demoTitle')} body={t('demoStartFailed')} />
+          <LanguageSwitcher />
+        </PortraitGate>
+      )
+    }
+
+    if (route.kind === 'demo-negocio') {
+      return (
+        <PortraitGate>
+          <DemoBanner side="business" />
+          {view === 'settings' && session.role === 'business' ? (
+            <BusinessSettings
+              business={demoBusiness}
+              demo
+              onBack={() => setView('business')}
+              onBusinessUpdated={(token, next, biz) => {
+                persistAuth(token, { ...next, demo: true })
+                setLocalSession({ ...next, demo: true })
+                setBusiness(biz)
+              }}
+            />
+          ) : (
+            <BusinessHome
+              session={session}
+              business={demoBusiness}
+              onLogout={logout}
+              onOpenSettings={() => setView('settings')}
+            />
+          )}
+          <LanguageSwitcher />
+        </PortraitGate>
+      )
+    }
+
     return (
       <PortraitGate>
-        <DemoStub
-          title="Demo cliente"
-          body="Sandbox demo de reserva (Fase 2). Prueba /reserva/studio-teal."
+        <DemoBanner side="customer" />
+        <BookingCalendar
+          session={session.role === 'customer' ? session : null}
+          business={demoBusiness}
+          pendingBooking={pendingBooking}
+          demo
+          onClearPendingBooking={() => setPendingBooking(null)}
+          onNeedAuth={(pending) => {
+            setPendingBooking(pending)
+            openLogin('customer')
+          }}
+          onOpenCustomerLogin={() => {
+            setPendingBooking(null)
+            openLogin('customer')
+          }}
+          onOpenOwnerLogin={() => {
+            setPendingBooking(null)
+            window.location.assign('/demo/negocio' + window.location.hash)
+          }}
+          onLogout={logout}
+          onSessionUpdate={(token, next) => {
+            persistAuth(token, { ...next, demo: true })
+            setLocalSession({ ...next, demo: true })
+          }}
+          onAccountDeleted={logout}
         />
         <LanguageSwitcher />
       </PortraitGate>

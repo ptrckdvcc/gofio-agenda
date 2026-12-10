@@ -7,7 +7,7 @@
     <title>agenda — citas online con recordatorios WhatsApp para tu negocio</title>
     <meta
       name="description"
-      content="Agenda online para fisioterapeutas, estética, peluquerías, nutricionistas y más. Tus clientes reservan solos; recordatorios por WhatsApp y SMS. 29 €/mes. Prueba 1 mes gratis."
+      content="Agenda online para fisioterapeutas, estética, peluquerías, nutricionistas y más. Tus clientes reservan solos; recordatorios por WhatsApp y SMS. 29 €/mes. Prueba 30 días gratis."
     />
     <link rel="canonical" href="https://gofio-agenda.vercel.app/" />
     <meta property="og:type" content="website" />
@@ -41,23 +41,23 @@
         "operatingSystem": "Web",
         "inLanguage": "es",
         "description": "Agenda online con reserva de citas y recordatorios WhatsApp/SMS para negocios pequeños.",
-        "url": "https://gofio-agenda.vercel.app/",
+        "url": "{{company.siteUrl}}/",
         "offers": {
           "@type": "Offer",
-          "price": "29",
+          "price": "{{company.priceMonthlyEur}}",
           "priceCurrency": "EUR",
           "availability": "https://schema.org/PreOrder"
         },
         "publisher": {
           "@type": "Organization",
-          "name": "Gofio Software S.L.",
-          "email": "hola@gofio.app",
-          "telephone": "+34928000000",
+          "name": "{{company.legalName}}",
+          "email": "{{company.email}}",
+          "telephone": "{{company.phoneTel}}",
           "address": {
             "@type": "PostalAddress",
-            "streetAddress": "Calle del Ejemplo 1",
-            "postalCode": "35002",
-            "addressLocality": "Las Palmas de Gran Canaria",
+            "streetAddress": "{{company.address}}",
+            "postalCode": "{{company.postalCode}}",
+            "addressLocality": "{{company.city}}",
             "addressCountry": "ES"
           }
         }
@@ -89,7 +89,7 @@
             "name": "¿Hay permanencia o tarjeta para la prueba?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. Puedes probar 1 mes gratis sin tarjeta y sin permanencia."
+              "text": "No. Prueba 30 días gratis · Sin tarjeta · Sin permanencia."
             }
           },
           {
@@ -129,10 +129,10 @@
           <li><a href="#precio">Precio</a></li>
           <li><a href="#preguntas">Preguntas</a></li>
           <li class="nav__cta">
-            <a class="btn btn--primary" href="#contacto">Prueba 1 mes gratis</a>
+            <a class="btn btn--primary" href="#contacto">Prueba 30 días gratis</a>
           </li>
         </ul>
-        <a class="btn btn--primary nav__cta" href="#contacto">Prueba 1 mes gratis</a>
+        <a class="btn btn--primary nav__cta" href="#contacto">Prueba 30 días gratis</a>
       </div>
     </header>
 
@@ -148,10 +148,10 @@
               por WhatsApp y SMS para reducir ausencias.
             </p>
             <div class="btn-row">
-              <a class="btn btn--primary" href="#contacto">Prueba 1 mes gratis</a>
+              <a class="btn btn--primary" href="#contacto">Prueba 30 días gratis</a>
               <a class="btn btn--ghost" href="#funciones">Ver cómo funciona</a>
             </div>
-            <p class="fine">Sin tarjeta · Sin permanencia</p>
+            <p class="fine">Prueba 30 días gratis · Sin tarjeta · Sin permanencia</p>
           </div>
           <div class="phone" aria-hidden="true">
             <div class="phone__notch"></div>
@@ -313,7 +313,7 @@
         <div class="wrap">
           <div class="section__head">
             <h2 id="features-title">Todo lo que necesitas, sin ruido</h2>
-            <p>Una función por bloque. Capturas orientativas hasta la demo de Fase 2.</p>
+            <p>Una función por bloque. Prueba también la demo interactiva de Alisio.</p>
           </div>
 
           <article class="feature">
@@ -411,17 +411,13 @@
           <div class="section__head">
             <h2 id="demo-title">Prueba la demo</h2>
             <p>
-              La sandbox pública (Fisioterapia Alisio) llega en Fase 2. Mientras tanto,
-              los botones están en espera.
+              Entra en Fisioterapia Alisio: un sandbox con citas, especialistas y
+              lista de espera. Cada visita crea su propia copia (24 h).
             </p>
           </div>
           <div class="demo-row">
-            <button class="btn btn--outline is-disabled" type="button" disabled>
-              Demo negocio · Disponible muy pronto
-            </button>
-            <button class="btn btn--outline is-disabled" type="button" disabled>
-              Demo cliente · Disponible muy pronto
-            </button>
+            <a class="btn btn--outline" href="/demo/negocio" data-demo-role="business">Probar como negocio</a>
+            <a class="btn btn--outline" href="/demo/cliente" data-demo-role="customer">Probar como cliente</a>
           </div>
         </div>
       </section>
@@ -486,7 +482,7 @@
               <li>Recordatorios WhatsApp y SMS</li>
               <li>Tipos de cita, horarios y lista de espera</li>
             </ul>
-            <p class="fine">¿Más de 5? Escríbenos y lo vemos.</p>
+            <p class="fine">¿Más de 5 profesionales? Escríbenos</p>
             <div class="btn-row" style="margin-top: 1rem">
               <a class="btn btn--primary" href="#contacto">Empezar prueba gratis</a>
             </div>
@@ -497,14 +493,14 @@
       <section class="section section--alt" id="prueba" aria-labelledby="trial-title">
         <div class="wrap">
           <div class="section__head">
-            <h2 id="trial-title">Un mes para probarlo con calma</h2>
+            <h2 id="trial-title">Prueba 30 días gratis</h2>
             <p>
-              Activa la prueba desde el formulario de contacto. Sin tarjeta y sin
-              permanencia. Cuando el alta self-service esté lista (Fase 3), este mismo
-              CTA abrirá el registro.
+              Prueba 30 días gratis · Sin tarjeta · Sin permanencia. Activa la prueba
+              desde el formulario de contacto. Cuando el alta self-service esté lista
+              (Fase 3), este mismo CTA abrirá el registro.
             </p>
           </div>
-          <a class="btn btn--primary" href="#contacto">Quiero mi mes gratis</a>
+          <a class="btn btn--primary" href="#contacto">Quiero 30 días gratis</a>
         </div>
       </section>
 
@@ -528,7 +524,7 @@
             </details>
             <details>
               <summary>¿Hay que poner tarjeta para la prueba?</summary>
-              <p>No. Un mes gratis, sin tarjeta y sin permanencia.</p>
+              <p>Prueba 30 días gratis · Sin tarjeta · Sin permanencia.</p>
             </details>
             <details>
               <summary>¿Los clientes necesitan instalar una app?</summary>
@@ -537,8 +533,8 @@
             <details>
               <summary>¿Cuándo puedo ver la demo?</summary>
               <p>
-                La demo pública de Fisioterapia Alisio llega en la siguiente fase. Los
-                botones de demo están desactivados hasta entonces.
+                Ya puedes probar Fisioterapia Alisio: usa «Probar como negocio» o
+                «Probar como cliente». El mismo navegador reutiliza el sandbox (24 h).
               </p>
             </details>
           </div>
@@ -553,10 +549,10 @@
               <p>Cuéntanos tu negocio y te activamos la prueba.</p>
             </div>
             <div class="contact__aside card">
-              <strong>Gofio Software S.L.</strong>
-              <span>Calle del Ejemplo 1, 35002 Las Palmas de Gran Canaria</span>
-              <a href="mailto:hola@gofio.app">hola@gofio.app</a>
-              <a href="tel:+34928000000">+34 928 000 000</a>
+              <strong>{{company.legalName}}</strong>
+              <span>{{company.fullAddress}}</span>
+              <a href="mailto:{{company.email}}">{{company.email}}</a>
+              <a href="tel:{{company.phoneTel}}">{{company.phoneDisplay}}</a>
             </div>
           </div>
           <form class="card" data-lead-form novalidate>
@@ -596,7 +592,7 @@
               <span>
                 He leído la
                 <a href="/privacidad.html">política de privacidad</a> y consiento que
-                Gofio Software S.L. trate mis datos para responder a esta solicitud y
+                {{company.legalName}} trate mis datos para responder a esta solicitud y
                 activar la prueba. *
               </span>
             </label>
@@ -610,8 +606,8 @@
     <footer class="site-footer">
       <div class="wrap site-footer__grid">
         <div>
-          <strong>agenda</strong> by Gofio Software S.L. · NIF B00000000<br />
-          Calle del Ejemplo 1, 35002 Las Palmas de Gran Canaria<br />
+          <strong>{{company.tradeName}}</strong> by {{company.legalName}} · NIF {{company.nif}}<br />
+          {{company.fullAddress}}<br />
           Datos societarios provisionales hasta el lanzamiento público.
         </div>
         <nav aria-label="Legal">
@@ -619,14 +615,14 @@
           <a href="/privacidad.html">Privacidad</a>
           <a href="/cookies.html">Cookies</a>
           <a href="/terminos.html">Términos</a>
-          <a href="mailto:hola@gofio.app">hola@gofio.app</a>
+          <a href="mailto:{{company.email}}">{{company.email}}</a>
         </nav>
-        <p>© <span data-year></span> Gofio Software S.L.</p>
+        <p>© <span data-year></span> {{company.legalName}}</p>
       </div>
     </footer>
 
     <div class="sticky-cta" aria-label="Acción rápida">
-      <a class="btn btn--primary" href="#contacto">Prueba 1 mes gratis</a>
+      <a class="btn btn--primary" href="#contacto">Prueba 30 días gratis</a>
     </div>
 
     <script type="module" src="/landing/main.js"></script>

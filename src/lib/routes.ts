@@ -1,6 +1,7 @@
 export type AppRoute =
   | { kind: 'app' }
   | { kind: 'reserva'; slug: string }
+  | { kind: 'demo' }
   | { kind: 'demo-negocio' }
   | { kind: 'demo-cliente' }
   | { kind: 'unknown' }
@@ -19,6 +20,7 @@ export function parseAppRoute(pathname = window.location.pathname): AppRoute {
     return { kind: 'reserva', slug: decodeURIComponent(reserva[1]) }
   }
 
+  if (path === '/demo') return { kind: 'demo' }
   if (path === '/demo/negocio') return { kind: 'demo-negocio' }
   if (path === '/demo/cliente') return { kind: 'demo-cliente' }
 

@@ -231,6 +231,24 @@ const messages = {
     rotateTitle: 'Gira el teléfono',
     rotateCopy:
       'agenda está pensada en vertical. Pon el dispositivo en vertical para continuar.',
+    desktopTitle: 'Ábrelo en el móvil',
+    desktopCopy:
+      'agenda está pensada para el teléfono en vertical. En el ordenador puedes probar la demo en dos marcos.',
+    demoBanner: 'Estás en una demo',
+    demoSwitchCustomer: 'Ver como cliente',
+    demoSwitchBusiness: 'Ver como negocio',
+    demoSplitView: 'Ver negocio y cliente juntos',
+    demoSplitTitle: 'Demo Fisioterapia Alisio',
+    demoSplitCopy:
+      'Dos vistas del mismo sandbox: agenda del negocio y reserva del cliente.',
+    demoPreparing: 'Preparando la demo…',
+    demoStartFailed: 'No se pudo iniciar la demo. Inténtalo de nuevo.',
+    demoTitle: 'Demo',
+    demoBusinessLabel: 'Negocio',
+    demoCustomerLabel: 'Cliente',
+    demoActionBlocked: 'No disponible en la demo.',
+    demoWhatsAppBlocked:
+      'En la demo no se configuran credenciales WhatsApp ni se envían mensajes.',
     categoryPhysio: 'Fisioterapia',
     serviceInitial: 'Consulta inicial',
     serviceFollowup: 'Sesión de seguimiento',
@@ -538,6 +556,24 @@ const messages = {
     rotateTitle: 'Rotate your phone',
     rotateCopy:
       'agenda is designed for portrait. Turn your device upright to continue.',
+    desktopTitle: 'Open it on your phone',
+    desktopCopy:
+      'agenda is built for portrait phones. On desktop you can try the side-by-side demo.',
+    demoBanner: 'You’re in a demo',
+    demoSwitchCustomer: 'View as customer',
+    demoSwitchBusiness: 'View as business',
+    demoSplitView: 'View business and customer together',
+    demoSplitTitle: 'Fisioterapia Alisio demo',
+    demoSplitCopy:
+      'Two views of the same sandbox: business agenda and customer booking.',
+    demoPreparing: 'Preparing the demo…',
+    demoStartFailed: 'Couldn’t start the demo. Please try again.',
+    demoTitle: 'Demo',
+    demoBusinessLabel: 'Business',
+    demoCustomerLabel: 'Customer',
+    demoActionBlocked: 'Not available in the demo.',
+    demoWhatsAppBlocked:
+      'Demo sandboxes don’t store WhatsApp credentials or send messages.',
     categoryPhysio: 'Physiotherapy',
     serviceInitial: 'Initial consult',
     serviceFollowup: 'Follow-up session',

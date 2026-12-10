@@ -42,6 +42,60 @@ document.querySelectorAll('[data-calc] input').forEach((el) => {
 })
 updateCalc()
 
+const DEMO_TICKET_KEY = 'agenda.demoTicket'
+
+async function ensureDemoTicket() {
+  try {
+    const existing = sessionStorage.getItem(DEMO_TICKET_KEY)
+    if (existing && existing.length > 20) {
+      // Probe ticket still valid (customer role is enough).
+      const probe = await fetch('/api/demo/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticket: existing, role: 'customer' }),
+      })
+      if (probe.ok) return existing
+      sessionStorage.removeItem(DEMO_TICKET_KEY)
+    }
+  } catch {
+    /* mint below */
+  }
+  const res = await fetch('/api/demo/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+  if (!res.ok) throw new Error('demo start failed')
+  const body = await res.json()
+  const ticket = String(body.ticket || '')
+  if (ticket.length < 20) throw new Error('demo ticket missing')
+  sessionStorage.setItem(DEMO_TICKET_KEY, ticket)
+  return ticket
+}
+
+document.querySelectorAll('[data-demo-role]').forEach((el) => {
+  el.addEventListener('click', async (event) => {
+    event.preventDefault()
+    if (!(el instanceof HTMLAnchorElement)) return
+    const role = el.getAttribute('data-demo-role')
+    const path = role === 'customer' ? '/demo/cliente' : '/demo/negocio'
+    const label = el.textContent
+    el.setAttribute('aria-busy', 'true')
+    if (label) el.textContent = 'Preparando…'
+    try {
+      const ticket = await ensureDemoTicket()
+      window.location.assign(
+        `${path}#ticket=${encodeURIComponent(ticket)}`,
+      )
+    } catch {
+      window.location.assign(path)
+    } finally {
+      el.removeAttribute('aria-busy')
+      if (label) el.textContent = label
+    }
+  })
+})
+
 const form = document.querySelector('[data-lead-form]')
 const statusEl = document.querySelector('[data-lead-status]')
 

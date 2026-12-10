@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>Privacidad — agenda</title>
-    <meta name="description" content="Política de privacidad de agenda by Gofio Software S.L." />
-    <link rel="canonical" href="https://gofio-agenda.vercel.app/privacidad.html" />
+    <title>Privacidad — {{company.tradeName}}</title>
+    <meta name="description" content="Política de privacidad de {{company.tradeName}} by {{company.legalName}}." />
+    <link rel="canonical" href="{{company.siteUrl}}/privacidad.html" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
   </head>
   <body>
@@ -14,46 +14,31 @@
       <p><a href="/">← Volver</a></p>
       <h1>Política de privacidad</h1>
       <p>
-        Responsable: <strong>Gofio Software S.L.</strong> (datos provisionales), NIF
-        B00000000, Calle del Ejemplo 1, 35002 Las Palmas de Gran Canaria,
-        <a href="mailto:hola@gofio.app">hola@gofio.app</a>.
+        Responsable: <strong>{{company.legalName}}</strong> (datos provisionales), NIF
+        {{company.nif}}, {{company.fullAddress}},
+        <a href="mailto:{{company.email}}">{{company.email}}</a>.
       </p>
       <h2>Datos que tratamos</h2>
-      <ul>
-        <li>
-          Formulario de contacto / prueba: nombre, email, teléfono, negocio, profesión,
-          mensaje y consentimiento RGPD.
-        </li>
-        <li>
-          Datos técnicos mínimos de seguridad (IP y user-agent) asociados al envío del
-          formulario, para limitar abusos.
-        </li>
-        <li>
-          Analítica de Vercel (cookies técnicas / medición agregada) cuando el sitio se
-          sirve en Vercel.
-        </li>
-      </ul>
-      <h2>Finalidad y base legal</h2>
       <p>
-        Responder a tu solicitud y activar la prueba del producto, con base en tu
-        consentimiento (art. 6.1.a RGPD) y, en su caso, medidas precontractuales
-        (art. 6.1.b).
+        Datos de contacto y de negocio que nos envías por el formulario de leads
+        (nombre, email, teléfono, negocio, profesión, mensaje) y datos técnicos
+        mínimos del servidor (IP, user-agent) para seguridad y anti-abuso.
       </p>
-      <h2>Conservación</h2>
+      <h2>Finalidad y base jurídica</h2>
       <p>
-        Conservamos los leads el tiempo necesario para gestionar la solicitud y, como
-        máximo, los plazos legales aplicables. Puedes pedir borrado escribiendo a
-        hola@gofio.app.
+        Responder a tu solicitud y activar una prueba del producto, con tu
+        consentimiento (RGPD art. 6.1.a).
       </p>
-      <h2>Destinatarios</h2>
+      <h2>Conservación y derechos</h2>
       <p>
-        Proveedores de hosting (Vercel) y base de datos (Neon) en la UE/EEE o con
-        garantías adecuadas. No vendemos tus datos.
+        Conservamos los leads el tiempo necesario para gestionar la solicitud.
+        Puedes ejercer acceso, rectificación, supresión y oposición escribiendo a
+        <a href="mailto:{{company.email}}">{{company.email}}</a>.
       </p>
-      <h2>Derechos</h2>
+      <h2>Encargados</h2>
       <p>
-        Acceso, rectificación, supresión, oposición, limitación y portabilidad ante el
-        responsable, y reclamación ante la AEPD (aepd.es).
+        Usamos proveedores de hosting (Vercel) y base de datos (Neon) en la UE o con
+        garantías adecuadas.
       </p>
     </main>
     <script type="module" src="/landing/main.js"></script>

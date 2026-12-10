@@ -8,11 +8,23 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import {
+  attachUserIfPresent,
+  rejectDemoMutation,
   requireAuth,
   requireBusiness,
   requireCustomer,
+  signDemoTicket,
   signToken,
+  verifyDemoTicket,
 } from './auth.js'
+import {
+  cleanupExpiredDemoSandboxes,
+  countLiveDemoSandboxes,
+  createDemoSandbox,
+  DEMO_LIVE_CAP,
+  loadDemoBusiness,
+} from './demo.js'
+import { enforceDemoIsolation } from './demoIsolation.js'
 import { encryptSecret } from './crypto.js'
 import { DEFAULT_CALLING_PREFIX, normalizePhone } from './phone.js'
 import { prisma } from './prisma.js'
@@ -152,6 +164,11 @@ async function resolveAvailabilityTemplate(
 const app = express()
 app.use(cors({ origin: true }))
 app.use(express.json())
+/** Soft-auth + demo sandbox tenancy on every /api call (skips when not demo). */
+app.use('/api', attachUserIfPresent)
+app.use('/api', (req, res, next) => {
+  void enforceDemoIsolation(req, res, next)
+})
 
 function digits(phone: string, prefix = DEFAULT_CALLING_PREFIX) {
   return normalizePhone(phone, prefix)
@@ -402,6 +419,7 @@ async function autoRemoveFromWaitingList(
     removeFromWaitingList(settings, customerId),
   )
   // TODO(whatsapp): notify waiting-list updates when WhatsApp send is wired.
+  // Guard with shouldSendNotifications(business) — never for isDemo sandboxes.
 }
 
 async function loadPublicBusiness(businessId: string) {
@@ -520,7 +538,13 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
     defaultPriceCents?: number | null
     slotStartIntervalMinutes?: number
   } = {}
-  if (body.data.phone) data.phone = digits(body.data.phone, prefix)
+  if (body.data.phone) {
+    if (current.isDemo || req.user.demo) {
+      res.status(403).json({ error: 'Demo action not allowed' })
+      return
+    }
+    data.phone = digits(body.data.phone, prefix)
+  }
   if (body.data.callingPrefix) data.callingPrefix = body.data.callingPrefix
   if (body.data.name !== undefined) data.name = body.data.name.trim()
   if (body.data.address !== undefined) data.address = body.data.address.trim()
@@ -611,7 +635,8 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
       businessId: business.id,
       phone: business.phone,
       name: business.name,
-    })
+      ...(req.user.demo || business.isDemo ? { demo: true } : {}),
+    }, req.user.demo || business.isDemo ? '24h' : '30d')
     const payload = await loadPublicBusiness(business.id)
     res.json({
       token,
@@ -619,6 +644,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
         role: 'business',
         phone: business.phone,
         name: business.name,
+        ...(req.user.demo || business.isDemo ? { demo: true } : {}),
       },
       business: payload ?? publicBusiness(business, []),
     })
@@ -630,6 +656,18 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
 app.get('/api/business/me/whatsapp', requireBusiness, async (req, res) => {
   if (req.user?.role !== 'business') {
     res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  if (req.user.demo) {
+    res.json({ phoneNumberId: '', hasAccessToken: false })
+    return
+  }
+  const biz = await prisma.business.findUnique({
+    where: { id: req.user.businessId },
+    select: { isDemo: true },
+  })
+  if (biz?.isDemo) {
+    res.json({ phoneNumberId: '', hasAccessToken: false })
     return
   }
   const cred = await prisma.whatsAppCredential.findUnique({
@@ -644,6 +682,15 @@ app.get('/api/business/me/whatsapp', requireBusiness, async (req, res) => {
 app.put('/api/business/me/whatsapp', requireBusiness, async (req, res) => {
   if (req.user?.role !== 'business') {
     res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  if (rejectDemoMutation(req, res)) return
+  const demoBiz = await prisma.business.findUnique({
+    where: { id: req.user.businessId },
+    select: { isDemo: true },
+  })
+  if (demoBiz?.isDemo) {
+    res.status(403).json({ error: 'Demo action not allowed' })
     return
   }
   const body = z
@@ -1412,15 +1459,26 @@ app.patch('/api/customers/me', requireCustomer, async (req, res) => {
     where: { customerId: customer.id },
     data: { customerName: name },
   })
-  const token = signToken({
-    role: 'customer',
-    customerId: customer.id,
-    phone: customer.phone,
-    name: customer.name,
-  })
+  const token = signToken(
+    {
+      role: 'customer',
+      customerId: customer.id,
+      phone: customer.phone,
+      name: customer.name,
+      ...(req.user.demo
+        ? { demo: true, businessId: req.user.businessId }
+        : {}),
+    },
+    req.user.demo ? '24h' : '30d',
+  )
   res.json({
     token,
-    session: { role: 'customer', phone: customer.phone, name: customer.name },
+    session: {
+      role: 'customer',
+      phone: customer.phone,
+      name: customer.name,
+      ...(req.user.demo ? { demo: true } : {}),
+    },
   })
 })
 
@@ -1429,6 +1487,7 @@ app.delete('/api/customers/me', requireCustomer, async (req, res) => {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
+  if (rejectDemoMutation(req, res)) return
   await prisma.customer.delete({ where: { id: req.user.customerId } })
   res.json({ ok: true })
 })
@@ -1436,7 +1495,12 @@ app.delete('/api/customers/me', requireCustomer, async (req, res) => {
 app.get('/api/appointments', requireAuth, async (req, res) => {
   if (req.user?.role === 'customer') {
     const list = await prisma.appointment.findMany({
-      where: { customerId: req.user.customerId },
+      where: {
+        customerId: req.user.customerId,
+        ...(req.user.demo && req.user.businessId
+          ? { businessId: req.user.businessId }
+          : {}),
+      },
       orderBy: [{ date: 'asc' }, { time: 'asc' }],
     })
     res.json({ appointments: list })
@@ -1454,20 +1518,45 @@ app.get('/api/appointments', requireAuth, async (req, res) => {
 })
 
 /**
- * Owner customer directory: Customer accounts (phone + name).
- * Includes anyone who booked this business or is on its waiting list, plus
- * other Customer accounts on this shared studio DB (single-tenant directory).
- * Walk-ins with no phone never create a Customer row and are not listed.
+ * Owner customer directory: Customer accounts (phone + name) that booked this
+ * business or are on its waiting list. Intentional: Customer has no business
+ * link, so /reserva registrants without appointment/waitlist stay invisible
+ * (documented in AGENTS.md). Walk-ins with no phone never create a Customer.
  */
 app.get('/api/business/me/customers', requireBusiness, async (req, res) => {
   if (req.user?.role !== 'business') {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
-  const customers = await prisma.customer.findMany({
-    orderBy: { name: 'asc' },
-    select: { id: true, phone: true, name: true },
+  const businessId = req.user.businessId
+  const business = await prisma.business.findUnique({
+    where: { id: businessId },
+    select: { availability: true },
   })
+  const waitingIds = readBusinessSettings(business?.availability).waitingList.map(
+    (e) => e.customerId,
+  )
+  const booked = await prisma.appointment.findMany({
+    where: { businessId, customerId: { not: null } },
+    select: { customerId: true },
+    distinct: ['customerId'],
+  })
+  const ids = [
+    ...new Set([
+      ...waitingIds,
+      ...booked
+        .map((a) => a.customerId)
+        .filter((id): id is string => Boolean(id)),
+    ]),
+  ]
+  const customers =
+    ids.length === 0
+      ? []
+      : await prisma.customer.findMany({
+          where: { id: { in: ids } },
+          orderBy: { name: 'asc' },
+          select: { id: true, phone: true, name: true },
+        })
   res.json({ customers })
 })
 
@@ -2261,6 +2350,11 @@ const leadRateWindowMs = 15 * 60 * 1000
 const leadRateMax = 8
 const leadRateHits = new Map<string, { count: number; resetAt: number }>()
 
+/** Demo start rate limit — stricter than leads (expensive clone). */
+const demoRateWindowMs = 60 * 60 * 1000
+const demoRateMax = 6
+const demoRateHits = new Map<string, { count: number; resetAt: number }>()
+
 function clientIp(req: express.Request): string {
   const forwarded = req.headers['x-forwarded-for']
   if (typeof forwarded === 'string' && forwarded.trim()) {
@@ -2269,17 +2363,206 @@ function clientIp(req: express.Request): string {
   return (req.ip || req.socket.remoteAddress || 'unknown').slice(0, 64)
 }
 
-function allowLeadRequest(ip: string): boolean {
+function allowIpRequest(
+  store: Map<string, { count: number; resetAt: number }>,
+  ip: string,
+  max: number,
+  windowMs: number,
+): boolean {
   const now = Date.now()
-  const row = leadRateHits.get(ip)
+  const row = store.get(ip)
   if (!row || now >= row.resetAt) {
-    leadRateHits.set(ip, { count: 1, resetAt: now + leadRateWindowMs })
+    store.set(ip, { count: 1, resetAt: now + windowMs })
     return true
   }
-  if (row.count >= leadRateMax) return false
+  if (row.count >= max) return false
   row.count += 1
   return true
 }
+
+function allowLeadRequest(ip: string): boolean {
+  return allowIpRequest(leadRateHits, ip, leadRateMax, leadRateWindowMs)
+}
+
+function allowDemoStart(ip: string): boolean {
+  return allowIpRequest(demoRateHits, ip, demoRateMax, demoRateWindowMs)
+}
+
+function cronAuthorized(req: express.Request): boolean {
+  const cronSecret = process.env.CRON_SECRET
+  if (cronSecret) {
+    const header = req.headers.authorization
+    if (header === `Bearer ${cronSecret}`) return true
+  }
+  // Vercel Cron sends this header on Hobby/Pro scheduled invocations.
+  return req.headers['x-vercel-cron'] === '1'
+}
+
+/**
+ * Clone Fisioterapia Alisio sandbox → 24h ticket JWT (both roles).
+ * Ticket lives in URL hash on the client; never localStorage.
+ */
+app.post('/api/demo/start', async (req, res) => {
+  const ip = clientIp(req)
+  if (!allowDemoStart(ip)) {
+    res.status(429).json({ error: 'Too many demo starts' })
+    return
+  }
+  try {
+    // Opportunistic cleanup keeps the live cap honest between daily crons.
+    await cleanupExpiredDemoSandboxes()
+    const live = await countLiveDemoSandboxes()
+    if (live >= DEMO_LIVE_CAP) {
+      res.status(503).json({ error: 'Demo capacity reached' })
+      return
+    }
+    const sandbox = await createDemoSandbox()
+    const ticket = signDemoTicket({
+      businessId: sandbox.businessId,
+      slug: sandbox.slug,
+      ownerPhone: sandbox.ownerPhone,
+      luciaCustomerId: sandbox.luciaCustomerId,
+      luciaPhone: sandbox.luciaPhone,
+      luciaName: sandbox.luciaName,
+    })
+    res.status(201).json({
+      ticket,
+      expiresIn: '24h',
+      slug: sandbox.slug,
+      businessName: 'Fisioterapia Alisio',
+    })
+  } catch (err) {
+    const message = err instanceof Error ? err.message : ''
+    if (message === 'DEMO_CAP') {
+      res.status(503).json({ error: 'Demo capacity reached' })
+      return
+    }
+    if (message === 'DEMO_PHONE_EXHAUSTED') {
+      res.status(503).json({ error: 'Demo temporarily unavailable' })
+      return
+    }
+    console.error('demo start failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+/** Exchange ticket + role → short-lived session token (claim demo:true). */
+app.post('/api/demo/session', async (req, res) => {
+  const body = z
+    .object({
+      ticket: z.string().min(20),
+      role: z.enum(['business', 'customer']),
+    })
+    .safeParse(req.body)
+  if (!body.success) {
+    res.status(400).json({ error: 'Invalid payload' })
+    return
+  }
+  const claims = verifyDemoTicket(body.data.ticket)
+  if (!claims) {
+    res.status(401).json({ error: 'Invalid or expired demo ticket' })
+    return
+  }
+  const business = await loadDemoBusiness(claims.businessId)
+  if (!business) {
+    res.status(410).json({ error: 'Demo expired' })
+    return
+  }
+  try {
+    if (body.data.role === 'business') {
+      const token = signToken(
+        {
+          role: 'business',
+          businessId: business.id,
+          phone: business.phone,
+          name: business.name,
+          demo: true,
+        },
+        '24h',
+      )
+      const payload = await loadPublicBusiness(business.id)
+      res.json({
+        token,
+        session: {
+          role: 'business',
+          phone: business.phone,
+          name: business.name,
+          demo: true,
+        },
+        business: payload,
+        slug: business.slug,
+        ticket: body.data.ticket,
+      })
+      return
+    }
+
+    const customer = await prisma.customer.findUnique({
+      where: { id: claims.luciaCustomerId },
+    })
+    if (!customer) {
+      res.status(410).json({ error: 'Demo expired' })
+      return
+    }
+    const token = signToken(
+      {
+        role: 'customer',
+        customerId: customer.id,
+        phone: customer.phone,
+        name: customer.name,
+        demo: true,
+        businessId: business.id,
+      },
+      '24h',
+    )
+    const payload = await loadPublicBusiness(business.id)
+    res.json({
+      token,
+      session: {
+        role: 'customer',
+        phone: customer.phone,
+        name: customer.name,
+        demo: true,
+      },
+      business: payload,
+      slug: business.slug,
+      ticket: body.data.ticket,
+    })
+  } catch (err) {
+    console.error('demo session failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+/** Daily Hobby cron: delete sandboxes older than 24h. */
+app.post('/api/demo/cleanup', async (req, res) => {
+  if (!cronAuthorized(req)) {
+    res.status(401).json({ error: 'Unauthorized' })
+    return
+  }
+  try {
+    const result = await cleanupExpiredDemoSandboxes()
+    const live = await countLiveDemoSandboxes()
+    res.json({ ok: true, ...result, live })
+  } catch (err) {
+    console.error('demo cleanup failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
+
+app.get('/api/demo/cleanup', async (req, res) => {
+  if (!cronAuthorized(req)) {
+    res.status(401).json({ error: 'Unauthorized' })
+    return
+  }
+  try {
+    const result = await cleanupExpiredDemoSandboxes()
+    const live = await countLiveDemoSandboxes()
+    res.json({ ok: true, ...result, live })
+  } catch (err) {
+    console.error('demo cleanup failed', err)
+    res.status(500).json({ error: 'Server error' })
+  }
+})
 
 app.post('/api/leads', async (req, res) => {
   const ip = clientIp(req)

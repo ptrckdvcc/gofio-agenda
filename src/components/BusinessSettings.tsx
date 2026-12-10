@@ -77,6 +77,8 @@ const SETTINGS_HUB_ITEMS: {
 
 type Props = {
   business: PublicBusiness
+  /** Fase 2 sandbox — hide phone / WhatsApp credential edits. */
+  demo?: boolean
   onBack: () => void
   onBusinessUpdated: (
     token: string,
@@ -87,6 +89,7 @@ type Props = {
 
 export function BusinessSettings({
   business,
+  demo = false,
   onBack,
   onBusinessUpdated,
 }: Props) {
@@ -606,7 +609,14 @@ export function BusinessSettings({
           <section className="panel">
             <h3>{t('ownerPhone')}</h3>
             <p className="muted">{t('ownerPhoneHelp')}</p>
-            {editingPhone ? (
+            {demo ? (
+              <div className="owner-phone-row">
+                <p className="owner-phone-row__value">
+                  {formatOwnerPhone(ownerPhone)}
+                </p>
+                <p className="muted">{t('demoActionBlocked')}</p>
+              </div>
+            ) : editingPhone ? (
               <form
                 className="owner-phone-edit"
                 onSubmit={(e) => void handleSavePhone(e)}
@@ -660,59 +670,63 @@ export function BusinessSettings({
 
           <section className="panel">
             <h3>{t('whatsappCloud')}</h3>
-            <form
-              className="whatsapp-cloud-form"
-              onSubmit={(e) => void handleSaveWhatsApp(e)}
-            >
-              <label className="field">
-                <span>{t('waPhoneNumberId')}</span>
-                <input
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={whatsappLocked}
-                  value={phoneNumberId}
-                  onChange={(e) => setPhoneNumberId(e.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span>{t('waAccessToken')}</span>
-                <input
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={whatsappLocked}
-                  value={accessToken}
-                  placeholder={hasAccessToken ? '***…' : undefined}
-                  onChange={(e) => onAccessTokenChange(e.target.value)}
-                  onFocus={(e) => {
-                    if (tokenIsMask && !whatsappLocked) e.currentTarget.select()
-                  }}
-                />
-              </label>
-              <div className="whatsapp-cloud-actions">
-                <button
-                  type="submit"
-                  className="btn btn--primary"
-                  disabled={
-                    whatsappLocked ||
-                    !phoneNumberId.trim() ||
-                    (!tokenIsMask && !accessToken.trim() && !hasAccessToken)
-                  }
-                >
-                  {t('saveWhatsApp')}
-                </button>
-                {whatsappLocked ? (
+            {demo ? (
+              <p className="muted">{t('demoWhatsAppBlocked')}</p>
+            ) : (
+              <form
+                className="whatsapp-cloud-form"
+                onSubmit={(e) => void handleSaveWhatsApp(e)}
+              >
+                <label className="field">
+                  <span>{t('waPhoneNumberId')}</span>
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={whatsappLocked}
+                    value={phoneNumberId}
+                    onChange={(e) => setPhoneNumberId(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>{t('waAccessToken')}</span>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={whatsappLocked}
+                    value={accessToken}
+                    placeholder={hasAccessToken ? '***…' : undefined}
+                    onChange={(e) => onAccessTokenChange(e.target.value)}
+                    onFocus={(e) => {
+                      if (tokenIsMask && !whatsappLocked) e.currentTarget.select()
+                    }}
+                  />
+                </label>
+                <div className="whatsapp-cloud-actions">
                   <button
-                    type="button"
-                    className="linkish"
-                    onClick={() => setWhatsappEditing(true)}
+                    type="submit"
+                    className="btn btn--primary"
+                    disabled={
+                      whatsappLocked ||
+                      !phoneNumberId.trim() ||
+                      (!tokenIsMask && !accessToken.trim() && !hasAccessToken)
+                    }
                   >
-                    {t('editName')}
+                    {t('saveWhatsApp')}
                   </button>
-                ) : null}
-              </div>
-            </form>
+                  {whatsappLocked ? (
+                    <button
+                      type="button"
+                      className="linkish"
+                      onClick={() => setWhatsappEditing(true)}
+                    >
+                      {t('editName')}
+                    </button>
+                  ) : null}
+                </div>
+              </form>
+            )}
           </section>
 
           <section className="panel">
