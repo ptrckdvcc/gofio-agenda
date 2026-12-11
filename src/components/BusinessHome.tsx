@@ -33,6 +33,7 @@ import {
 import type { Appointment, Session, Specialist } from '../lib/types'
 import { BottomSheet } from './BottomSheet'
 import { OwnerAgendaCalendar } from './OwnerAgendaCalendar'
+import { SpecialistAvatar } from './SpecialistAvatar'
 import { Toast } from './Toast'
 
 function rangeLabel(
@@ -151,6 +152,28 @@ export function BusinessHome({
   function specialistName(id: string | null | undefined) {
     if (!id) return ''
     return specialists.find((s) => s.id === id)?.name ?? ''
+  }
+
+  function specialistMeta(id: string | null | undefined, fallback: string) {
+    const item = id ? specialists.find((s) => s.id === id) : null
+    const name = item?.name || fallback
+    const colorIndex = id
+      ? Math.max(
+          0,
+          specialists.findIndex((s) => s.id === id),
+        )
+      : 0
+    return (
+      <span className="specialist-inline">
+        <SpecialistAvatar
+          name={name}
+          photoUrl={item?.photoUrl}
+          colorIndex={colorIndex}
+          size="xs"
+        />
+        <span className="specialist-inline__name">{name}</span>
+      </span>
+    )
   }
 
   function openChangeSpecialist(apt: Appointment) {
@@ -347,8 +370,11 @@ export function BusinessHome({
       <ul className="apt-list">
         {items.map((apt) => {
           const specialistLabel = hasSpecialists
-            ? specialistName(apt.specialistId) || t('unassignedSpecialist')
-            : ''
+            ? specialistMeta(
+                apt.specialistId,
+                t('unassignedSpecialist'),
+              )
+            : null
           return (
             <li key={apt.id}>
               <div>
@@ -368,7 +394,12 @@ export function BusinessHome({
                     apt.durationMinutes || DEFAULT_DURATION_MINUTES,
                     locale,
                   )}
-                  {specialistLabel ? ` · ${specialistLabel}` : ''}
+                  {specialistLabel ? (
+                    <>
+                      {' · '}
+                      {specialistLabel}
+                    </>
+                  ) : null}
                 </span>
               </div>
               {renderListActions(apt)}
@@ -674,15 +705,21 @@ export function BusinessHome({
               aria-label={t('pickSpecialist')}
             >
               <div className="service-row" role="list">
-                {specialists.map((item) => (
+                {specialists.map((item, index) => (
                   <button
                     key={item.id}
                     type="button"
                     role="listitem"
-                    className={`chip ${pickedSpecialistId === item.id ? 'is-active' : ''}`}
+                    className={`chip chip--person ${pickedSpecialistId === item.id ? 'is-active' : ''}`}
                     disabled={busy}
                     onClick={() => setPickedSpecialistId(item.id)}
                   >
+                    <SpecialistAvatar
+                      name={item.name}
+                      photoUrl={item.photoUrl}
+                      colorIndex={index}
+                      size="sm"
+                    />
                     <span className="chip__title">{item.name}</span>
                   </button>
                 ))}

@@ -3,14 +3,17 @@ import type { FormEvent } from 'react'
 import {
   createSpecialist,
   deleteSpecialist,
+  deleteSpecialistPhoto,
   listMySpecialists,
   updateSpecialist,
+  uploadSpecialistPhoto,
   type PublicBusiness,
 } from '../lib/api'
 import type { AvailabilityTemplate } from '../lib/availability'
 import { useLocale } from '../lib/i18n'
-import { specialistColorAt } from '../lib/specialistColors'
+import { fileToAvatarDataUrl } from '../lib/resizeImage'
 import type { Specialist } from '../lib/types'
+import { SpecialistAvatar } from './SpecialistAvatar'
 import { Toast } from './Toast'
 
 type SpecialistRow = Specialist & { availability: AvailabilityTemplate }
@@ -42,10 +45,12 @@ export function SpecialistsManager({
   const [renameDraft, setRenameDraft] = useState('')
   const [loadError, setLoadError] = useState('')
   const [toast, setToast] = useState('')
+  const [photoBusyId, setPhotoBusyId] = useState<string | null>(null)
 
   const confirmedNames = useRef(new Map<string, string>())
   const renameTimer = useRef<number | null>(null)
   const toastTimer = useRef<number | null>(null)
+  const fileInputs = useRef(new Map<string, HTMLInputElement | null>())
 
   function showToast(message: string) {
     setToast(message)
@@ -238,6 +243,55 @@ export function SpecialistsManager({
     }
   }
 
+  function applyPhoto(specialist: SpecialistRow) {
+    setSpecialists((rows) =>
+      rows.map((row) =>
+        row.id === specialist.id
+          ? { ...row, photoUrl: specialist.photoUrl ?? null }
+          : row,
+      ),
+    )
+  }
+
+  async function handlePhotoPick(id: string, file: File | undefined) {
+    if (readOnly || !file) return
+    setPhotoBusyId(id)
+    try {
+      const imageDataUrl = await fileToAvatarDataUrl(file)
+      const { specialist } = await uploadSpecialistPhoto(id, imageDataUrl)
+      applyPhoto(specialist)
+      onBusinessTouch?.()
+    } catch (err) {
+      const code = (err as Error & { code?: string })?.code
+      const message = err instanceof Error ? err.message : ''
+      if (code === 'PHOTO_INVALID' || message === 'PHOTO_TYPE') {
+        showToast(t('specialistPhotoInvalid'))
+      } else {
+        showToast(
+          /foto|photo/i.test(message) ? message : t('specialistPhotoFailed'),
+        )
+      }
+    } finally {
+      setPhotoBusyId(null)
+      const input = fileInputs.current.get(id)
+      if (input) input.value = ''
+    }
+  }
+
+  async function handlePhotoRemove(id: string) {
+    if (readOnly) return
+    setPhotoBusyId(id)
+    try {
+      const { specialist } = await deleteSpecialistPhoto(id)
+      applyPhoto(specialist)
+      onBusinessTouch?.()
+    } catch {
+      showToast(t('specialistPhotoFailed'))
+    } finally {
+      setPhotoBusyId(null)
+    }
+  }
+
   const active = specialists.filter((item) => item.active !== false)
   const inactive = specialists.filter((item) => item.active === false)
 
@@ -249,7 +303,7 @@ export function SpecialistsManager({
       {active.length > 0 ? (
         <ul className="type-admin-list">
           {active.map((item, index) => {
-            const color = specialistColorAt(index)
+            const busy = photoBusyId === item.id
             return (
               <li
                 key={item.id}
@@ -298,15 +352,53 @@ export function SpecialistsManager({
                 ) : (
                   <>
                     <div className="specialist-row">
-                      <span
-                        className="specialist-row__swatch"
-                        style={{ background: color }}
-                        aria-hidden
+                      <SpecialistAvatar
+                        name={item.name}
+                        photoUrl={item.photoUrl}
+                        colorIndex={index}
+                        size="md"
                       />
                       <strong>{item.name}</strong>
                     </div>
                     {!readOnly ? (
-                      <div className="type-admin-actions">
+                      <div className="type-admin-actions specialist-row__actions">
+                        <input
+                          ref={(el) => {
+                            fileInputs.current.set(item.id, el)
+                          }}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="sr-only"
+                          tabIndex={-1}
+                          aria-hidden
+                          disabled={busy}
+                          onChange={(e) =>
+                            void handlePhotoPick(
+                              item.id,
+                              e.target.files?.[0],
+                            )
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="linkish"
+                          disabled={busy}
+                          onClick={() => fileInputs.current.get(item.id)?.click()}
+                        >
+                          {item.photoUrl
+                            ? t('specialistPhotoChange')
+                            : t('specialistPhotoAdd')}
+                        </button>
+                        {item.photoUrl ? (
+                          <button
+                            type="button"
+                            className="linkish linkish--danger"
+                            disabled={busy}
+                            onClick={() => void handlePhotoRemove(item.id)}
+                          >
+                            {t('specialistPhotoRemove')}
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           className="linkish"
@@ -341,6 +433,11 @@ export function SpecialistsManager({
           {inactive.map((item) => (
             <li key={item.id}>
               <div className="specialist-row">
+                <SpecialistAvatar
+                  name={item.name}
+                  photoUrl={item.photoUrl}
+                  size="md"
+                />
                 <strong className="muted">{item.name}</strong>
                 <span className="muted">({t('specialistInactive')})</span>
               </div>

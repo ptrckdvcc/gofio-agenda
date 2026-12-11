@@ -40,6 +40,7 @@ import {
 } from '../lib/storage'
 import type { AppointmentType, Session, Specialist } from '../lib/types'
 import { ClosedDaysEditor } from './ClosedDaysEditor'
+import { SpecialistAvatar } from './SpecialistAvatar'
 import { SpecialistsAvailabilityPanel } from './SpecialistsAvailabilityPanel'
 import { SpecialistsManager } from './SpecialistsManager'
 import { Toast } from './Toast'
@@ -569,16 +570,22 @@ export function BusinessSettings({
           role="group"
           aria-label={t('typeSpecialists')}
         >
-          {specialists.map((item) => {
+          {specialists.map((item, index) => {
             const active = selectedIds.includes(item.id)
             return (
               <button
                 key={item.id}
                 type="button"
-                className={`chip ${active ? 'is-active' : ''}`}
+                className={`chip chip--person ${active ? 'is-active' : ''}`}
                 aria-pressed={active}
                 onClick={() => onChange(toggleId(selectedIds, item.id))}
               >
+                <SpecialistAvatar
+                  name={item.name}
+                  photoUrl={item.photoUrl}
+                  colorIndex={index}
+                  size="sm"
+                />
                 <span className="chip__title">{item.name}</span>
               </button>
             )
