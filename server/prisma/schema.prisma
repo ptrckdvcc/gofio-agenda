@@ -78,6 +78,8 @@ model Specialist {
   sortOrder    Int      @default(0)
   /// Soft-deactivate; reactivate counts against maxSpecialists.
   active       Boolean  @default(true)
+  /// Public profile photo URL (Vercel Blob) or compact data URL fallback.
+  photoUrl     String?
   /// Biweekly availability template for this specialist.
   availability Json?
   createdAt    DateTime @default(now())

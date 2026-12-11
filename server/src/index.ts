@@ -26,6 +26,11 @@ import {
 } from './demo.js'
 import { enforceDemoIsolation } from './demoIsolation.js'
 import {
+  deleteStoredSpecialistPhoto,
+  parsePhotoDataUrl,
+  storeSpecialistPhoto,
+} from './specialistPhoto.js'
+import {
   CUSTOMER_SESSION_TTL,
   isCustomerOtpRequired,
   sendCustomerLoginOtp,
@@ -138,12 +143,14 @@ function publicSpecialist(specialist: {
   name: string
   sortOrder: number
   active?: boolean | null
+  photoUrl?: string | null
 }) {
   return {
     id: specialist.id,
     name: specialist.name,
     sortOrder: specialist.sortOrder,
     active: specialist.active !== false,
+    photoUrl: specialist.photoUrl?.trim() || null,
   }
 }
 
@@ -262,7 +269,8 @@ app.post(
   },
 )
 
-app.use(express.json())
+/** 500kb so specialist photo data URLs fit (client-resized ~192px JPEG). */
+app.use(express.json({ limit: '500kb' }))
 /** Soft-auth + demo sandbox tenancy on every /api call (skips when not demo). */
 app.use('/api', attachUserIfPresent)
 app.use('/api', (req, res, next) => {
@@ -559,7 +567,13 @@ async function loadPublicBusiness(
       ...(opts.includeInactiveSpecialists ? {} : { active: true }),
     },
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-    select: { id: true, name: true, sortOrder: true, active: true },
+    select: {
+      id: true,
+      name: true,
+      sortOrder: true,
+      active: true,
+      photoUrl: true,
+    },
   })
   return publicBusiness(business, specialists)
 }
@@ -1461,6 +1475,112 @@ app.delete(
   },
 )
 
+/** Owner: upload/replace specialist profile photo (client-resized JPEG/PNG/WebP data URL). */
+app.post(
+  '/api/business/me/specialists/:id/photo',
+  requireBusiness,
+  async (req, res) => {
+    if (req.user?.role !== 'business') {
+      res.status(403).json({ error: 'Forbidden' })
+      return
+    }
+    if (await blockIfPaused(req, res)) return
+    const body = z
+      .object({ imageDataUrl: z.string().min(32).max(400_000) })
+      .safeParse(req.body)
+    if (!body.success) {
+      res.status(400).json({
+        error: 'Imagen no válida.',
+        code: 'PHOTO_INVALID',
+      })
+      return
+    }
+    const parsed = parsePhotoDataUrl(body.data.imageDataUrl)
+    if (!parsed) {
+      res.status(400).json({
+        error: 'Usa una foto JPEG, PNG o WebP de menos de 200 KB.',
+        code: 'PHOTO_INVALID',
+      })
+      return
+    }
+    const existing = await prisma.specialist.findFirst({
+      where: { id: req.params.id, businessId: req.user.businessId },
+    })
+    if (!existing) {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
+    try {
+      const photoUrl = await storeSpecialistPhoto({
+        businessId: req.user.businessId,
+        specialistId: existing.id,
+        photo: parsed,
+        previousUrl: existing.photoUrl,
+      })
+      const updated = await prisma.specialist.update({
+        where: { id: existing.id },
+        data: { photoUrl },
+      })
+      const business = await prisma.business.findUnique({
+        where: { id: req.user.businessId },
+        select: { openingHours: true },
+      })
+      res.json({
+        specialist: {
+          ...publicSpecialist(updated),
+          availability: normalizeAvailabilityTemplate(
+            updated.availability,
+            business?.openingHours ?? DEFAULT_OPENING_HOURS,
+          ),
+        },
+      })
+    } catch (err) {
+      console.error('specialist photo upload failed', err)
+      res.status(503).json({
+        error: 'No se pudo guardar la foto. Inténtalo de nuevo.',
+        code: 'PHOTO_UNAVAILABLE',
+      })
+    }
+  },
+)
+
+app.delete(
+  '/api/business/me/specialists/:id/photo',
+  requireBusiness,
+  async (req, res) => {
+    if (req.user?.role !== 'business') {
+      res.status(403).json({ error: 'Forbidden' })
+      return
+    }
+    if (await blockIfPaused(req, res)) return
+    const existing = await prisma.specialist.findFirst({
+      where: { id: req.params.id, businessId: req.user.businessId },
+    })
+    if (!existing) {
+      res.status(404).json({ error: 'Not found' })
+      return
+    }
+    await deleteStoredSpecialistPhoto(existing.photoUrl)
+    const updated = await prisma.specialist.update({
+      where: { id: existing.id },
+      data: { photoUrl: null },
+    })
+    const business = await prisma.business.findUnique({
+      where: { id: req.user.businessId },
+      select: { openingHours: true },
+    })
+    res.json({
+      specialist: {
+        ...publicSpecialist(updated),
+        availability: normalizeAvailabilityTemplate(
+          updated.availability,
+          business?.openingHours ?? DEFAULT_OPENING_HOURS,
+        ),
+      },
+    })
+  },
+)
+
 /** Owner: business-level availability template (when no specialists). */
 app.get('/api/business/me/availability', requireBusiness, async (req, res) => {
   if (req.user?.role !== 'business') {
@@ -1545,7 +1665,13 @@ app.get('/api/business/:id/availability', async (req, res) => {
     const specialists = await prisma.specialist.findMany({
       where: { businessId: req.params.id, active: true },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-      select: { id: true, name: true, sortOrder: true, active: true },
+      select: {
+        id: true,
+        name: true,
+        sortOrder: true,
+        active: true,
+        photoUrl: true,
+      },
     })
     if (specialists.length > 0 && !specialistId) {
       const business = await prisma.business.findUnique({
@@ -1726,7 +1852,13 @@ app.get('/api/business/:id/specialists', async (req, res) => {
     const specialists = await prisma.specialist.findMany({
       where: { businessId: req.params.id, active: true },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-      select: { id: true, name: true, sortOrder: true, active: true },
+      select: {
+        id: true,
+        name: true,
+        sortOrder: true,
+        active: true,
+        photoUrl: true,
+      },
     })
     res.json({ specialists: specialists.map(publicSpecialist) })
   } catch (err) {

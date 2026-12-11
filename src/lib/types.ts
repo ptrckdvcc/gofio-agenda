@@ -41,6 +41,8 @@ export type Specialist = {
   sortOrder: number
   /** Soft-deactivated specialists do not count toward booking until reactivated. */
   active?: boolean
+  /** Public Blob URL or compact data URL; null/absent = initials fallback. */
+  photoUrl?: string | null
 }
 
 /** Public studio profile — no credentials. */

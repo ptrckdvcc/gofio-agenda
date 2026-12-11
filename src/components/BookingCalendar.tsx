@@ -76,6 +76,7 @@ import type {
   Specialist,
 } from '../lib/types'
 import { BottomSheet } from './BottomSheet'
+import { SpecialistAvatar } from './SpecialistAvatar'
 import { Toast } from './Toast'
 
 type Props = {
@@ -982,15 +983,27 @@ export function BookingCalendar({
           <div className="service-row" role="list">
             {eligibleSpecialists.map((item) => {
               const active = selectedSpecialistId === item.id
+              const avatar = (
+                <SpecialistAvatar
+                  name={item.name}
+                  photoUrl={item.photoUrl}
+                  colorIndex={Math.max(
+                    0,
+                    specialists.findIndex((s) => s.id === item.id),
+                  )}
+                  size="sm"
+                />
+              )
               // Sole eligible specialist: keep selected look, no pointless choice.
               if (specialistChoiceLocked) {
                 return (
                   <span
                     key={item.id}
                     role="listitem"
-                    className="chip is-active"
+                    className="chip chip--person is-active"
                     aria-current="true"
                   >
+                    {avatar}
                     <span className="chip__title">{item.name}</span>
                   </span>
                 )
@@ -1000,7 +1013,7 @@ export function BookingCalendar({
                   key={item.id}
                   type="button"
                   role="listitem"
-                  className={`chip ${active ? 'is-active' : ''}`}
+                  className={`chip chip--person ${active ? 'is-active' : ''}`}
                   disabled={atAppointmentLimit}
                   onClick={() => {
                     setSelectedSpecialistId(item.id)
@@ -1008,6 +1021,7 @@ export function BookingCalendar({
                     setConfirming(false)
                   }}
                 >
+                  {avatar}
                   <span className="chip__title">{item.name}</span>
                 </button>
               )

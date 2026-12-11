@@ -90,6 +90,7 @@ export function SpecialistsAvailabilityPanel({
         id: item.id,
         name: item.name,
         color: specialistColorAt(index),
+        photoUrl: item.photoUrl,
         availability: item.availability,
       })),
     [specialists],

@@ -71,6 +71,7 @@ import { isSpecialistAllowedForType } from '../lib/specialists'
 import { specialistColorAt } from '../lib/specialistColors'
 import type { Appointment, AppointmentType, Specialist } from '../lib/types'
 import { BottomSheet } from './BottomSheet'
+import { SpecialistAvatar } from './SpecialistAvatar'
 import { Toast } from './Toast'
 
 function mergeTimeWindows(windows: TimeWindow[]): TimeWindow[] {
@@ -1093,6 +1094,34 @@ export function OwnerAgendaCalendar({
     return specialists.find((s) => s.id === id)?.name ?? ''
   }
 
+  function specialistById(id: string | null | undefined) {
+    if (!id) return null
+    return specialists.find((s) => s.id === id) ?? null
+  }
+
+  function specialistColorIndex(id: string | null | undefined) {
+    if (!id) return 0
+    const idx = specialists.findIndex((s) => s.id === id)
+    return idx < 0 ? 0 : idx
+  }
+
+  function specialistLabel(id: string | null | undefined, fallback = '') {
+    const item = specialistById(id)
+    const name = item?.name || fallback
+    if (!name) return null
+    return (
+      <span className="specialist-inline">
+        <SpecialistAvatar
+          name={name}
+          photoUrl={item?.photoUrl}
+          colorIndex={specialistColorIndex(id)}
+          size="xs"
+        />
+        <span className="specialist-inline__name">{name}</span>
+      </span>
+    )
+  }
+
   const specialistSheetDirty = Boolean(
     viewing &&
       sheetSpecialistId &&
@@ -1195,10 +1224,11 @@ export function OwnerAgendaCalendar({
         <div className="owner-agenda__legend" aria-label={t('specialists')}>
           {specialists.map((item, index) => (
             <span key={item.id} className="availability-legend__item">
-              <span
-                className="availability-legend__swatch"
-                style={{ background: specialistColorAt(index) }}
-                aria-hidden
+              <SpecialistAvatar
+                name={item.name}
+                photoUrl={item.photoUrl}
+                colorIndex={index}
+                size="xs"
               />
               {item.name}
             </span>
@@ -1319,16 +1349,19 @@ export function OwnerAgendaCalendar({
                     <strong>
                       {formatTimeLabel(apt.time, locale)} · {apt.customerName}
                     </strong>
-                    <span>
+                    <span className="owner-agenda__apt-meta">
                       {translateService(t, apt.service)}
                       {' · '}
                       {formatDurationLabel(
                         apt.durationMinutes || DEFAULT_DURATION_MINUTES,
                         locale,
                       )}
-                      {specialistName(apt.specialistId)
-                        ? ` · ${specialistName(apt.specialistId)}`
-                        : ''}
+                      {specialistName(apt.specialistId) ? (
+                        <>
+                          {' · '}
+                          {specialistLabel(apt.specialistId)}
+                        </>
+                      ) : null}
                     </span>
                   </button>
                   {moving?.id === apt.id ? (
@@ -1383,9 +1416,12 @@ export function OwnerAgendaCalendar({
             <h3>{viewing.customerName}</h3>
             <p className="sheet__when">
               {`${dayLabel(parseDateKey(viewing.date), locale)} · ${formatTimeLabel(viewing.time, locale)}`}
-              {specialistName(viewing.specialistId)
-                ? ` · ${specialistName(viewing.specialistId)}`
-                : ''}
+              {specialistName(viewing.specialistId) ? (
+                <>
+                  {' · '}
+                  {specialistLabel(viewing.specialistId)}
+                </>
+              ) : null}
             </p>
 
             {appointmentTypes.length > 0 ? (
@@ -1491,15 +1527,21 @@ export function OwnerAgendaCalendar({
             </p>
             <section className="type-picker" aria-label={t('pickSpecialist')}>
               <div className="service-row" role="list">
-                {changeSpecialistOptions.map((item) => (
+                {changeSpecialistOptions.map((item, index) => (
                   <button
                     key={item.id}
                     type="button"
                     role="listitem"
-                    className={`chip ${sheetSpecialistId === item.id ? 'is-active' : ''}`}
+                    className={`chip chip--person ${sheetSpecialistId === item.id ? 'is-active' : ''}`}
                     disabled={busy}
                     onClick={() => setSheetSpecialistId(item.id)}
                   >
+                    <SpecialistAvatar
+                      name={item.name}
+                      photoUrl={item.photoUrl}
+                      colorIndex={index}
+                      size="sm"
+                    />
                     <span className="chip__title">{item.name}</span>
                   </button>
                 ))}
@@ -1643,7 +1685,7 @@ export function OwnerAgendaCalendar({
                       key={item.id}
                       type="button"
                       role="listitem"
-                      className={`chip ${
+                      className={`chip chip--person ${
                         pendingCreate.specialistId === item.id
                           ? 'is-active'
                           : ''
@@ -1663,6 +1705,12 @@ export function OwnerAgendaCalendar({
                         )
                       }
                     >
+                      <SpecialistAvatar
+                        name={item.name}
+                        photoUrl={item.photoUrl}
+                        colorIndex={specialistColorIndex(item.id)}
+                        size="sm"
+                      />
                       <span className="chip__title">{item.name}</span>
                     </button>
                   ))}

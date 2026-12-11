@@ -2012,6 +2012,93 @@ a.eyebrow--link:focus-visible {
   flex: 0 0 auto;
 }
 
+.specialist-row__actions {
+  flex-wrap: wrap;
+}
+
+.specialist-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  overflow: hidden;
+  color: #fff;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--brand);
+  vertical-align: middle;
+}
+
+.specialist-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.specialist-avatar__initials {
+  font-size: 0.62em;
+  letter-spacing: 0.02em;
+}
+
+.specialist-avatar--xs {
+  width: 16px;
+  height: 16px;
+  font-size: 0.62rem;
+}
+
+.specialist-avatar--sm {
+  width: 20px;
+  height: 20px;
+  font-size: 0.68rem;
+}
+
+.specialist-avatar--md {
+  width: 32px;
+  height: 32px;
+  font-size: 0.82rem;
+}
+
+.chip--person {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 8px 8px;
+}
+
+.chip--person .chip__title {
+  min-width: 0;
+}
+
+.specialist-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.specialist-inline__name {
+  min-width: 0;
+}
+
+.apt-list .specialist-inline {
+  margin-left: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .availability-legend {
   display: flex;
   flex-wrap: wrap;
