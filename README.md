@@ -64,8 +64,8 @@ npm run dev
 ```
 
 - Landing: `http://127.0.0.1:5173/`
-- Owner app: `http://127.0.0.1:5173/app/`
-- Customer booking: `http://127.0.0.1:5173/reserva/studio-teal`
+- App home (anon customer calendar + owner login link): `http://127.0.0.1:5173/app/`
+- Customer booking (Studio Teal): `http://127.0.0.1:5173/reserva/studio-teal`
 - API: `http://127.0.0.1:3001`
 
 Or serve the built UI from the API on one port:

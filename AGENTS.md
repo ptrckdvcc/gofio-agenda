@@ -20,7 +20,7 @@ File di regole condivise per Cursor agents e Build Lead.
 
 - L'app è mobile first; su desktop si mostra identica in colonna centrata, mai schermate di blocco
 - `/` — Marketing landing (Fase 1, Spanish default + ES/EN switcher in top `site-header` nav, shares `agenda.locale` with the app); `<meta name="robots" content="noindex">` until public launch
-- `/app/` — owner login + agenda (Vite `base` `/app/`, entry `app/index.html`)
+- `/app/` — anonymous Studio Teal customer calendar (booking-first; owner login via bottom «¿Eres el negocio? Entrar»). Vite `base` `/app/`, entry `app/index.html`. Logged-in owners land on their agenda after sign-in.
 - `/registro` — multi-step Spanish self-service trial signup (SPA → `app/index.html`); legacy `/app/?signup=1` redirects here
 - `/reserva/:slug` — customer booking for that business (`GET /api/business/by-slug/:slug`)
 - `/demo`, `/demo/negocio`, `/demo/cliente` — Fisioterapia Alisio interactive sandbox (Fase 2): landing CTAs go to **`/demo` chooser** («Probar como cliente» / «Probar como negocio»); dual-frame only via `/demo?split=1`. `POST /api/demo/start` + `/api/demo/session`; JWT ticket 24h in URL hash + `sessionStorage` (`agenda.demoTicket`) so landing → `/demo` → role routes reuse the same sandbox in one browser; session token in memory only (never localStorage)

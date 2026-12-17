@@ -9,7 +9,6 @@ import {
 } from '../lib/api'
 import { assetUrl } from '../lib/assets'
 import { useLocale } from '../lib/i18n'
-import { ownerAppPath } from '../lib/routes'
 import {
   getPasswordResetWhatsAppUrl,
   isValidOwnerPhone,
@@ -75,7 +74,13 @@ export function Login({
 
   function openBusinessLogin() {
     if (!allowModeSwitch) return
-    window.location.assign(ownerAppPath())
+    setMode('business')
+    setError('')
+    setPhone('')
+    setPassword('')
+    setOtpStep(false)
+    setOtpCode('')
+    setDevCode('')
   }
 
   function backToCustomer() {
