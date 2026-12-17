@@ -95,10 +95,11 @@ async function assertOverlaysStayPinned(page: Page, label: string) {
     const sheetBox = sheet.getBoundingClientRect()
     const shellBox = shell.getBoundingClientRect()
     return {
-      langBottom: langBox.bottom,
+      langTop: langBox.top,
       langRight: langBox.right,
       sheetBottom: sheetBox.bottom,
       shellBottom: shellBox.bottom,
+      shellTop: shellBox.top,
       scrollTop: scroll.scrollTop,
     }
   })
@@ -121,10 +122,11 @@ async function assertOverlaysStayPinned(page: Page, label: string) {
     const shellBox = shell.getBoundingClientRect()
     const portal = document.getElementById('app-portal')
     return {
-      langBottom: langBox.bottom,
+      langTop: langBox.top,
       langRight: langBox.right,
       sheetBottom: sheetBox.bottom,
       shellBottom: shellBox.bottom,
+      shellTop: shellBox.top,
       scrollTop: scroll.scrollTop,
       portalOutsideScroll: Boolean(
         portal && scroll && !scroll.contains(portal) && shell.contains(portal),
@@ -137,8 +139,12 @@ async function assertOverlaysStayPinned(page: Page, label: string) {
 
   assert(after.scrollTop >= 400, `${label}: column did not scroll`)
   assert(
-    Math.abs(after.langBottom - before.langBottom) < 3,
-    `${label}: language picker moved after scroll (${before.langBottom} → ${after.langBottom})`,
+    Math.abs(after.langTop - before.langTop) < 3,
+    `${label}: language picker moved after scroll (${before.langTop} → ${after.langTop})`,
+  )
+  assert(
+    after.langTop >= after.shellTop - 2 && after.langTop <= after.shellTop + 56,
+    `${label}: language picker should sit near column top (lang ${after.langTop}, shell ${after.shellTop})`,
   )
   assert(
     Math.abs(after.langRight - before.langRight) < 3,

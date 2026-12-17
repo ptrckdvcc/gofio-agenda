@@ -3,6 +3,7 @@ import { BookingCalendar } from './components/BookingCalendar'
 import { BusinessHome } from './components/BusinessHome'
 import { BusinessSettings } from './components/BusinessSettings'
 import { DemoBanner } from './components/DemoBanner'
+import { DemoChooser } from './components/DemoChooser'
 import { DemoSplitView } from './components/DemoSplitView'
 import { Login } from './components/Login'
 import { Onboarding } from './components/Onboarding'
@@ -23,9 +24,9 @@ import {
   clearTicketStorage,
   getDemoMemoryBusiness,
   getDemoTicket,
-  isEmbeddedFrame,
   readTicketFromHash,
   readTicketFromStorage,
+  wantsDemoSplit,
   writeTicketHash,
 } from './lib/demoAuth'
 import { LanguageSwitcher, useLocale } from './lib/i18n'
@@ -73,31 +74,11 @@ function DemoStub({ title, body }: { title: string; body: string }) {
   )
 }
 
-function usePreferDesktopSplit(routeKind: string) {
-  const [prefer, setPrefer] = useState(() => {
-    if (typeof window === 'undefined') return false
-    if (isEmbeddedFrame()) return false
-    return window.matchMedia('(min-width: 860px)').matches
-  })
-  useEffect(() => {
-    if (isEmbeddedFrame()) {
-      setPrefer(false)
-      return
-    }
-    const mq = window.matchMedia('(min-width: 860px)')
-    const update = () => setPrefer(mq.matches)
-    update()
-    mq.addEventListener?.('change', update)
-    return () => mq.removeEventListener?.('change', update)
-  }, [routeKind])
-  return prefer
-}
-
 export default function App() {
   const route = parseAppRoute()
   const routeSlug = route.kind === 'reserva' ? route.slug : ''
   const { t } = useLocale()
-  const preferDesktopSplit = usePreferDesktopSplit(route.kind)
+  const showDemoSplit = route.kind === 'demo' && wantsDemoSplit()
   const [ready, setReady] = useState(false)
   const [view, setView] = useState<View>('login')
   const [session, setLocalSession] = useState<Session | null>(null)
@@ -140,11 +121,6 @@ export default function App() {
       }
 
       if (route.kind === 'demo-negocio' || route.kind === 'demo-cliente') {
-        // Desktop (not iframe): host side-by-side phones instead of single pane.
-        if (preferDesktopSplit) {
-          if (!cancelled) setReady(true)
-          return
-        }
         try {
           const role =
             route.kind === 'demo-negocio' ? 'business' : 'customer'
@@ -276,7 +252,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [route.kind, routeSlug, preferDesktopSplit, t])
+  }, [route.kind, routeSlug, t])
 
   function logout() {
     clearAuth()
@@ -312,14 +288,9 @@ export default function App() {
     setView('customer')
   }
 
-  const isDemoRoute =
-    route.kind === 'demo' ||
-    route.kind === 'demo-negocio' ||
-    route.kind === 'demo-cliente'
-
   if (!ready) {
     return (
-      <AppShell wide={isDemoRoute && preferDesktopSplit}>
+      <AppShell wide={showDemoSplit}>
         <main className="screen splash">
           <img
             src={assetUrl('gofio-logo.png')}
@@ -332,14 +303,19 @@ export default function App() {
     )
   }
 
-  if (
-    route.kind === 'demo' ||
-    ((route.kind === 'demo-negocio' || route.kind === 'demo-cliente') &&
-      preferDesktopSplit)
-  ) {
+  if (route.kind === 'demo' && showDemoSplit) {
     return (
       <AppShell wide>
         <DemoSplitView />
+        <LanguageSwitcher />
+      </AppShell>
+    )
+  }
+
+  if (route.kind === 'demo') {
+    return (
+      <AppShell>
+        <DemoChooser />
         <LanguageSwitcher />
       </AppShell>
     )

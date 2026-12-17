@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>agenda — citas online con recordatorios WhatsApp para tu negocio</title>
+    <title>gofio agenda — citas online con recordatorios WhatsApp para tu negocio</title>
     <meta
       name="description"
       content="Agenda online para fisioterapeutas, estética, peluquerías, nutricionistas y más. Tus clientes reservan solos; recordatorios por WhatsApp y SMS. 29 €/mes. Prueba 30 días gratis."
@@ -13,7 +13,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="es_ES" />
     <meta property="og:url" content="https://gofio-agenda.vercel.app/" />
-    <meta property="og:title" content="agenda — Tu agenda llena. Tu teléfono en silencio." />
+    <meta property="og:title" content="gofio agenda — Tu agenda llena. Tu teléfono en silencio." />
     <meta
       property="og:description"
       content="Reserva online y recordatorios WhatsApp/SMS para negocios de citas. Hasta 5 profesionales. 29 €/mes."
@@ -22,7 +22,7 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="agenda — Tu agenda llena. Tu teléfono en silencio." />
+    <meta name="twitter:title" content="gofio agenda — Tu agenda llena. Tu teléfono en silencio." />
     <meta
       name="twitter:description"
       content="Reserva online y recordatorios WhatsApp/SMS para negocios de citas."
@@ -36,7 +36,7 @@
       {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
-        "name": "agenda",
+        "name": "gofio agenda",
         "applicationCategory": "BusinessApplication",
         "operatingSystem": "Web",
         "inLanguage": "es",
@@ -73,7 +73,7 @@
             "name": "¿Funciona para mi profesión?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Sí. agenda está pensada para negocios de citas con 1 a 5 profesionales: fisioterapia, osteopatía, podología, nutrición, estética, peluquerías y barberías, entrenadores personales, psicología y oficios similares."
+              "text": "Sí. gofio agenda está pensada para negocios de citas con 1 a 5 profesionales: fisioterapia, osteopatía, podología, nutrición, estética, peluquerías y barberías, entrenadores personales, psicología y oficios similares."
             }
           },
           {
@@ -105,34 +105,62 @@
     </script>
   </head>
   <body>
-    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <a class="skip-link" href="#contenido" data-i18n="skip">Saltar al contenido</a>
 
     <header class="site-header">
       <div class="wrap nav" data-nav>
         <a class="nav__brand" href="/">
           <img src="/gofio-logo.png" alt="" width="36" height="36" />
-          <span>agenda</span>
+          <span class="nav__brand-product">gofio agenda</span>
         </a>
-        <button
-          class="nav__toggle"
-          type="button"
-          data-nav-toggle
-          aria-expanded="false"
-          aria-controls="nav-menu"
-          aria-label="Abrir menú"
-        >
-          ☰
-        </button>
-        <ul class="nav__links" id="nav-menu">
-          <li><a href="#funciones">Funciones</a></li>
-          <li><a href="#demo">Demo</a></li>
-          <li><a href="#precio">Precio</a></li>
-          <li><a href="#preguntas">Preguntas</a></li>
-          <li class="nav__cta">
-            <a class="btn btn--primary" href="/registro">Prueba 30 días gratis</a>
-          </li>
-        </ul>
-        <a class="btn btn--primary nav__cta" href="/registro">Prueba 30 días gratis</a>
+        <nav class="nav__panel" id="nav-menu" aria-label="Principal" data-i18n-aria="navMain">
+          <ul class="nav__links">
+            <li><a href="#funciones" data-i18n="navFeatures">Funciones</a></li>
+            <li><a href="#como-funciona" data-i18n="navHow">Cómo funciona</a></li>
+            <li><a href="#precio" data-i18n="navPrice">Precio</a></li>
+            <li><a href="#preguntas" data-i18n="navFaq">Preguntas</a></li>
+          </ul>
+          <div class="nav__panel-actions">
+            <a class="nav__demo" href="/demo" data-i18n="navDemo">Demo</a>
+          </div>
+        </nav>
+        <div class="nav__actions">
+          <a class="nav__demo nav__bar-only" href="/demo" data-i18n="navDemo">Demo</a>
+          <div
+            class="landing-lang"
+            data-landing-lang
+            role="group"
+            aria-label="Idioma"
+          >
+            <button
+              type="button"
+              class="landing-lang__btn is-active"
+              data-landing-lang-set="es"
+              aria-pressed="true"
+            >
+              ES
+            </button>
+            <button
+              type="button"
+              class="landing-lang__btn"
+              data-landing-lang-set="en"
+              aria-pressed="false"
+            >
+              EN
+            </button>
+          </div>
+          <button
+            class="nav__toggle"
+            type="button"
+            data-nav-toggle
+            aria-expanded="false"
+            aria-controls="nav-menu"
+            aria-label="Abrir menú"
+            data-i18n-aria="navMenu"
+          >
+            <span class="nav__toggle-icon" aria-hidden="true"></span>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -140,21 +168,29 @@
       <section class="hero">
         <div class="wrap hero__grid">
           <div>
-            <p class="eyebrow">Para negocios de citas</p>
-            <h1>Tu agenda llena. Tu teléfono en silencio.</h1>
-            <p class="lead">
+            <p class="eyebrow" data-i18n="heroEyebrow">Para negocios de citas</p>
+            <h1>
+              <span data-i18n="heroTitleLine1">Tu agenda llena.</span><br />
+              <span data-i18n="heroTitleLine2">Tu teléfono en silencio.</span>
+            </h1>
+            <p class="lead" data-i18n="heroLead">
               Reserva online para fisioterapeutas, centros de estética, peluquerías,
               nutricionistas y más. Tus clientes eligen hueco; tú trabajas. Recordatorios
               por WhatsApp y SMS para reducir ausencias.
             </p>
             <div class="btn-row">
-              <a class="btn btn--primary" href="/registro">Prueba 30 días gratis</a>
-              <a class="btn btn--ghost" href="#funciones">Ver cómo funciona</a>
+              <a class="btn btn--primary" href="/registro" data-i18n="heroCta">Prueba 30 días gratis</a>
+              <a class="btn btn--ghost" href="#como-funciona" data-i18n="heroSecondary">Ver cómo funciona</a>
             </div>
-            <p class="fine">Prueba 30 días gratis · Sin tarjeta · Sin permanencia</p>
+            <p class="fine fine--parts">
+              <span data-i18n="heroFineTrial">Prueba 30 días gratis</span>
+              <span class="fine__sep" aria-hidden="true">·</span>
+              <span data-i18n="heroFineCard">Sin tarjeta</span>
+              <span class="fine__sep" aria-hidden="true">·</span>
+              <span data-i18n="heroFineLock">Sin permanencia</span>
+            </p>
           </div>
           <div class="phone" aria-hidden="true">
-            <div class="phone__notch"></div>
             <div class="phone__screen">
               <img
                 src="/landing/feature-booking.webp"
@@ -171,60 +207,150 @@
       <section class="section section--alt" id="te-suena" aria-labelledby="te-suena-title">
         <div class="wrap">
           <div class="section__head">
-            <h2 id="te-suena-title">¿Te suena?</h2>
-            <p>El día a día de quien vive de las citas — sin dramatizar, con hechos.</p>
-          </div>
-          <div class="pain-grid">
-            <article class="card">
-              <h3>El teléfono suena mientras atiendes</h3>
-              <p>Cada llamada para «¿tienen hueco?» te saca del trabajo que sí facturas.</p>
-            </article>
-            <article class="card">
-              <h3>Huecos vacíos por no-shows</h3>
-              <p>Una ausencia sin avisar es dinero y tiempo que no vuelven.</p>
-            </article>
-            <article class="card">
-              <h3>WhatsApp infinito</h3>
-              <p>Confirmar, reprogramar y recordar a mano no escala cuando creces.</p>
-            </article>
-            <article class="card">
-              <h3>Agenda de papel o Excel</h3>
-              <p>Sirve hasta que hay dos profesionales, vacaciones o un error de lápiz.</p>
-            </article>
+            <h2 id="te-suena-title" data-i18n="painTitle">¿Te suena?</h2>
+            <p data-i18n="painLead">El día a día de quien vive de las citas — sin dramatizar, con hechos.</p>
           </div>
         </div>
+          <div
+            class="pain-carousel"
+            data-pain-carousel
+            aria-roledescription="carrusel"
+            data-i18n-roledescription="painCarouselRole"
+            aria-label="Situaciones del día a día"
+            data-i18n-aria="painCarouselAria"
+          >
+            <div class="pain-carousel__track" data-pain-track tabindex="0">
+              <article class="pain-slide card" data-pain-slide="1" aria-label="1 de 4">
+                <div class="pain-slide__media">
+                <img
+                  class="pain-slide__img"
+                  src="/landing/pain-telefono.webp"
+                  alt="Ilustración de una llamada interrumpiendo el trabajo"
+                  data-i18n-alt="pain1Alt"
+                  width="390"
+                  height="844"
+                  loading="eager"
+                />
+                </div>
+                <div class="pain-slide__copy">
+                  <h3 data-i18n="pain1Title">El teléfono suena mientras atiendes</h3>
+                  <p data-i18n="pain1Body">
+                    Cada llamada para «¿tienen hueco?» te saca del trabajo que sí
+                    facturas. Entre sesión y sesión acabas negociando horarios en vez
+                    de atender. Al final del día has facturado menos y contestado más.
+                  </p>
+                </div>
+              </article>
+              <article class="pain-slide card" data-pain-slide="2" aria-label="2 de 4">
+                <div class="pain-slide__media">
+                <img
+                  class="pain-slide__img"
+                  src="/landing/pain-noshows.webp"
+                  alt="Ilustración de un hueco vacío por no-show"
+                  data-i18n-alt="pain2Alt"
+                  width="390"
+                  height="844"
+                  loading="lazy"
+                />
+                </div>
+                <div class="pain-slide__copy">
+                  <h3 data-i18n="pain2Title">Huecos vacíos por no-shows</h3>
+                  <p data-i18n="pain2Body">
+                    Una ausencia sin avisar es dinero y tiempo que no vuelven. Ese
+                    hueco ya no se rellena a última hora y el profesional se queda
+                    esperando. Sin un recordatorio automático, las ausencias se cuelan
+                    en la agenda cada semana.
+                  </p>
+                </div>
+              </article>
+              <article class="pain-slide card" data-pain-slide="3" aria-label="3 de 4">
+                <div class="pain-slide__media">
+                <img
+                  class="pain-slide__img"
+                  src="/landing/pain-whatsapp.webp"
+                  alt="Ilustración de un chat de WhatsApp interminable"
+                  data-i18n-alt="pain3Alt"
+                  width="390"
+                  height="844"
+                  loading="lazy"
+                />
+                </div>
+                <div class="pain-slide__copy">
+                  <h3 data-i18n="pain3Title">WhatsApp infinito</h3>
+                  <p data-i18n="pain3Body">
+                    Confirmar, reprogramar y recordar a mano no escala cuando creces.
+                    Los hilos se mezclan con mensajes personales y es fácil perder una
+                    confirmación. Cuando el equipo crece, el chat deja de ser una
+                    agenda fiable.
+                  </p>
+                </div>
+              </article>
+              <article class="pain-slide card" data-pain-slide="4" aria-label="4 de 4">
+                <div class="pain-slide__media">
+                <img
+                  class="pain-slide__img"
+                  src="/landing/pain-gcal.webp"
+                  alt="Ilustración de Google Calendar y WhatsApp desincronizados"
+                  data-i18n-alt="pain4Alt"
+                  width="390"
+                  height="844"
+                  loading="lazy"
+                />
+                </div>
+                <div class="pain-slide__copy">
+                  <h3 data-i18n="pain4Title">Google Calendar no basta</h3>
+                  <p data-i18n="pain4Body">
+                    Gestionar Calendar por un lado y WhatsApp por otro invita a
+                    dobles reservas y huecos fantasma. Cada cambio hay que repetirlo
+                    en dos sitios — y alguien se entera tarde. No es una agenda de
+                    citas: es un calendario genérico que no cierra el círculo contigo
+                    y tu cliente.
+                  </p>
+                </div>
+              </article>
+            </div>
+            <div class="pain-carousel__footer">
+              <div
+                class="pain-carousel__dots"
+                data-pain-dots
+                role="tablist"
+                aria-label="Casos"
+                data-i18n-aria="painDotsAria"
+              ></div>
+            </div>
+          </div>
       </section>
 
       <section class="section" id="calculadora" aria-labelledby="calc-title">
         <div class="wrap">
           <div class="section__head">
-            <h2 id="calc-title">Cuánto pierdes al mes</h2>
-            <p>Una estimación orientativa a partir de ausencias y tiempo en el teléfono.</p>
+            <h2 id="calc-title" data-i18n="calcTitle">Cuánto pierdes al mes</h2>
+            <p data-i18n="calcLead">Una estimación orientativa a partir de ausencias y tiempo en el teléfono.</p>
           </div>
           <div class="calc" data-calc>
             <div class="calc__fields card">
               <div class="field">
-                <label for="calc-noshows">Ausencias sin avisar / mes</label>
+                <label for="calc-noshows" data-i18n="calcNoshows">Ausencias sin avisar / mes</label>
                 <input id="calc-noshows" type="number" min="0" step="1" value="4" />
               </div>
               <div class="field">
-                <label for="calc-price">Precio medio de una cita (€)</label>
+                <label for="calc-price" data-i18n="calcPrice">Precio medio de una cita (€)</label>
                 <input id="calc-price" type="number" min="0" step="1" value="45" />
               </div>
               <div class="field">
-                <label for="calc-hours">Horas al mes gestionando citas a mano</label>
+                <label for="calc-hours" data-i18n="calcHours">Horas al mes gestionando citas a mano</label>
                 <input id="calc-hours" type="number" min="0" step="0.5" value="8" />
               </div>
               <div class="field">
-                <label for="calc-hourly">Valor de tu hora de trabajo (€)</label>
+                <label for="calc-hourly" data-i18n="calcHourly">Valor de tu hora de trabajo (€)</label>
                 <input id="calc-hourly" type="number" min="0" step="1" value="40" />
               </div>
             </div>
             <div class="calc__result">
-              <p class="eyebrow">Estimación</p>
-              <p>Podrías estar dejando escapar</p>
+              <p class="eyebrow" data-i18n="calcEyebrow">Estimación</p>
+              <p data-i18n="calcCouldLose">Podrías estar dejando escapar</p>
               <strong data-calc-result>—</strong>
-              <p class="calc__notice">
+              <p class="calc__notice" data-i18n="calcNotice">
                 Aviso: es una estimación educativa, no un cálculo financiero ni una
                 promesa de ahorro. Úsala solo para pensar en tu caso.
               </p>
@@ -236,47 +362,151 @@
       <section class="section section--alt" id="para-tu-negocio" aria-labelledby="prof-title">
         <div class="wrap">
           <div class="section__head">
-            <h2 id="prof-title">Para tu negocio</h2>
-            <p>
+            <h2 id="prof-title" data-i18n="profTitle">Para tu negocio</h2>
+            <p data-i18n="profLead">
               Pensado para equipos pequeños (1–5 profesionales). La demo pública será de
               fisioterapia; el producto no es solo para fisioterapeutas.
             </p>
           </div>
           <div class="prof-grid">
-            <article class="card">
-              <h3>Fisioterapia</h3>
-              <p>Tipos de cita, especialistas y huecos que el paciente reserva solo.</p>
+            <article class="card prof-card">
+              <div class="prof-card__media">
+                <img
+                  class="prof-card__img"
+                  src="/landing/prof-fisio.webp"
+                  alt="Ilustración de fisioterapia"
+                  data-i18n-alt="prof1Alt"
+                  width="640"
+                  height="400"
+                  loading="lazy"
+                />
+              </div>
+              <div class="prof-card__copy">
+                <h3 data-i18n="prof1Title">Fisioterapia</h3>
+                <p data-i18n="prof1Body">Tipos de cita, especialistas y huecos que el paciente reserva solo.</p>
+              </div>
             </article>
-            <article class="card">
-              <h3>Osteopatía</h3>
-              <p>Sesiones largas, recordatorios claros y menos idas y venidas por chat.</p>
+            <article class="card prof-card">
+              <div class="prof-card__media">
+                <img
+                  class="prof-card__img"
+                  src="/landing/prof-osteo.webp"
+                  alt="Ilustración de osteopatía"
+                  data-i18n-alt="prof2Alt"
+                  width="640"
+                  height="400"
+                  loading="lazy"
+                />
+              </div>
+              <div class="prof-card__copy">
+                <h3 data-i18n="prof2Title">Osteopatía</h3>
+                <p data-i18n="prof2Body">Sesiones largas, recordatorios claros y menos idas y venidas por chat.</p>
+              </div>
             </article>
-            <article class="card">
-              <h3>Podología</h3>
-              <p>Agenda por profesional y control de huecos sin llamar entre pacientes.</p>
+            <article class="card prof-card">
+              <div class="prof-card__media">
+                <img
+                  class="prof-card__img"
+                  src="/landing/prof-podo.webp"
+                  alt="Ilustración de podología"
+                  data-i18n-alt="prof3Alt"
+                  width="640"
+                  height="400"
+                  loading="lazy"
+                />
+              </div>
+              <div class="prof-card__copy">
+                <h3 data-i18n="prof3Title">Podología</h3>
+                <p data-i18n="prof3Body">Agenda por profesional y control de huecos sin llamar entre pacientes.</p>
+              </div>
             </article>
-            <article class="card">
-              <h3>Nutrición</h3>
-              <p>Seguimientos y primeras visitas con duración distinta, bien visibles.</p>
+            <article class="card prof-card">
+              <div class="prof-card__media">
+                <img
+                  class="prof-card__img"
+                  src="/landing/prof-nutri.webp"
+                  alt="Ilustración de nutrición"
+                  data-i18n-alt="prof4Alt"
+                  width="640"
+                  height="400"
+                  loading="lazy"
+                />
+              </div>
+              <div class="prof-card__copy">
+                <h3 data-i18n="prof4Title">Nutrición</h3>
+                <p data-i18n="prof4Body">Seguimientos y primeras visitas con duración distinta, bien visibles.</p>
+              </div>
             </article>
-            <article class="card">
-              <h3>Centros de estética</h3>
-              <p>Varios tratamientos y profesionales en una sola agenda compartida.</p>
+            <article class="card prof-card">
+              <div class="prof-card__media">
+                <img
+                  class="prof-card__img"
+                  src="/landing/prof-estetica.webp"
+                  alt="Ilustración de centros de estética"
+                  data-i18n-alt="prof5Alt"
+                  width="640"
+                  height="400"
+                  loading="lazy"
+                />
+              </div>
+              <div class="prof-card__copy">
+                <h3 data-i18n="prof5Title">Centros de estética</h3>
+                <p data-i18n="prof5Body">Varios tratamientos y profesionales en una sola agenda compartida.</p>
+              </div>
             </article>
-            <article class="card">
-              <h3>Peluquerías y barberías</h3>
-              <p>Reserva online que respeta tu cadencia de huecos y tu equipo.</p>
+            <article class="card prof-card">
+              <div class="prof-card__media">
+                <img
+                  class="prof-card__img"
+                  src="/landing/prof-pelo.webp"
+                  alt="Ilustración de peluquerías y barberías"
+                  data-i18n-alt="prof6Alt"
+                  width="640"
+                  height="400"
+                  loading="lazy"
+                />
+              </div>
+              <div class="prof-card__copy">
+                <h3 data-i18n="prof6Title">Peluquerías y barberías</h3>
+                <p data-i18n="prof6Body">Reserva online que respeta tu cadencia de huecos y tu equipo.</p>
+              </div>
             </article>
-            <article class="card">
-              <h3>Entrenadores personales</h3>
-              <p>Sesiones 1:1 sin perder la mañana confirmando por WhatsApp.</p>
+            <article class="card prof-card">
+              <div class="prof-card__media">
+                <img
+                  class="prof-card__img"
+                  src="/landing/prof-entreno.webp"
+                  alt="Ilustración de entrenadores personales"
+                  data-i18n-alt="prof7Alt"
+                  width="640"
+                  height="400"
+                  loading="lazy"
+                />
+              </div>
+              <div class="prof-card__copy">
+                <h3 data-i18n="prof7Title">Entrenadores personales</h3>
+                <p data-i18n="prof7Body">Sesiones 1:1 sin perder la mañana confirmando por WhatsApp.</p>
+              </div>
             </article>
-            <article class="card">
-              <h3>Psicología</h3>
-              <p>
-                Tus pacientes reservan y reciben su recordatorio sin que tengas que
-                interrumpir una sesión.
-              </p>
+            <article class="card prof-card">
+              <div class="prof-card__media">
+                <img
+                  class="prof-card__img"
+                  src="/landing/prof-psico.webp"
+                  alt="Ilustración de psicología"
+                  data-i18n-alt="prof8Alt"
+                  width="640"
+                  height="400"
+                  loading="lazy"
+                />
+              </div>
+              <div class="prof-card__copy">
+                <h3 data-i18n="prof8Title">Psicología</h3>
+                <p data-i18n="prof8Body">
+                  Tus pacientes reservan y reciben su recordatorio sin que tengas que
+                  interrumpir una sesión.
+                </p>
+              </div>
             </article>
           </div>
         </div>
@@ -285,51 +515,124 @@
       <section class="section" id="como-funciona" aria-labelledby="steps-title">
         <div class="wrap">
           <div class="section__head">
-            <h2 id="steps-title">Cómo funciona</h2>
-            <p>Cuatro pasos. Sin instalar apps raras en el móvil de tus clientes.</p>
+            <h2 id="steps-title" data-i18n="stepsTitle">Cómo funciona</h2>
+            <p data-i18n="stepsLead">Cuatro pasos. Sin instalar apps raras en el móvil de tus clientes.</p>
           </div>
-          <div class="steps">
-            <article class="card step">
-              <h3>Configuras tu negocio</h3>
-              <p>Horarios, profesionales, tipos de cita y precio base.</p>
-            </article>
-            <article class="card step">
-              <h3>Compartes tu enlace</h3>
-              <p>Un enlace de reserva por estudio: /reserva/tu-negocio.</p>
-            </article>
-            <article class="card step">
-              <h3>Ellos eligen hueco</h3>
-              <p>Ven disponibilidad real y confirman en el móvil.</p>
-            </article>
-            <article class="card step">
-              <h3>Reciben el recordatorio</h3>
-              <p>WhatsApp o SMS antes de la cita para llegar — o cancelar a tiempo.</p>
-            </article>
-          </div>
+          <ol class="steps">
+            <li class="step">
+              <article class="step__card">
+                <div class="step__media">
+                  <img
+                  class="step__img"
+                  src="/landing/step-config.webp"
+                  alt="Configuración de horarios, equipo y tipos de cita"
+                  data-i18n-alt="step1Alt"
+                  width="390"
+                  height="844"
+                  loading="lazy"
+                />
+                </div>
+                <div class="step__copy">
+                  <h3 data-i18n="step1Title">Configuras tu negocio</h3>
+                  <p data-i18n="step1Body">Horarios, profesionales, tipos de cita y precio base.</p>
+                </div>
+              </article>
+              <div class="step__arrow" aria-hidden="true">
+                <span class="step__arrow-line"></span>
+                <span class="step__arrow-head">↓</span>
+              </div>
+            </li>
+            <li class="step">
+              <article class="step__card">
+                <div class="step__media">
+                  <img
+                  class="step__img"
+                  src="/landing/step-enlace.webp"
+                  alt="Enlace de reserva y código QR para compartir"
+                  data-i18n-alt="step2Alt"
+                  width="390"
+                  height="844"
+                  loading="lazy"
+                />
+                </div>
+                <div class="step__copy">
+                  <h3 data-i18n="step2Title">Compartes tu enlace</h3>
+                  <p data-i18n="step2Body">Un enlace de reserva por estudio: /reserva/tu-negocio.</p>
+                </div>
+              </article>
+              <div class="step__arrow" aria-hidden="true">
+                <span class="step__arrow-line"></span>
+                <span class="step__arrow-head">↓</span>
+              </div>
+            </li>
+            <li class="step">
+              <article class="step__card">
+                <div class="step__media">
+                  <img
+                  class="step__img"
+                  src="/landing/step-hueco.webp"
+                  alt="Cliente eligiendo día y hora en el móvil"
+                  data-i18n-alt="step3Alt"
+                  width="390"
+                  height="844"
+                  loading="lazy"
+                />
+                </div>
+                <div class="step__copy">
+                  <h3 data-i18n="step3Title">Ellos eligen hueco</h3>
+                  <p data-i18n="step3Body">Ven disponibilidad real y confirman en el móvil.</p>
+                </div>
+              </article>
+              <div class="step__arrow" aria-hidden="true">
+                <span class="step__arrow-line"></span>
+                <span class="step__arrow-head">↓</span>
+              </div>
+            </li>
+            <li class="step">
+              <article class="step__card">
+                <div class="step__media">
+                  <img
+                  class="step__img"
+                  src="/landing/step-agenda.webp"
+                  alt="Agenda del negocio con la cita confirmada"
+                  data-i18n-alt="step4Alt"
+                  width="390"
+                  height="844"
+                  loading="lazy"
+                />
+                </div>
+                <div class="step__copy">
+                  <h3 data-i18n="step4Title">Lo ves en tu agenda</h3>
+                  <p data-i18n="step4Body">La cita aparece en el día: huecos, cambios y equipo en un solo sitio.</p>
+                </div>
+              </article>
+            </li>
+          </ol>
         </div>
       </section>
 
       <section class="section section--alt" id="funciones" aria-labelledby="features-title">
         <div class="wrap">
           <div class="section__head">
-            <h2 id="features-title">Todo lo que necesitas, sin ruido</h2>
-            <p>Una función por bloque. Prueba también la demo interactiva de Alisio.</p>
+            <h2 id="features-title" data-i18n="featuresTitle">Todo lo que necesitas, sin ruido</h2>
+            <p data-i18n="featuresLead">Una función por bloque. Prueba también la demo interactiva de Alisio.</p>
           </div>
 
           <article class="feature">
             <div class="feature__copy">
-              <h3>Reserva online clara</h3>
-              <p>
-                El cliente ve días y horas disponibles según tu cadencia. Tú dejas de
-                negociar huecos mensaje a mensaje.
+              <h3 data-i18n="feature1Title">Reserva online clara</h3>
+              <p data-i18n="feature1Body">
+                El cliente elige día en el calendario, el servicio, el profesional y un
+                hueco libre según tu cadencia. Confirma en el móvil — tú dejas de negociar
+                horarios mensaje a mensaje.
               </p>
             </div>
             <div class="phone">
-              <div class="phone__notch"></div>
-              <div class="phone__screen">
+                <div class="phone__screen">
                 <img
                   src="/landing/feature-booking.webp"
                   alt="Pantalla de reserva online en el móvil"
+                  data-i18n-alt="feature1Alt"
                   width="390"
                   height="844"
                   loading="lazy"
@@ -340,18 +643,19 @@
 
           <article class="feature feature--flip">
             <div class="feature__copy">
-              <h3>Agenda del negocio</h3>
-              <p>
-                Vista del día para el dueño: citas, huecos libres y cambios sin pelearte
-                con una hoja de cálculo.
+              <h3 data-i18n="feature2Title">Agenda del negocio</h3>
+              <p data-i18n="feature2Body">
+                Ves el día completo: citas, huecos libres y qué profesional atiende cada
+                una. Desde ahí mueves, cancelas o rellenas un hueco sin pelearte con una
+                hoja de cálculo.
               </p>
             </div>
             <div class="phone">
-              <div class="phone__notch"></div>
-              <div class="phone__screen">
+                <div class="phone__screen">
                 <img
                   src="/landing/feature-agenda.webp"
                   alt="Agenda del dueño en el móvil"
+                  data-i18n-alt="feature2Alt"
                   width="390"
                   height="844"
                   loading="lazy"
@@ -362,18 +666,19 @@
 
           <article class="feature">
             <div class="feature__copy">
-              <h3>Recordatorios WhatsApp y SMS</h3>
-              <p>
-                Menos ausencias porque el recordatorio sale solo. Antes del lanzamiento
-                público, los recordatorios deben estar operativos de verdad.
+              <h3 data-i18n="feature3Title">Recordatorios WhatsApp y SMS</h3>
+              <p data-i18n="feature3Body">
+                Al reservar, el cliente recibe confirmación por WhatsApp o SMS. Un
+                recordatorio automático llega unas 24 h antes para que llegue — o cancele
+                a tiempo. Si cancela, también se avisa por el mismo canal.
               </p>
             </div>
             <div class="phone">
-              <div class="phone__notch"></div>
-              <div class="phone__screen">
+                <div class="phone__screen">
                 <img
                   src="/landing/feature-reminders.webp"
                   alt="Ejemplo de recordatorio de cita"
+                  data-i18n-alt="feature3Alt"
                   width="390"
                   height="844"
                   loading="lazy"
@@ -384,18 +689,19 @@
 
           <article class="feature feature--flip">
             <div class="feature__copy">
-              <h3>Tipos de cita y equipo</h3>
-              <p>
-                Duración, precio y profesionales por tipo de servicio. Hasta 5 en el plan
-                estándar.
+              <h3 data-i18n="feature4Title">Tipos de cita y equipo</h3>
+              <p data-i18n="feature4Body">
+                Define duración y precio por tipo de cita, y qué profesionales pueden ofrecer
+                cada uno. Así la reserva solo muestra opciones reales. El plan estándar
+                incluye hasta 5 profesionales.
               </p>
             </div>
             <div class="phone">
-              <div class="phone__notch"></div>
-              <div class="phone__screen">
+                <div class="phone__screen">
                 <img
                   src="/landing/feature-types.webp"
                   alt="Tipos de cita en ajustes"
+                  data-i18n-alt="feature4Alt"
                   width="390"
                   height="844"
                   loading="lazy"
@@ -409,15 +715,15 @@
       <section class="section" id="demo" aria-labelledby="demo-title">
         <div class="wrap">
           <div class="section__head">
-            <h2 id="demo-title">Prueba la demo</h2>
-            <p>
+            <h2 id="demo-title" data-i18n="demoTitle">Prueba la demo</h2>
+            <p data-i18n="demoLead">
               Entra en Fisioterapia Alisio: un sandbox con citas, especialistas y
-              lista de espera. Cada visita crea su propia copia (24 h).
+              lista de espera. Cada visita crea su propia copia (24 h). En la
+              siguiente pantalla eliges si pruebas como cliente o como negocio.
             </p>
           </div>
           <div class="demo-row">
-            <a class="btn btn--outline" href="/demo/negocio" data-demo-role="business">Probar como negocio</a>
-            <a class="btn btn--outline" href="/demo/cliente" data-demo-role="customer">Probar como cliente</a>
+            <a class="btn btn--primary" href="/demo" data-i18n="demoCta">Entrar en la demo</a>
           </div>
         </div>
       </section>
@@ -425,42 +731,42 @@
       <section class="section section--alt" id="comparativa" aria-labelledby="compare-title">
         <div class="wrap compare">
           <div class="section__head">
-            <h2 id="compare-title">Papel, WhatsApp… o agenda</h2>
-            <p>Sin nombrar a la competencia. Solo lo que cambia en el día a día.</p>
+            <h2 id="compare-title" data-i18n="compareTitle">Papel, WhatsApp… o gofio agenda</h2>
+            <p data-i18n="compareLead">Sin nombrar a la competencia. Solo lo que cambia en el día a día.</p>
           </div>
           <table>
             <thead>
               <tr>
-                <th>Situación</th>
-                <th>Papel / Excel</th>
-                <th>Solo WhatsApp</th>
-                <th>agenda</th>
+                <th data-i18n="compareColSituation"></th>
+                <th data-i18n="compareColPaper">Papel / Excel</th>
+                <th data-i18n="compareColWa">Solo WhatsApp</th>
+                <th class="compare__brand" data-i18n="compareColAgenda">gofio agenda</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>Reservar un hueco</td>
-                <td>Llamada o mensaje</td>
-                <td>Ida y vuelta en el chat</td>
-                <td>El cliente elige solo</td>
+                <td data-i18n="compareR1c1">Reservar un hueco</td>
+                <td data-i18n="compareR1c2">Llamada o mensaje</td>
+                <td data-i18n="compareR1c3">Ida y vuelta en el chat</td>
+                <td data-i18n="compareR1c4">El cliente elige solo</td>
               </tr>
               <tr>
-                <td>Recordatorios</td>
-                <td>Manual o ninguno</td>
-                <td>Los escribes tú</td>
-                <td>WhatsApp / SMS automáticos</td>
+                <td data-i18n="compareR2c1">Recordatorios</td>
+                <td data-i18n="compareR2c2">Manual o ninguno</td>
+                <td data-i18n="compareR2c3">Los escribes tú</td>
+                <td data-i18n="compareR2c4">WhatsApp / SMS automáticos</td>
               </tr>
               <tr>
-                <td>Varios profesionales</td>
-                <td>Fácil equivocarse</td>
-                <td>Caos de hilos</td>
-                <td>Agenda por persona</td>
+                <td data-i18n="compareR3c1">Varios profesionales</td>
+                <td data-i18n="compareR3c2">Fácil equivocarse</td>
+                <td data-i18n="compareR3c3">Caos de hilos</td>
+                <td data-i18n="compareR3c4">Agenda por persona</td>
               </tr>
               <tr>
-                <td>Cambios de última hora</td>
-                <td>Borrón y cuenta nueva</td>
-                <td>Otro mensaje más</td>
-                <td>Se ve al momento</td>
+                <td data-i18n="compareR4c1">Cambios de última hora</td>
+                <td data-i18n="compareR4c2">Borrón y cuenta nueva</td>
+                <td data-i18n="compareR4c3">Otro mensaje más</td>
+                <td data-i18n="compareR4c4">Se ve al momento</td>
               </tr>
             </tbody>
           </table>
@@ -470,21 +776,26 @@
       <section class="section" id="precio" aria-labelledby="price-title">
         <div class="wrap price">
           <div class="section__head">
-            <h2 id="price-title">Precio simple</h2>
-            <p>Un plan. Sin sorpresas en la letra pequeña de marketing.</p>
+            <h2 id="price-title" data-i18n="priceTitle">Precio simple</h2>
+            <p data-i18n="priceLead">Un plan. Sin sorpresas en la letra pequeña de marketing.</p>
           </div>
           <div class="price__card">
-            <p class="eyebrow">Plan estudio</p>
-            <p class="price__amount">29 € <span>/ mes · IGIC no incluido</span></p>
+            <p class="eyebrow" data-i18n="priceEyebrow">Plan estudio</p>
+            <p class="price__amount">
+              29 €
+              <span class="price__period" data-i18n="priceAmountPeriod">/ mes</span>
+              <span class="price__tax-sep" aria-hidden="true">·</span>
+              <span class="price__tax" data-i18n="priceAmountTax">IGIC no incluido</span>
+            </p>
             <ul>
-              <li>Hasta 5 profesionales</li>
-              <li>Reserva online con tu enlace</li>
-              <li>Recordatorios WhatsApp y SMS</li>
-              <li>Tipos de cita, horarios y lista de espera</li>
+              <li data-i18n="priceLi1">Hasta 5 profesionales</li>
+              <li data-i18n="priceLi2">Reserva online con tu enlace</li>
+              <li data-i18n="priceLi3">Recordatorios WhatsApp y SMS</li>
+              <li data-i18n="priceLi4">Tipos de cita, horarios y lista de espera</li>
             </ul>
-            <p class="fine">¿Más de 5 profesionales? Escríbenos</p>
+            <p class="fine" data-i18n="priceUpsell">¿Más de 5 profesionales? Escríbenos</p>
             <div class="btn-row" style="margin-top: 1rem">
-              <a class="btn btn--primary" href="/registro">Empezar prueba gratis</a>
+              <a class="btn btn--primary" href="/registro" data-i18n="priceCta">Empezar prueba gratis</a>
             </div>
           </div>
         </div>
@@ -493,50 +804,50 @@
       <section class="section section--alt" id="prueba" aria-labelledby="trial-title">
         <div class="wrap">
           <div class="section__head">
-            <h2 id="trial-title">Prueba 30 días gratis</h2>
-            <p>
+            <h2 id="trial-title" data-i18n="trialTitle">Prueba 30 días gratis</h2>
+            <p data-i18n="trialLead">
               Prueba 30 días gratis · Sin tarjeta · Sin permanencia. Crea tu cuenta
               ahora: verificamos móvil y email, y te dejamos la agenda lista con
               servicios de ejemplo.
             </p>
           </div>
-          <a class="btn btn--primary" href="/registro">Quiero 30 días gratis</a>
+          <a class="btn btn--primary" href="/registro" data-i18n="trialCta">Quiero 30 días gratis</a>
         </div>
       </section>
 
       <section class="section" id="preguntas" aria-labelledby="faq-title">
         <div class="wrap">
           <div class="section__head">
-            <h2 id="faq-title">Preguntas frecuentes</h2>
+            <h2 id="faq-title" data-i18n="faqTitle">Preguntas frecuentes</h2>
           </div>
           <div class="faq">
-            <details open>
-              <summary>¿Funciona para mi profesión?</summary>
-              <p>
+            <div class="faq__item">
+              <h3 data-i18n="faq1Q">¿Funciona para mi profesión?</h3>
+              <p data-i18n="faq1A">
                 Sí. Está pensado para negocios de citas con 1 a 5 profesionales:
                 fisioterapia, osteopatía, podología, nutrición, estética, peluquerías y
                 barberías, entrenadores personales, psicología y oficios parecidos.
               </p>
-            </details>
-            <details>
-              <summary>¿Cuánto cuesta?</summary>
-              <p>29 € al mes (IGIC no incluido), hasta 5 profesionales. Si necesitas más, escríbenos.</p>
-            </details>
-            <details>
-              <summary>¿Hay que poner tarjeta para la prueba?</summary>
-              <p>Prueba 30 días gratis · Sin tarjeta · Sin permanencia.</p>
-            </details>
-            <details>
-              <summary>¿Los clientes necesitan instalar una app?</summary>
-              <p>No. Reservan desde el navegador del móvil con tu enlace.</p>
-            </details>
-            <details>
-              <summary>¿Cuándo puedo ver la demo?</summary>
-              <p>
+            </div>
+            <div class="faq__item">
+              <h3 data-i18n="faq2Q">¿Cuánto cuesta?</h3>
+              <p data-i18n="faq2A">29 € al mes (IGIC no incluido), hasta 5 profesionales. Si necesitas más, escríbenos.</p>
+            </div>
+            <div class="faq__item">
+              <h3 data-i18n="faq3Q">¿Hay que poner tarjeta para la prueba?</h3>
+              <p data-i18n="faq3A">Prueba 30 días gratis · Sin tarjeta · Sin permanencia.</p>
+            </div>
+            <div class="faq__item">
+              <h3 data-i18n="faq4Q">¿Los clientes necesitan instalar una app?</h3>
+              <p data-i18n="faq4A">No. Reservan desde el navegador del móvil con tu enlace.</p>
+            </div>
+            <div class="faq__item">
+              <h3 data-i18n="faq5Q">¿Cuándo puedo ver la demo?</h3>
+              <p data-i18n="faq5A">
                 Ya puedes probar Fisioterapia Alisio: usa «Probar como negocio» o
                 «Probar como cliente». El mismo navegador reutiliza el sandbox (24 h).
               </p>
-            </details>
+            </div>
           </div>
         </div>
       </section>
@@ -545,10 +856,10 @@
         <div class="wrap contact">
           <div>
             <div class="section__head">
-              <h2 id="contact-title">Habla con nosotros</h2>
+              <h2 id="contact-title" data-i18n="contactTitle">Habla con nosotros</h2>
               <p>
-                ¿Dudas o necesitas más de 5 profesionales?
-                <a href="/registro">Empieza la prueba gratis</a>.
+                <span data-i18n="contactLead">¿Dudas o necesitas más de 5 profesionales?</span>
+                <a href="/registro" data-i18n="contactTrialLink">Empieza la prueba gratis</a>.
               </p>
             </div>
             <div class="contact__aside card">
@@ -560,11 +871,11 @@
           </div>
           <form class="card" data-lead-form novalidate>
             <div class="field">
-              <label for="lead-name">Nombre</label>
+              <label for="lead-name" data-i18n="leadName">Nombre</label>
               <input id="lead-name" name="name" required autocomplete="name" maxlength="120" />
             </div>
             <div class="field">
-              <label for="lead-email">Email</label>
+              <label for="lead-email" data-i18n="leadEmail">Email</label>
               <input
                 id="lead-email"
                 name="email"
@@ -575,32 +886,30 @@
               />
             </div>
             <div class="field">
-              <label for="lead-phone">Teléfono</label>
+              <label for="lead-phone" data-i18n="leadPhone">Teléfono</label>
               <input id="lead-phone" name="phone" type="tel" autocomplete="tel" maxlength="40" />
             </div>
             <div class="field">
-              <label for="lead-business">Negocio</label>
+              <label for="lead-business" data-i18n="leadBusiness">Negocio</label>
               <input id="lead-business" name="businessName" maxlength="160" />
             </div>
             <div class="field">
-              <label for="lead-profession">Profesión</label>
-              <input id="lead-profession" name="profession" maxlength="80" placeholder="Ej. psicología, estética…" />
+              <label for="lead-profession" data-i18n="leadProfession">Profesión</label>
+              <input id="lead-profession" name="profession" maxlength="80" placeholder="Ej. psicología, estética…" data-i18n-placeholder="leadProfessionPh" />
             </div>
             <div class="field">
-              <label for="lead-message">Mensaje</label>
+              <label for="lead-message" data-i18n="leadMessage">Mensaje</label>
               <textarea id="lead-message" name="message" maxlength="2000"></textarea>
             </div>
             <label class="consent">
               <input type="checkbox" name="consent" required />
               <span>
-                He leído la
-                <a href="/privacidad.html">política de privacidad</a> y consiento que
-                {{company.legalName}} trate mis datos para responder a esta solicitud y
-                activar la prueba. *
+                <span data-i18n="consentBefore">He leído la</span>
+                <a href="/privacidad.html" data-i18n="consentPrivacy">política de privacidad</a><span data-i18n="consentMid"> y consiento que </span><strong data-consent-legal>{{company.legalName}}</strong><span data-i18n="consentAfter"> trate mis datos para responder a esta solicitud y activar la prueba. *</span>
               </span>
             </label>
             <p class="form-status" data-lead-status role="status" aria-live="polite"></p>
-            <button class="btn btn--primary" type="submit">Enviar y pedir prueba</button>
+            <button class="btn btn--primary" type="submit" data-i18n="leadSubmit">Enviar y pedir prueba</button>
           </form>
         </div>
       </section>
@@ -609,24 +918,26 @@
     <footer class="site-footer">
       <div class="wrap site-footer__grid">
         <div>
-          <strong>{{company.tradeName}}</strong> by {{company.legalName}} · NIF {{company.nif}}<br />
+          <strong>{{company.tradeName}}</strong> by {{company.legalName}} · <span data-i18n="footerTaxId">NIF</span> {{company.nif}}<br />
           {{company.fullAddress}}<br />
-          Datos societarios provisionales hasta el lanzamiento público.
+          <span data-i18n="footerProvisional">Datos societarios provisionales hasta el lanzamiento público.</span>
         </div>
-        <nav aria-label="Legal">
-          <a href="/aviso-legal.html">Aviso legal</a>
-          <a href="/privacidad.html">Privacidad</a>
-          <a href="/cookies.html">Cookies</a>
-          <a href="/terminos.html">Términos</a>
+        <nav aria-label="Legal" data-i18n-aria="footerLegalNav">
+          <a href="/aviso-legal.html" data-i18n="footerLegal">Aviso legal</a>
+          <a href="/privacidad.html" data-i18n="footerPrivacy">Privacidad</a>
+          <a href="/cookies.html" data-i18n="footerCookies">Cookies</a>
+          <a href="/terminos.html" data-i18n="footerTerms">Términos</a>
           <a href="mailto:{{company.email}}">{{company.email}}</a>
         </nav>
-        <p>© <span data-year></span> {{company.legalName}}</p>
+        <div class="site-footer__brand">
+          <a class="nav__brand" href="/">
+            <img src="/gofio-logo.png" alt="" width="36" height="36" />
+            <span class="nav__brand-product">gofio agenda</span>
+          </a>
+          <p>© <span data-year></span> {{company.legalName}}</p>
+        </div>
       </div>
     </footer>
-
-    <div class="sticky-cta" aria-label="Acción rápida">
-      <a class="btn btn--primary" href="/registro">Prueba 30 días gratis</a>
-    </div>
 
     <script type="module" src="/landing/main.js"></script>
   </body>

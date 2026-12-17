@@ -129,7 +129,20 @@ export function demoClientePath(ticket?: string | null) {
 
 export function demoSplitPath(ticket?: string | null) {
   const t = ticket || getDemoTicket()
-  return t ? `/demo#ticket=${encodeURIComponent(t)}` : '/demo'
+  // `?split=1` keeps `/demo` as the role chooser by default.
+  return t
+    ? `/demo?split=1#ticket=${encodeURIComponent(t)}`
+    : '/demo?split=1'
+}
+
+export function wantsDemoSplit(
+  search = typeof window !== 'undefined' ? window.location.search : '',
+) {
+  const params = new URLSearchParams(
+    search.startsWith('?') ? search.slice(1) : search,
+  )
+  const split = params.get('split')
+  return split === '1' || split === 'true'
 }
 
 /** True when this document is embedded (side-by-side phone frames). */
