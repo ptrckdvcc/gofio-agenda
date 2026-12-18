@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { FormEvent } from 'react'
 import {
   createAppointment,
@@ -14,7 +13,6 @@ import {
   updateCustomerName,
   type PublicBusiness,
 } from '../lib/api'
-import { getAppPortalRoot } from '../lib/appShell'
 import { assetUrl } from '../lib/assets'
 import type { PendingBooking } from '../lib/booking'
 import { customerCanCancelAppointment } from '../lib/businessSettings'
@@ -180,12 +178,6 @@ export function BookingCalendar({
   const [onWaitingList, setOnWaitingList] = useState(false)
   const [waitingListBusy, setWaitingListBusy] = useState(false)
   const pendingHandled = useRef<string | null>(null)
-  // Always-visible owner entry (portaled into #app-portal so it stays pinned
-  // at the bottom of the phone column — not buried under the day timeline).
-  const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null)
-  useEffect(() => {
-    setPortalRoot(getAppPortalRoot())
-  }, [])
 
   const grid = useMemo(() => buildMonthGrid(month), [month])
   const selectedKey = toDateKey(selectedDate)
@@ -801,24 +793,8 @@ export function BookingCalendar({
     onAccountDeleted()
   }
 
-  const ownerCta =
-    portalRoot != null
-      ? createPortal(
-          <div className="calendar-owner-bar">
-            <button
-              type="button"
-              className="login__owner"
-              onClick={onOpenOwnerLogin}
-            >
-              {t('ownerCta')}
-            </button>
-          </div>,
-          portalRoot,
-        )
-      : null
-
   return (
-    <main className="screen calendar calendar--owner-cta">
+    <main className="screen calendar">
       {session && onWaitingList ? (
         <div className="waiting-list-banner fade-in" role="status">
           <p>{t('waitingListBanner')}</p>
@@ -1230,6 +1206,16 @@ export function BookingCalendar({
         )}
       </section>
 
+      {isGuest ? (
+        <button
+          type="button"
+          className="login__owner fade-in delay-3"
+          onClick={onOpenOwnerLogin}
+        >
+          {t('ownerCta')}
+        </button>
+      ) : null}
+
       <footer className="brand-footer fade-in delay-3" aria-label="gofio agenda">
         <img
           src={assetUrl('gofio-logo.png')}
@@ -1359,7 +1345,6 @@ export function BookingCalendar({
       </BottomSheet>
 
       {toast ? <Toast message={toast} /> : null}
-      {ownerCta}
     </main>
   )
 }

@@ -372,32 +372,6 @@ img {
   display: block;
 }
 
-/* Portaled into #app-portal — pinned to the phone-column bottom. */
-.calendar-owner-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 30;
-  display: flex;
-  justify-content: center;
-  padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
-  background: linear-gradient(
-    to top,
-    var(--bg) 60%,
-    color-mix(in srgb, var(--bg) 0%, transparent)
-  );
-  pointer-events: none;
-}
-
-.calendar-owner-bar .login__owner {
-  pointer-events: auto;
-}
-
-.calendar--owner-cta {
-  padding-bottom: 72px;
-}
-
 .brand-footer {
   display: grid;
   justify-items: center;
