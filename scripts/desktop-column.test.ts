@@ -247,10 +247,10 @@ async function main() {
       await page.goto(base, { waitUntil: 'networkidle' })
       await assertColumnLayout(page, vp.width, vp.height)
 
-      const loginVisible =
-        (await page.getByText('Acceso negocio').count()) > 0 ||
-        (await page.locator('.login, .screen').count()) > 0
-      assert(loginVisible, `${vp.width}x${vp.height}: expected app login UI`)
+      const homeVisible =
+        (await page.locator('.calendar, .screen').count()) > 0 ||
+        (await page.getByText('¿Eres el negocio? Entrar').count()) > 0
+      assert(homeVisible, `${vp.width}x${vp.height}: expected app home calendar UI`)
 
       await prepareScrollableColumn(page)
       await assertOverlaysStayPinned(page, `${vp.width}x${vp.height}`)

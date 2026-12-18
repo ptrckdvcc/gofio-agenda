@@ -24,6 +24,7 @@ import {
 } from '../lib/calendar'
 import { useLocale } from '../lib/i18n'
 import { type DayHours } from '../lib/openingHours'
+import { SpecialistAvatar } from './SpecialistAvatar'
 import {
   DEFAULT_DURATION_MINUTES,
   SLOT_STEP_MINUTES,
@@ -64,6 +65,7 @@ export type EditorSpecialist = {
   id: string
   name: string
   color: string
+  photoUrl?: string | null
   availability: AvailabilityTemplate
 }
 
@@ -578,10 +580,11 @@ export function AvailabilityEditor({
               return (
                 <div key={item.id} className="availability-legend__row">
                   <span className="availability-legend__item">
-                    <span
-                      className="availability-legend__swatch"
-                      style={{ background: item.color }}
-                      aria-hidden
+                    <SpecialistAvatar
+                      name={item.name}
+                      photoUrl={item.photoUrl}
+                      colorIndex={specialists.indexOf(item)}
+                      size="xs"
                     />
                     {item.name}
                   </span>
@@ -650,9 +653,10 @@ export function AvailabilityEditor({
               (apt.specialistId &&
                 specialistColorById.get(apt.specialistId)) ||
               'var(--brand)'
-            const specialistLabel = multi
-              ? specialists.find((s) => s.id === apt.specialistId)?.name
+            const specialist = multi
+              ? specialists.find((s) => s.id === apt.specialistId)
               : null
+            const specialistLabel = specialist?.name ?? null
             return (
               <div
                 key={apt.id}
@@ -672,7 +676,22 @@ export function AvailabilityEditor({
                 <strong>
                   {formatTimeLabel(apt.time, locale)} · {apt.customerName}
                 </strong>
-                {specialistLabel ? <span>{specialistLabel}</span> : null}
+                {specialist ? (
+                  <span className="specialist-inline">
+                    <SpecialistAvatar
+                      name={specialist.name}
+                      photoUrl={specialist.photoUrl}
+                      colorIndex={Math.max(
+                        0,
+                        specialists.findIndex((s) => s.id === specialist.id),
+                      )}
+                      size="xs"
+                    />
+                    <span className="specialist-inline__name">
+                      {specialist.name}
+                    </span>
+                  </span>
+                ) : null}
               </div>
             )
           })}
@@ -738,12 +757,11 @@ export function AvailabilityEditor({
                           void toggleSpecialistSlot(item.id, time)
                         }
                       >
-                        <span
-                          className="specialist-slot-toggle__dot"
-                          style={{
-                            background: free ? 'white' : item.color,
-                          }}
-                          aria-hidden
+                        <SpecialistAvatar
+                          name={item.name}
+                          photoUrl={item.photoUrl}
+                          colorIndex={specialists.indexOf(item)}
+                          size="xs"
                         />
                         <span className="specialist-slot-toggle__name">
                           {item.name}
