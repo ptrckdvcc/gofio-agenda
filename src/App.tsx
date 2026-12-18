@@ -108,6 +108,18 @@ export default function App() {
     }
   }, [route.kind])
 
+  // Deep link: /app/?owner=1 → Acceso negocio (phone + password).
+  useEffect(() => {
+    if (!ready || route.kind !== 'app') return
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has('owner')) return
+    url.searchParams.delete('owner')
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash)
+    setPendingBooking(null)
+    setLoginMode('business')
+    setView('login')
+  }, [ready, route.kind])
+
   useEffect(() => {
     let cancelled = false
     ;(async () => {
