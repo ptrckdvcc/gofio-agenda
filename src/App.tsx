@@ -87,9 +87,7 @@ export default function App() {
   const [pendingBooking, setPendingBooking] = useState<PendingBooking | null>(
     null,
   )
-  const [loginMode, setLoginMode] = useState<'customer' | 'business'>(
-    route.kind === 'app' ? 'business' : 'customer',
-  )
+  const [loginMode, setLoginMode] = useState<'customer' | 'business'>('customer')
   const [business, setBusiness] = useState<PublicBusiness | null>(null)
   const [loadError, setLoadError] = useState('')
   const [demoError, setDemoError] = useState('')
@@ -202,6 +200,22 @@ export default function App() {
         }
       }
 
+      // /app/ anonymous home: Studio Teal calendar (same booking-first UX as /reserva).
+      if (route.kind === 'app') {
+        try {
+          const pub = await fetchBusinessBySlug('studio-teal')
+          if (!cancelled) {
+            setBusiness(withStudioDefaults(pub))
+            setCallingPrefix(pub.callingPrefix || '34')
+            setLoadError('')
+          }
+        } catch {
+          if (!cancelled) {
+            setBusiness(null)
+          }
+        }
+      }
+
       const existing = readPersistedSession()
       if (existing) {
         try {
@@ -217,10 +231,13 @@ export default function App() {
               } catch {
                 /* agenda still works; settings refetch on open */
               }
+            } else if (existing.role === 'customer' && existing.name) {
+              setLocalSession(existing)
+              setView('customer')
             } else {
               clearAuth()
-              setView('login')
-              setLoginMode('business')
+              setView('customer')
+              setLoginMode('customer')
             }
           } else if (route.kind === 'reserva') {
             if (existing.role === 'customer' && existing.name) {
@@ -238,14 +255,14 @@ export default function App() {
         } catch {
           if (!cancelled) {
             clearAuth()
-            setView(route.kind === 'app' ? 'login' : 'customer')
-            setLoginMode(route.kind === 'app' ? 'business' : 'customer')
+            setView('customer')
+            setLoginMode('customer')
           }
         }
       } else if (!cancelled) {
         clearAuth()
-        setView(route.kind === 'app' ? 'login' : 'customer')
-        setLoginMode(route.kind === 'app' ? 'business' : 'customer')
+        setView('customer')
+        setLoginMode('customer')
       }
       if (!cancelled) setReady(true)
     })()
@@ -263,20 +280,11 @@ export default function App() {
       window.location.assign('/')
       return
     }
-    if (route.kind === 'app') {
-      setLoginMode('business')
-      setView('login')
-    } else {
-      setLoginMode('customer')
-      setView('customer')
-    }
+    setLoginMode('customer')
+    setView('customer')
   }
 
   function openLogin(mode: 'customer' | 'business' = 'customer') {
-    if (mode === 'business' && route.kind === 'reserva') {
-      window.location.assign(ownerAppPath())
-      return
-    }
     setLoginMode(mode)
     setView('login')
   }
@@ -456,8 +464,40 @@ export default function App() {
     openDates: [],
   }
 
-  // /app/ — owner login + agenda only
+  // /app/ — anonymous Studio Teal calendar; owner login from the bottom link.
   if (route.kind === 'app') {
+    if (view === 'business' && session?.role === 'business') {
+      return (
+        <AppShell>
+          <BusinessHome
+            session={session}
+            business={business ?? studio}
+            onLogout={logout}
+            onOpenSettings={() => setView('settings')}
+          />
+          <LanguageSwitcher />
+        </AppShell>
+      )
+    }
+
+    if (view === 'settings' && session?.role === 'business') {
+      return (
+        <AppShell>
+          <BusinessSettings
+            business={business ?? studio}
+            demo={session.demo === true || business?.isDemo === true}
+            onBack={() => setView('business')}
+            onBusinessUpdated={(token, next, biz) => {
+              persistAuth(token, next)
+              setLocalSession(next)
+              setBusiness(biz)
+            }}
+          />
+          <LanguageSwitcher />
+        </AppShell>
+      )
+    }
+
     return (
       <AppShell>
         {view === 'signup' && !session ? (
@@ -466,7 +506,7 @@ export default function App() {
               const url = new URL(window.location.href)
               url.searchParams.delete('signup')
               window.history.replaceState({}, '', url.pathname + url.search)
-              setView('login')
+              setView('customer')
             }}
             onComplete={(token, next, biz) => {
               persistAuth(token, next)
@@ -480,17 +520,27 @@ export default function App() {
           />
         ) : null}
 
-        {(view === 'login' || (!session && view !== 'signup')) ? (
+        {view === 'login' ? (
           <Login
-            ownerPhone=""
-            bookingContext={false}
-            initialMode="business"
-            allowModeSwitch={false}
+            ownerPhone={studio.phone}
+            bookingContext={Boolean(pendingBooking)}
+            initialMode={loginMode}
+            onBackToCalendar={() => {
+              setPendingBooking(null)
+              setLoginMode('customer')
+              setView('customer')
+            }}
             onSignup={() => {
               window.location.assign(registroPath())
             }}
-            onCustomerNeedsName={() => undefined}
-            onCustomerReady={() => undefined}
+            onCustomerNeedsName={(phone, code) => {
+              setPendingPhone(phone)
+              setPendingOtpCode(code)
+              setView('onboarding')
+            }}
+            onCustomerReady={(token, next) => {
+              finishCustomerAuth(token, next)
+            }}
             onBusinessReady={(token, next, biz) => {
               persistAuth(token, next)
               setLocalSession(next)
@@ -501,25 +551,45 @@ export default function App() {
           />
         ) : null}
 
-        {view === 'business' && session ? (
-          <BusinessHome
-            session={session}
-            business={business ?? studio}
-            onLogout={logout}
-            onOpenSettings={() => setView('settings')}
+        {view === 'onboarding' ? (
+          <Onboarding
+            phone={pendingPhone}
+            onBack={() => openLogin('customer')}
+            onComplete={async (name) => {
+              const result = await customerRegister(
+                pendingPhone,
+                name,
+                pendingOtpCode,
+              )
+              finishCustomerAuth(result.token, result.session)
+            }}
           />
         ) : null}
 
-        {view === 'settings' && session?.role === 'business' ? (
-          <BusinessSettings
-            business={business ?? studio}
-            demo={session.demo === true || business?.isDemo === true}
-            onBack={() => setView('business')}
-            onBusinessUpdated={(token, next, biz) => {
+        {view === 'customer' ? (
+          <BookingCalendar
+            session={session?.role === 'customer' ? session : null}
+            business={studio}
+            pendingBooking={pendingBooking}
+            onClearPendingBooking={() => setPendingBooking(null)}
+            onNeedAuth={(pending) => {
+              setPendingBooking(pending)
+              openLogin('customer')
+            }}
+            onOpenCustomerLogin={() => {
+              setPendingBooking(null)
+              openLogin('customer')
+            }}
+            onOpenOwnerLogin={() => {
+              setPendingBooking(null)
+              openLogin('business')
+            }}
+            onLogout={logout}
+            onSessionUpdate={(token, next) => {
               persistAuth(token, next)
               setLocalSession(next)
-              setBusiness(biz)
             }}
+            onAccountDeleted={logout}
           />
         ) : null}
 

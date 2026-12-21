@@ -76,6 +76,7 @@ import type {
   Specialist,
 } from '../lib/types'
 import { BottomSheet } from './BottomSheet'
+import { SpecialistAvatar } from './SpecialistAvatar'
 import { Toast } from './Toast'
 
 type Props = {
@@ -388,6 +389,7 @@ export function BookingCalendar({
         date: slot.date,
         time: slot.time,
         durationMinutes: slot.durationMinutes || DEFAULT_DURATION_MINUTES,
+        specialistId: slot.specialistId ?? null,
       })),
     )
     setAvailabilityTemplate(
@@ -982,15 +984,27 @@ export function BookingCalendar({
           <div className="service-row" role="list">
             {eligibleSpecialists.map((item) => {
               const active = selectedSpecialistId === item.id
+              const avatar = (
+                <SpecialistAvatar
+                  name={item.name}
+                  photoUrl={item.photoUrl}
+                  colorIndex={Math.max(
+                    0,
+                    specialists.findIndex((s) => s.id === item.id),
+                  )}
+                  size="sm"
+                />
+              )
               // Sole eligible specialist: keep selected look, no pointless choice.
               if (specialistChoiceLocked) {
                 return (
                   <span
                     key={item.id}
                     role="listitem"
-                    className="chip is-active"
+                    className="chip chip--person is-active"
                     aria-current="true"
                   >
+                    {avatar}
                     <span className="chip__title">{item.name}</span>
                   </span>
                 )
@@ -1000,7 +1014,7 @@ export function BookingCalendar({
                   key={item.id}
                   type="button"
                   role="listitem"
-                  className={`chip ${active ? 'is-active' : ''}`}
+                  className={`chip chip--person ${active ? 'is-active' : ''}`}
                   disabled={atAppointmentLimit}
                   onClick={() => {
                     setSelectedSpecialistId(item.id)
@@ -1008,6 +1022,7 @@ export function BookingCalendar({
                     setConfirming(false)
                   }}
                 >
+                  {avatar}
                   <span className="chip__title">{item.name}</span>
                 </button>
               )
@@ -1129,16 +1144,47 @@ export function BookingCalendar({
                 apt.date === selectedKey &&
                 apt.time === slot.time &&
                 (apt.durationMinutes || DEFAULT_DURATION_MINUTES) ===
-                  slot.durationMinutes,
+                  slot.durationMinutes &&
+                (!slot.specialistId ||
+                  !apt.specialistId ||
+                  apt.specialistId === slot.specialistId),
             )
+            const mineSpecialist = mine?.specialistId
+              ? specialists.find((item) => item.id === mine.specialistId) ??
+                (business.specialists || []).find(
+                  (item) => item.id === mine.specialistId,
+                ) ??
+                null
+              : null
             return (
               <div
                 key={`${slot.time}-${slot.durationMinutes}`}
-                className={`day-timeline__busy ${mine ? 'is-mine' : ''}`}
+                className={`day-timeline__busy ${mine ? 'is-mine' : ''}${
+                  mineSpecialist ? ' has-specialist' : ''
+                }`}
                 style={{ top, height: Math.max(height, 18) }}
               >
                 <strong>{formatTimeLabel(slot.time, locale)}</strong>
                 <span>
+                  {mineSpecialist ? (
+                    <span className="specialist-inline">
+                      <SpecialistAvatar
+                        name={mineSpecialist.name}
+                        photoUrl={mineSpecialist.photoUrl}
+                        colorIndex={Math.max(
+                          0,
+                          specialists.findIndex(
+                            (item) => item.id === mineSpecialist.id,
+                          ),
+                        )}
+                        size="xs"
+                      />
+                      <span className="specialist-inline__name">
+                        {mineSpecialist.name}
+                      </span>
+                    </span>
+                  ) : null}
+                  {mineSpecialist ? ' · ' : null}
                   {mine
                     ? translateService(t, mine.service)
                     : t('busyBlock')}

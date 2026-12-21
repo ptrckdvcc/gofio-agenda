@@ -55,6 +55,7 @@ export type BusyInterval = {
   date: string
   time: string
   durationMinutes: number
+  specialistId?: string | null
 }
 
 export function intervalsOverlap(

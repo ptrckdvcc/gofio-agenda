@@ -477,6 +477,23 @@ export function deleteSpecialist(id: string) {
   })
 }
 
+export function uploadSpecialistPhoto(id: string, imageDataUrl: string) {
+  return request<{
+    specialist: Specialist & { availability: AvailabilityTemplate }
+  }>(`/api/business/me/specialists/${id}/photo`, {
+    method: 'POST',
+    body: JSON.stringify({ imageDataUrl }),
+  })
+}
+
+export function deleteSpecialistPhoto(id: string) {
+  return request<{
+    specialist: Specialist & { availability: AvailabilityTemplate }
+  }>(`/api/business/me/specialists/${id}/photo`, {
+    method: 'DELETE',
+  })
+}
+
 export function getMyAvailability() {
   return request<{
     availability: AvailabilityTemplate

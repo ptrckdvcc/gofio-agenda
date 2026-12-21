@@ -138,6 +138,11 @@ const messages = {
     specialistPlanLimitCta: 'Escríbenos',
     specialistInactive: 'inactivo',
     reactivateSpecialist: 'Reactivar',
+    specialistPhoto: 'Foto',
+    specialistPhotoAdd: 'Añadir foto',
+    specialistPhotoRemove: 'Quitar foto',
+    specialistPhotoFailed: 'No se pudo guardar la foto.',
+    specialistPhotoInvalid: 'Usa una foto JPEG, PNG o WebP.',
     bookingLinkTitle: 'Enlace de reserva',
     bookingLinkHelp:
       'Comparte este enlace o el código QR para que tus clientes reserven.',
@@ -534,6 +539,11 @@ const messages = {
     specialistPlanLimitCta: 'Write to us',
     specialistInactive: 'inactive',
     reactivateSpecialist: 'Reactivate',
+    specialistPhoto: 'Photo',
+    specialistPhotoAdd: 'Add photo',
+    specialistPhotoRemove: 'Remove photo',
+    specialistPhotoFailed: 'Could not save the photo.',
+    specialistPhotoInvalid: 'Use a JPEG, PNG, or WebP photo.',
     bookingLinkTitle: 'Booking link',
     bookingLinkHelp:
       'Share this link or QR code so customers can book with you.',

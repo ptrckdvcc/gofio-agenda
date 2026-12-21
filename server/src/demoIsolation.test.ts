@@ -78,18 +78,36 @@ async function main() {
   })
   assert(avail.status === 403, `expected 403 availability read, got ${avail.status}`)
 
-  // Same-sandbox book still allowed.
+  // Same-sandbox book still allowed. Use a fresh demo customer so Lucía's
+  // seeded upcoming citas (count varies with weekday) cannot hit the cap.
+  const booker = await prisma.customer.create({
+    data: {
+      phone: `${DEMO_PHONE_PREFIX}${String(Date.now()).slice(-6)}`,
+      name: 'Demo Booker',
+    },
+  })
+  const bookerToken = signToken(
+    {
+      role: 'customer',
+      customerId: booker.id,
+      phone: booker.phone,
+      name: booker.name,
+      demo: true,
+      businessId: sandbox.businessId,
+    },
+    '24h',
+  )
   const types = await json(
     `/api/business/${sandbox.businessId}/appointment-types`,
-    { token: demoCustomerToken },
+    { token: bookerToken },
   )
   assert(types.status === 200, `types ${types.status}`)
   const specs = await json(`/api/business/${sandbox.businessId}/specialists`, {
-    token: demoCustomerToken,
+    token: bookerToken,
   })
   const okBook = await json('/api/appointments', {
     method: 'POST',
-    token: demoCustomerToken,
+    token: bookerToken,
     body: JSON.stringify({
       businessId: sandbox.businessId,
       date: dateKey,

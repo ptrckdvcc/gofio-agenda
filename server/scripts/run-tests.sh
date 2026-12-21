@@ -24,4 +24,5 @@ npx tsx src/customerOtp.test.ts
 npx tsx src/otpRateLimit.test.ts
 npx tsx src/serializeRetry.test.ts
 npx tsx src/billing.test.ts
+npx tsx src/specialistPhoto.test.ts
 echo "run-tests: all OK"
