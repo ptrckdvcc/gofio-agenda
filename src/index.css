@@ -951,6 +951,26 @@ a.eyebrow--link:focus-visible {
   color: var(--muted);
 }
 
+.day-timeline__busy.is-mine.has-specialist > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.day-timeline__busy.is-mine.has-specialist .specialist-inline {
+  margin-right: 0;
+}
+
+.day-timeline__busy.is-mine .specialist-avatar {
+  width: 16px;
+  height: 16px;
+}
+
+.day-timeline__busy.is-mine .specialist-avatar__initials {
+  color: #fff;
+}
+
 .day-timeline__preview {
   z-index: 1;
   pointer-events: none;

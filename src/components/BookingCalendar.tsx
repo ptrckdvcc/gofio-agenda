@@ -389,6 +389,7 @@ export function BookingCalendar({
         date: slot.date,
         time: slot.time,
         durationMinutes: slot.durationMinutes || DEFAULT_DURATION_MINUTES,
+        specialistId: slot.specialistId ?? null,
       })),
     )
     setAvailabilityTemplate(
@@ -1143,16 +1144,47 @@ export function BookingCalendar({
                 apt.date === selectedKey &&
                 apt.time === slot.time &&
                 (apt.durationMinutes || DEFAULT_DURATION_MINUTES) ===
-                  slot.durationMinutes,
+                  slot.durationMinutes &&
+                (!slot.specialistId ||
+                  !apt.specialistId ||
+                  apt.specialistId === slot.specialistId),
             )
+            const mineSpecialist = mine?.specialistId
+              ? specialists.find((item) => item.id === mine.specialistId) ??
+                (business.specialists || []).find(
+                  (item) => item.id === mine.specialistId,
+                ) ??
+                null
+              : null
             return (
               <div
                 key={`${slot.time}-${slot.durationMinutes}`}
-                className={`day-timeline__busy ${mine ? 'is-mine' : ''}`}
+                className={`day-timeline__busy ${mine ? 'is-mine' : ''}${
+                  mineSpecialist ? ' has-specialist' : ''
+                }`}
                 style={{ top, height: Math.max(height, 18) }}
               >
                 <strong>{formatTimeLabel(slot.time, locale)}</strong>
                 <span>
+                  {mineSpecialist ? (
+                    <span className="specialist-inline">
+                      <SpecialistAvatar
+                        name={mineSpecialist.name}
+                        photoUrl={mineSpecialist.photoUrl}
+                        colorIndex={Math.max(
+                          0,
+                          specialists.findIndex(
+                            (item) => item.id === mineSpecialist.id,
+                          ),
+                        )}
+                        size="xs"
+                      />
+                      <span className="specialist-inline__name">
+                        {mineSpecialist.name}
+                      </span>
+                    </span>
+                  ) : null}
+                  {mineSpecialist ? ' · ' : null}
                   {mine
                     ? translateService(t, mine.service)
                     : t('busyBlock')}
