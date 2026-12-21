@@ -379,16 +379,6 @@ export function SpecialistsManager({
                             )
                           }
                         />
-                        <button
-                          type="button"
-                          className="linkish"
-                          disabled={busy}
-                          onClick={() => fileInputs.current.get(item.id)?.click()}
-                        >
-                          {item.photoUrl
-                            ? t('specialistPhotoChange')
-                            : t('specialistPhotoAdd')}
-                        </button>
                         {item.photoUrl ? (
                           <button
                             type="button"
@@ -398,7 +388,16 @@ export function SpecialistsManager({
                           >
                             {t('specialistPhotoRemove')}
                           </button>
-                        ) : null}
+                        ) : (
+                          <button
+                            type="button"
+                            className="linkish"
+                            disabled={busy}
+                            onClick={() => fileInputs.current.get(item.id)?.click()}
+                          >
+                            {t('specialistPhotoAdd')}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="linkish"
