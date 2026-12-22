@@ -105,14 +105,18 @@ export function BusinessHome({
         `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`),
       ),
     )
-    await refreshWaitingList().catch(() => {
+    if (business.showWaitingList === true) {
+      await refreshWaitingList().catch(() => {
+        setWaitingList([])
+      })
+    } else {
       setWaitingList([])
-    })
+    }
   }
 
   useEffect(() => {
     void refresh().catch(() => setAppointments([]))
-  }, [])
+  }, [business.showWaitingList])
 
   useEffect(() => {
     let cancelled = false
@@ -544,6 +548,7 @@ export function BusinessHome({
         onChanged={refresh}
       />
 
+      {business.showWaitingList === true ? (
       <section className="panel slide-up waiting-list-admin">
         <h2>{t('waitingList')}</h2>
         <p className="muted">{t('waitingListHelp')}</p>
@@ -714,6 +719,7 @@ export function BusinessHome({
           </button>
         </form>
       </section>
+      ) : null}
 
       <BottomSheet
         open={Boolean(editingSpecialist && hasSpecialists)}

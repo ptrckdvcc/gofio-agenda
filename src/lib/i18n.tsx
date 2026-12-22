@@ -361,14 +361,19 @@ const messages = {
     settingsSectionBookings: 'Reservas',
     settingsSectionBookingsHelp:
       'Tipos de cita, precios y límite de citas por cliente.',
-    settingsSectionCancellations: 'Cancelaciones',
+    settingsSectionCancellations: 'Cancelaciones y lista de espera',
     settingsSectionCancellationsHelp:
-      'Si los clientes pueden cancelar en las 24 horas antes de la cita.',
+      'Si los clientes pueden cancelar en las 24 horas antes de la cita, y si se muestra la lista de espera.',
     allowCancelWithin24h: 'Permitir cancelar en las últimas 24 horas',
     allowCancelWithin24hHelp:
       'Desactivado: el cliente no puede cancelar cuando faltan menos de 24 horas para el inicio. Tú siempre puedes cancelar.',
     allowCancelWithin24hOn: 'Permitir',
     allowCancelWithin24hOff: 'No permitir',
+    showWaitingList: 'Mostrar la lista de espera',
+    showWaitingListHelp:
+      'Desactivado: la lista de espera no aparece para clientes ni en tu agenda, y se vacía.',
+    showWaitingListOn: 'Mostrar',
+    showWaitingListOff: 'Ocultar',
     cancelTooLate:
       'No se puede cancelar: faltan menos de 24 horas para el inicio de la cita.',
     waitingList: 'Lista de espera',
@@ -779,14 +784,19 @@ const messages = {
     settingsSectionBookings: 'Bookings',
     settingsSectionBookingsHelp:
       'Appointment types, prices, and the per-customer booking limit.',
-    settingsSectionCancellations: 'Cancellations',
+    settingsSectionCancellations: 'Cancellations and waiting list',
     settingsSectionCancellationsHelp:
-      'Whether customers can cancel within 24 hours of the appointment.',
+      'Whether customers can cancel within 24 hours of the appointment, and whether the waiting list is shown.',
     allowCancelWithin24h: 'Allow cancel within the last 24 hours',
     allowCancelWithin24hHelp:
       'Off: customers can’t cancel when the appointment starts in under 24 hours. You can always cancel.',
     allowCancelWithin24hOn: 'Allow',
     allowCancelWithin24hOff: 'Do not allow',
+    showWaitingList: 'Show the waiting list',
+    showWaitingListHelp:
+      'Off: the waiting list is hidden for customers and in your agenda, and it is emptied.',
+    showWaitingListOn: 'Show',
+    showWaitingListOff: 'Hide',
     cancelTooLate:
       'Can’t cancel: the appointment starts in less than 24 hours.',
     waitingList: 'Waiting list',

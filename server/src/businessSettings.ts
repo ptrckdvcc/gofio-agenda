@@ -7,6 +7,7 @@
  *   "1"|"2": …,
  *   "cadence": "weekly"|"biweekly",
  *   "allowCancelWithin24h": false,
+ *   "showWaitingList": false,
  *   "waitingList": [{ "customerId": "…", "joinedAt": "ISO" }]
  * }
  */
@@ -29,11 +30,14 @@ export type WaitingListEntry = {
 export type BusinessSettings = {
   /** When false (default), customers cannot cancel within 24h of start. */
   allowCancelWithin24h: boolean
+  /** When false (default), waiting list is hidden and stored empty. */
+  showWaitingList: boolean
   waitingList: WaitingListEntry[]
 }
 
 export const DEFAULT_BUSINESS_SETTINGS: BusinessSettings = {
   allowCancelWithin24h: false,
+  showWaitingList: false,
   waitingList: [],
 }
 
@@ -48,21 +52,24 @@ export function readBusinessSettings(raw: unknown): BusinessSettings {
   if (!raw || typeof raw !== 'object') {
     return {
       allowCancelWithin24h: DEFAULT_BUSINESS_SETTINGS.allowCancelWithin24h,
+      showWaitingList: DEFAULT_BUSINESS_SETTINGS.showWaitingList,
       waitingList: [],
     }
   }
   const obj = raw as {
     allowCancelWithin24h?: unknown
+    showWaitingList?: unknown
     waitingList?: unknown
   }
   const allowCancelWithin24h =
     obj.allowCancelWithin24h === true
       ? true
       : DEFAULT_BUSINESS_SETTINGS.allowCancelWithin24h
+  const showWaitingList = obj.showWaitingList === true
 
   const waitingList: WaitingListEntry[] = []
   const seen = new Set<string>()
-  if (Array.isArray(obj.waitingList)) {
+  if (showWaitingList && Array.isArray(obj.waitingList)) {
     for (const item of obj.waitingList) {
       if (!item || typeof item !== 'object') continue
       const customerId = (item as { customerId?: unknown }).customerId
@@ -77,20 +84,25 @@ export function readBusinessSettings(raw: unknown): BusinessSettings {
     }
   }
   waitingList.sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
-  return { allowCancelWithin24h, waitingList }
+  return { allowCancelWithin24h, showWaitingList, waitingList }
 }
 
 /** Keys to merge into availability JSON when packing template+cadence. */
 export function businessSettingsExtras(settings: BusinessSettings): {
   allowCancelWithin24h: boolean
+  showWaitingList: boolean
   waitingList: WaitingListEntry[]
 } {
+  const showWaitingList = Boolean(settings.showWaitingList)
   return {
     allowCancelWithin24h: Boolean(settings.allowCancelWithin24h),
-    waitingList: settings.waitingList.map((entry) => ({
-      customerId: entry.customerId,
-      joinedAt: entry.joinedAt,
-    })),
+    showWaitingList,
+    waitingList: showWaitingList
+      ? settings.waitingList.map((entry) => ({
+          customerId: entry.customerId,
+          joinedAt: entry.joinedAt,
+        }))
+      : [],
   }
 }
 
@@ -98,18 +110,29 @@ export function mergeBusinessSettings(
   current: BusinessSettings,
   patch: Partial<{
     allowCancelWithin24h: boolean
+    showWaitingList: boolean
     waitingList: WaitingListEntry[]
   }>,
 ): BusinessSettings {
+  const showWaitingList =
+    patch.showWaitingList !== undefined
+      ? Boolean(patch.showWaitingList)
+      : current.showWaitingList
+  const waitingList = !showWaitingList
+    ? []
+    : patch.waitingList !== undefined
+      ? readBusinessSettings({
+          showWaitingList: true,
+          waitingList: patch.waitingList,
+        }).waitingList
+      : current.waitingList
   return {
     allowCancelWithin24h:
       patch.allowCancelWithin24h !== undefined
         ? Boolean(patch.allowCancelWithin24h)
         : current.allowCancelWithin24h,
-    waitingList:
-      patch.waitingList !== undefined
-        ? readBusinessSettings({ waitingList: patch.waitingList }).waitingList
-        : current.waitingList,
+    showWaitingList,
+    waitingList,
   }
 }
 

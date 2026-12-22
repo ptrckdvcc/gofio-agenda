@@ -490,6 +490,8 @@ function publicBusiness(
     availabilityCadence: cadenceFromAvailabilityRaw(business.availability),
     /** Default false: customers blocked from cancel in last 24h. */
     allowCancelWithin24h: settings.allowCancelWithin24h,
+    /** Default false: waiting list hidden until the owner turns it on. */
+    showWaitingList: settings.showWaitingList,
     specialists: specialists.map(publicSpecialist),
     maxUpcomingAppointments: clampMaxUpcoming(
       business.maxUpcomingAppointments ?? MIN_UPCOMING_APPOINTMENTS,
@@ -765,6 +767,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
       slotStartIntervalMinutes: z.number().int().optional(),
       availabilityCadence: z.enum(['weekly', 'biweekly']).optional(),
       allowCancelWithin24h: z.boolean().optional(),
+      showWaitingList: z.boolean().optional(),
     })
     .safeParse(req.body)
   if (!body.success) {
@@ -830,9 +833,11 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
   const switchingToWeekly =
     nextCadence === 'weekly' && currentCadence !== 'weekly'
   const settingsPatch =
-    body.data.allowCancelWithin24h !== undefined
+    body.data.allowCancelWithin24h !== undefined ||
+    body.data.showWaitingList !== undefined
       ? mergeBusinessSettings(readBusinessSettings(current.availability), {
           allowCancelWithin24h: body.data.allowCancelWithin24h,
+          showWaitingList: body.data.showWaitingList,
         })
       : null
   if (nextCadence) {
@@ -2226,9 +2231,10 @@ app.get('/api/business/me/customers', requireBusiness, async (req, res) => {
     where: { id: businessId },
     select: { availability: true },
   })
-  const waitingIds = readBusinessSettings(business?.availability).waitingList.map(
-    (e) => e.customerId,
-  )
+  const waitingSettings = readBusinessSettings(business?.availability)
+  const waitingIds = waitingSettings.showWaitingList
+    ? waitingSettings.waitingList.map((e) => e.customerId)
+    : []
   const booked = await prisma.appointment.findMany({
     where: { businessId, customerId: { not: null } },
     select: { customerId: true },
@@ -2885,6 +2891,10 @@ app.get('/api/business/me/waiting-list', requireBusiness, async (req, res) => {
     return
   }
   const settings = readBusinessSettings(business.availability)
+  if (!settings.showWaitingList) {
+    res.json({ entries: [] })
+    return
+  }
   const entries = await loadWaitingListEntries(req.user.businessId, settings)
   res.json({ entries })
 })
@@ -2948,6 +2958,13 @@ app.post('/api/business/me/waiting-list', requireBusiness, async (req, res) => {
   }
 
   const settings = readBusinessSettings(business.availability)
+  if (!settings.showWaitingList) {
+    res.status(403).json({
+      error: 'La lista de espera no está activa.',
+      code: 'WAITING_LIST_OFF',
+    })
+    return
+  }
   const next = addToWaitingList(settings, customerId)
   await persistBusinessSettings(req.user.businessId, business, next)
   // TODO(whatsapp): optional notify when owner adds someone to the waiting list.
@@ -2974,6 +2991,10 @@ app.delete(
       return
     }
     const settings = readBusinessSettings(business.availability)
+    if (!settings.showWaitingList) {
+      res.json({ entries: [] })
+      return
+    }
     const next = removeFromWaitingList(settings, customerId)
     await persistBusinessSettings(req.user.businessId, business, next)
     const entries = await loadWaitingListEntries(req.user.businessId, next)
@@ -3000,7 +3021,9 @@ app.get(
     }
     const settings = readBusinessSettings(business.availability)
     res.json({
-      onWaitingList: customerOnWaitingList(settings, req.user.customerId),
+      onWaitingList:
+        settings.showWaitingList &&
+        customerOnWaitingList(settings, req.user.customerId),
     })
   },
 )
@@ -3022,6 +3045,13 @@ app.post(
       return
     }
     const settings = readBusinessSettings(business.availability)
+    if (!settings.showWaitingList) {
+      res.status(403).json({
+        error: 'La lista de espera no está activa.',
+        code: 'WAITING_LIST_OFF',
+      })
+      return
+    }
     const next = addToWaitingList(settings, req.user.customerId)
     await persistBusinessSettings(req.params.id, business, next)
     // TODO(whatsapp): notify business/customer when waiting-list join is wired.
@@ -3046,6 +3076,10 @@ app.delete(
       return
     }
     const settings = readBusinessSettings(business.availability)
+    if (!settings.showWaitingList) {
+      res.json({ onWaitingList: false })
+      return
+    }
     const next = removeFromWaitingList(settings, req.user.customerId)
     await persistBusinessSettings(req.params.id, business, next)
     res.json({ onWaitingList: false })

@@ -33,6 +33,10 @@ export type PublicBusiness = {
    * Owner cancel is always allowed.
    */
   allowCancelWithin24h?: boolean
+  /**
+   * When false (default), waiting list is hidden for owner and customers.
+   */
+  showWaitingList?: boolean
   specialists: Specialist[]
   maxUpcomingAppointments: number
   /** Default booking price in euro cents when no appointment types exist. */
@@ -627,6 +631,7 @@ export function updateBusinessProfile(input: {
   slotStartIntervalMinutes?: number
   availabilityCadence?: AvailabilityCadence
   allowCancelWithin24h?: boolean
+  showWaitingList?: boolean
 }) {
   return request<{
     token: string

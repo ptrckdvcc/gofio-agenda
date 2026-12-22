@@ -159,6 +159,9 @@ export function BusinessSettings({
   const [allowCancelWithin24h, setAllowCancelWithin24h] = useState(
     () => business.allowCancelWithin24h === true,
   )
+  const [showWaitingList, setShowWaitingList] = useState(
+    () => business.showWaitingList === true,
+  )
   const [closedDaysRevision, setClosedDaysRevision] = useState(0)
   const [panel, setPanel] = useState<SettingsPanel>('hub')
   const readOnly =
@@ -298,6 +301,10 @@ export function BusinessSettings({
   useEffect(() => {
     setAllowCancelWithin24h(business.allowCancelWithin24h === true)
   }, [business.allowCancelWithin24h])
+
+  useEffect(() => {
+    setShowWaitingList(business.showWaitingList === true)
+  }, [business.showWaitingList])
 
   const whatsappLocked =
     !whatsappEditing && Boolean(phoneNumberId && hasAccessToken)
@@ -447,6 +454,20 @@ export function BusinessSettings({
       flashSaved()
     } catch {
       setAllowCancelWithin24h(business.allowCancelWithin24h === true)
+    }
+  }
+
+  async function chooseShowWaitingList(next: boolean) {
+    setShowWaitingList(next)
+    try {
+      const result = await updateBusinessProfile({
+        showWaitingList: next,
+      })
+      setShowWaitingList(result.business.showWaitingList === true)
+      onBusinessUpdated(result.token, result.session, result.business)
+      flashSaved()
+    } catch {
+      setShowWaitingList(business.showWaitingList === true)
     }
   }
 
@@ -1229,6 +1250,36 @@ export function BusinessSettings({
                 onClick={() => void chooseAllowCancelWithin24h(false)}
               >
                 {t('allowCancelWithin24hOff')}
+              </button>
+            </div>
+          </section>
+          <section className="panel">
+            <h3>{t('showWaitingList')}</h3>
+            <p className="muted">{t('showWaitingListHelp')}</p>
+            <div
+              className="availability-step"
+              role="group"
+              aria-label={t('showWaitingList')}
+            >
+              <button
+                type="button"
+                className={`day-full-toggle day-full-toggle--business ${
+                  showWaitingList ? 'is-on' : 'is-off'
+                }`}
+                aria-pressed={showWaitingList}
+                onClick={() => void chooseShowWaitingList(true)}
+              >
+                {t('showWaitingListOn')}
+              </button>
+              <button
+                type="button"
+                className={`day-full-toggle day-full-toggle--business ${
+                  !showWaitingList ? 'is-on' : 'is-off'
+                }`}
+                aria-pressed={!showWaitingList}
+                onClick={() => void chooseShowWaitingList(false)}
+              >
+                {t('showWaitingListOff')}
               </button>
             </div>
           </section>

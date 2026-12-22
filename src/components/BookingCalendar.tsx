@@ -437,9 +437,11 @@ export function BookingCalendar({
     if (session) {
       const [mine, waiting] = await Promise.all([
         listAppointments(),
-        getCustomerWaitingListStatus(business.id).catch(() => ({
-          onWaitingList: false,
-        })),
+        business.showWaitingList === true
+          ? getCustomerWaitingListStatus(business.id).catch(() => ({
+              onWaitingList: false,
+            }))
+          : Promise.resolve({ onWaitingList: false }),
       ])
       setAppointments(mine.appointments)
       setOnWaitingList(waiting.onWaitingList)
@@ -796,7 +798,7 @@ export function BookingCalendar({
 
   return (
     <main className="screen calendar">
-      {session && onWaitingList ? (
+      {session && business.showWaitingList === true && onWaitingList ? (
         <div className="waiting-list-banner fade-in" role="status">
           <p>{t('waitingListBanner')}</p>
           <button
@@ -1084,7 +1086,10 @@ export function BookingCalendar({
           </div>
         ) : null}
 
-        {noSlotsInHorizon && !onWaitingList && !atAppointmentLimit ? (
+        {business.showWaitingList === true &&
+        noSlotsInHorizon &&
+        !onWaitingList &&
+        !atAppointmentLimit ? (
           <div className="waiting-list-offer panel">
             <p>{t('waitingListJoinHelp')}</p>
             <button

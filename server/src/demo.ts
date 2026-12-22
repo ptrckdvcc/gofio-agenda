@@ -146,6 +146,7 @@ function businessAvailability(waitingList: { customerId: string; joinedAt: strin
   return packAvailability(template, 'weekly', {
     cadence: 'weekly',
     allowCancelWithin24h: false,
+    showWaitingList: true,
     waitingList,
   })
 }
