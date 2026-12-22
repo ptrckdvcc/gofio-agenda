@@ -19,7 +19,7 @@ export const DEMO_PHONE_PREFIX = '34555'
 
 const ALISIO = {
   name: 'Fisioterapia Alisio',
-  address: 'Calle del Gofio 7, 35002 Las Palmas de Gran Canaria',
+  address: 'Mesa y Lopez, 35002, Las Palmas de Gran Canaria',
   category: 'physio',
   services: ['initial', 'followup', 'massage'] as string[],
 }
