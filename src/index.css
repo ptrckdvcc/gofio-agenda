@@ -872,6 +872,26 @@ a.eyebrow--link:focus-visible {
   cursor: not-allowed;
 }
 
+.registro-professions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.registro-professions .chip {
+  max-width: 100%;
+  align-items: center;
+  text-align: center;
+}
+
+.registro-professions .chip.is-active {
+  background: var(--brand-fill);
+  border-color: var(--brand-fill);
+  color: var(--brand-on);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+
 .day-timeline {
   position: relative;
   margin-top: 8px;
@@ -1588,7 +1608,7 @@ a.eyebrow--link:focus-visible {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  min-width: 3.2rem;
+  min-width: 0;
   flex: 1 1 0;
   opacity: 0.45;
   font-size: 0.72rem;
@@ -1631,6 +1651,7 @@ a.eyebrow--link:focus-visible {
   line-height: 1.15;
   color: var(--muted);
   max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .registro-steps__item.is-active .registro-steps__label {

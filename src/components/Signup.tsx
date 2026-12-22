@@ -329,19 +329,30 @@ export function Signup({ onBack, onComplete }: Props) {
               autoComplete="organization"
             />
           </label>
-          <label className="field">
-            <span>Profesión</span>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
+          <div className="field">
+            <span id="signup-profession-label">Profesión</span>
+            <div
+              className="registro-professions"
+              role="radiogroup"
+              aria-labelledby="signup-profession-label"
             >
-              {PROFESSION_OPTIONS.map((item) => (
-                <option key={item} value={item}>
-                  {t(PROFESSION_LABEL_KEYS[item])}
-                </option>
-              ))}
-            </select>
-          </label>
+              {PROFESSION_OPTIONS.map((item) => {
+                const selected = category === item
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={selected ? 'chip is-active' : 'chip'}
+                    onClick={() => setCategory(item)}
+                  >
+                    {t(PROFESSION_LABEL_KEYS[item])}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
           <label className="field">
             <span>Ciudad</span>
             <input
