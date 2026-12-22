@@ -471,7 +471,17 @@ img {
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
-  /* Keep Entrar / Salir / Ajustes clear of the fixed ES/EN switcher. */
+}
+
+/* Title and address wrap in the remaining width instead of running under the buttons. */
+.calendar__top > :first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* Keep Entrar / Salir / Ajustes clear of the fixed ES/EN switcher when it is shown.
+   Demo routes hide the switcher, so Ajustes and Salir stay flush with the header edge. */
+.app-shell--lang-clearance .calendar__top {
   padding-right: max(0px, calc(var(--lang-switcher-clearance) - 20px));
 }
 
@@ -480,6 +490,13 @@ img {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.header-actions .ghost-btn,
+.calendar__top > .ghost-btn {
+  flex-shrink: 0;
 }
 
 .owner-phone-row {

@@ -12,6 +12,11 @@ type Props = {
    * `/demo` side-by-side frames can use the whole window.
    */
   wide?: boolean
+  /**
+   * Reserve space for the fixed ES/EN switcher. Demo routes hide the switcher,
+   * so header actions can sit flush with the right edge.
+   */
+  langClearance?: boolean
 }
 
 /**
@@ -22,9 +27,19 @@ type Props = {
  * overflow); page content scrolls inside `.app-shell__scroll`; `#app-portal`
  * stays outside the scroller so sheets/toasts/lang stay pinned to the column.
  */
-export function AppShell({ children, wide = false }: Props) {
+export function AppShell({
+  children,
+  wide = false,
+  langClearance = true,
+}: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
-  const className = wide ? 'app-shell app-shell--wide' : 'app-shell'
+  const className = [
+    'app-shell',
+    wide ? 'app-shell--wide' : '',
+    langClearance ? 'app-shell--lang-clearance' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   useEffect(() => {
     if (wide) return
