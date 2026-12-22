@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
-  checkSignupSlug,
   fetchSignupStatus,
   requestSignupEmailCode,
   requestSignupOtp,
@@ -10,7 +9,7 @@ import {
   type SignupStatus,
 } from '../lib/api'
 import { assetUrl } from '../lib/assets'
-import { useLocale } from '../lib/i18n'
+import { useLocale, type MessageKey } from '../lib/i18n'
 import type { OpeningHours } from '../lib/openingHours'
 import { reservaPath } from '../lib/routes'
 import type { Session } from '../lib/types'
@@ -29,6 +28,23 @@ export const PROFESSION_OPTIONS = [
   'psicología',
   'otro',
 ] as const
+
+/** Visible labels only — option `value` stays the Spanish category sent to the API. */
+const PROFESSION_LABEL_KEYS: Record<
+  (typeof PROFESSION_OPTIONS)[number],
+  MessageKey
+> = {
+  fisioterapia: 'professionFisioterapia',
+  osteopatía: 'professionOsteopatia',
+  podología: 'professionPodologia',
+  nutrición: 'professionNutricion',
+  estética: 'professionEstetica',
+  peluquería: 'professionPeluqueria',
+  barbería: 'professionBarberia',
+  'entrenador personal': 'professionEntrenador',
+  psicología: 'professionPsicologia',
+  otro: 'professionOtro',
+}
 
 const SIGNUP_SOON = 'Registro disponible muy pronto'
 
@@ -50,16 +66,6 @@ type Step =
   | 'done'
 
 const STEPS: Step[] = ['business', 'owner', 'specialists', 'setup', 'terms']
-
-function slugify(name: string): string {
-  return name
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48)
-}
 
 function stepLabel(step: Step): string {
   switch (step) {
@@ -86,9 +92,6 @@ export function Signup({ onBack, onComplete }: Props) {
   const [businessName, setBusinessName] = useState('')
   const [category, setCategory] = useState<string>(PROFESSION_OPTIONS[0])
   const [city, setCity] = useState('')
-  const [slug, setSlug] = useState('')
-  const [slugTouched, setSlugTouched] = useState(false)
-  const [slugOk, setSlugOk] = useState<boolean | null>(null)
   const [name, setName] = useState('')
   const [mobile, setMobile] = useState('')
   const [email, setEmail] = useState('')
@@ -146,33 +149,6 @@ export function Signup({ onBack, onComplete }: Props) {
     }
   }, [])
 
-  useEffect(() => {
-    if (slugTouched) return
-    const next = slugify(businessName)
-    setSlug(next)
-  }, [businessName, slugTouched])
-
-  useEffect(() => {
-    if (!slug || slug.length < 2) {
-      setSlugOk(null)
-      return
-    }
-    let cancelled = false
-    const handle = window.setTimeout(() => {
-      void checkSignupSlug(slug)
-        .then((r) => {
-          if (!cancelled) setSlugOk(r.available)
-        })
-        .catch(() => {
-          if (!cancelled) setSlugOk(null)
-        })
-    }, 280)
-    return () => {
-      cancelled = true
-      window.clearTimeout(handle)
-    }
-  }, [slug])
-
   const openingHours: OpeningHours = useMemo(
     () => ({
       mode: 'week',
@@ -215,10 +191,6 @@ export function Signup({ onBack, onComplete }: Props) {
   async function handleBusiness(e: FormEvent) {
     e.preventDefault()
     setError('')
-    if (slugOk === false) {
-      setError('Ese enlace ya está en uso. Prueba otro nombre o slug.')
-      return
-    }
     if (!open) {
       setError(status?.message || SIGNUP_SOON)
       return
@@ -331,7 +303,6 @@ export function Signup({ onBack, onComplete }: Props) {
         businessName,
         category,
         city,
-        slug,
         name,
         mobile,
         email,
@@ -379,7 +350,7 @@ export function Signup({ onBack, onComplete }: Props) {
         <div className="panel slide-up registro-done">
           <p>
             Enlace de reserva:{' '}
-            <code>{reservaPath(result.business.slug || slug)}</code>
+            <code>{reservaPath(result.business.slug || '')}</code>
           </p>
           <BookingLinkPanel business={result.business} />
           <button
@@ -475,7 +446,7 @@ export function Signup({ onBack, onComplete }: Props) {
             >
               {PROFESSION_OPTIONS.map((item) => (
                 <option key={item} value={item}>
-                  {item}
+                  {t(PROFESSION_LABEL_KEYS[item])}
                 </option>
               ))}
             </select>
@@ -489,30 +460,6 @@ export function Signup({ onBack, onComplete }: Props) {
               maxLength={120}
               autoComplete="address-level2"
             />
-          </label>
-          <label className="field">
-            <span>Enlace de reserva</span>
-            <div className="registro-slug">
-              <span className="muted">/reserva/</span>
-              <input
-                value={slug}
-                onChange={(e) => {
-                  setSlugTouched(true)
-                  setSlug(slugify(e.target.value))
-                }}
-                required
-                minLength={2}
-                maxLength={48}
-                autoComplete="off"
-                aria-invalid={slugOk === false}
-              />
-            </div>
-            {slugOk === false ? (
-              <span className="form-error">Ese enlace ya está en uso.</span>
-            ) : null}
-            {slugOk === true ? (
-              <span className="muted">Enlace disponible.</span>
-            ) : null}
           </label>
           {error ? <p className="form-error">{error}</p> : null}
           <button type="submit" className="btn btn--primary" disabled={busy}>

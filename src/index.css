@@ -1620,17 +1620,6 @@ a.eyebrow--link:focus-visible {
   font-weight: 600;
 }
 
-.registro-slug {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.registro-slug input {
-  flex: 1;
-  min-width: 0;
-}
-
 .registro-hours {
   display: grid;
   grid-template-columns: 1fr 1fr;
