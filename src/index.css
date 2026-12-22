@@ -1588,7 +1588,7 @@ a.eyebrow--link:focus-visible {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  min-width: 3.4rem;
+  min-width: 3.2rem;
   flex: 1 1 0;
   opacity: 0.45;
   font-size: 0.72rem;
@@ -1601,14 +1601,15 @@ a.eyebrow--link:focus-visible {
 }
 
 .registro-steps__num {
-  width: 1.6rem;
-  height: 1.6rem;
+  width: 3.2rem;
+  height: 3.2rem;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 0.8rem;
+  font-size: 1.6rem;
+  flex: 0 0 auto;
   background: color-mix(in srgb, var(--brand) 18%, white);
   color: var(--brand-dark);
   border: 1px solid color-mix(in srgb, var(--brand) 40%, transparent);
