@@ -25,6 +25,11 @@ export const BILLING_NO_CUSTOMER_ES =
   'Aún no hay una suscripción. Activa el plan primero.'
 export const BILLING_ALREADY_SUBSCRIBED_ES =
   'Ya tienes una suscripción activa. Usa el portal de facturación.'
+export const BILLING_CHECKOUT_WINDOW_ES =
+  'Podrás activar la suscripción 5 días antes de que termine la prueba.'
+
+/** Owners may start Checkout from this many days before trialEndsAt (day 25 of 30). */
+export const TRIAL_CHECKOUT_LEAD_DAYS = 5
 
 const READ_ONLY_STATUSES = new Set(['paused', 'canceled'])
 
@@ -110,6 +115,37 @@ export function stripeTrialEndUnix(
   return Math.max(trialEndSec, minTrialEnd)
 }
 
+export function checkoutOpensAt(
+  trialEndsAt: Date | null | undefined,
+): Date | null {
+  if (!trialEndsAt) return null
+  return new Date(
+    trialEndsAt.getTime() - TRIAL_CHECKOUT_LEAD_DAYS * 24 * 60 * 60 * 1000,
+  )
+}
+
+/**
+ * Checkout is allowed from 5 days before trial end, and after the trial
+ * ends (paused / canceled). Days 1–24 of a card-free trial stay closed.
+ */
+export function isCheckoutWindowOpen(
+  business: {
+    status: string
+    trialEndsAt: Date | null
+    isDemo: boolean
+  },
+  now = new Date(),
+): boolean {
+  if (business.isDemo) return false
+  if (business.status === 'paused' || business.status === 'canceled') {
+    return true
+  }
+  if (business.status !== 'trial') return false
+  if (!business.trialEndsAt) return true
+  const opensAt = checkoutOpensAt(business.trialEndsAt)
+  return Boolean(opensAt && now.getTime() >= opensAt.getTime())
+}
+
 export function billingStatusPayload(business: {
   status: string
   trialEndsAt: Date | null
@@ -117,6 +153,7 @@ export function billingStatusPayload(business: {
   stripeSubscriptionId: string | null
   isDemo: boolean
 }) {
+  const opensAt = checkoutOpensAt(business.trialEndsAt)
   return {
     paymentsOpen: isPaymentsOpen(),
     status: business.status,
@@ -128,6 +165,8 @@ export function billingStatusPayload(business: {
     priceMonthlyEur: priceMonthlyEur(),
     taxEnabled: isStripeTaxEnabled(),
     isDemo: business.isDemo,
+    checkoutAvailable: isCheckoutWindowOpen(business),
+    checkoutOpensAt: opensAt ? opensAt.toISOString() : null,
   }
 }
 
@@ -273,6 +312,19 @@ export async function createCheckoutSessionForBusiness(businessId: string): Prom
       body: {
         error: BILLING_ALREADY_SUBSCRIBED_ES,
         code: 'BILLING_ALREADY_SUBSCRIBED',
+      },
+    }
+  }
+
+  if (!isCheckoutWindowOpen(business)) {
+    const opensAt = checkoutOpensAt(business.trialEndsAt)
+    return {
+      ok: false,
+      status: 403,
+      body: {
+        error: BILLING_CHECKOUT_WINDOW_ES,
+        code: 'BILLING_CHECKOUT_WINDOW',
+        checkoutOpensAt: opensAt ? opensAt.toISOString() : null,
       },
     }
   }

@@ -208,6 +208,14 @@ const messages = {
     billingCheckoutFailed: 'No se pudo abrir el pago. Inténtalo de nuevo.',
     billingPortalFailed: 'No se pudo abrir el portal. Inténtalo de nuevo.',
     billingDemoBlocked: 'La demo no admite pagos reales.',
+    billingCheckoutWindow:
+      'Podrás activar la suscripción 5 días antes de que termine la prueba.',
+    billingCheckoutWindowFrom:
+      'Podrás activar la suscripción a partir del {date} (5 días antes de que termine la prueba).',
+    billingTrialEndingTitle: 'Tu prueba termina pronto',
+    billingTrialEndingBody:
+      'Ya puedes activar la suscripción y pagar con tarjeta. El cobro empieza cuando acabe la prueba.',
+    billingActivateNow: 'Activar suscripción',
     editingAvailability: 'Editando',
     availability: 'Disponibilidad',
     availabilityCadence: 'Repetición',
@@ -609,6 +617,14 @@ const messages = {
     billingCheckoutFailed: 'Could not open checkout. Try again.',
     billingPortalFailed: 'Could not open the portal. Try again.',
     billingDemoBlocked: 'Demo does not support real payments.',
+    billingCheckoutWindow:
+      'You can activate the subscription 5 days before the trial ends.',
+    billingCheckoutWindowFrom:
+      'You can activate the subscription from {date} (5 days before the trial ends).',
+    billingTrialEndingTitle: 'Your trial is ending soon',
+    billingTrialEndingBody:
+      'You can activate the subscription and pay by card now. Billing starts when the trial ends.',
+    billingActivateNow: 'Activate subscription',
     editingAvailability: 'Editing',
     availability: 'Availability',
     availabilityCadence: 'Repeats',

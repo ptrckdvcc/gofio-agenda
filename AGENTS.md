@@ -123,12 +123,13 @@ Monthly SaaS subscription for gofio.app / agenda. Prefer Stripe Checkout + Custo
 - Source of truth for amount: `landing/company.json` `priceMonthlyEur` (**29** €/mes today). Marketing copy: «IGIC no incluido», hasta `maxProfessionals` (5).
 - One Product (`agenda` monthly) + one recurring Price `EUR` / month / unit_amount = `priceMonthlyEur * 100`.
 - Price id in env: `STRIPE_PRICE_ID_MONTHLY` (never hardcode). Idempotent script `server/scripts/stripe-ensure-products.ts` (Patrick runs with sandbox `STRIPE_SECRET_KEY`) creates/looks up product+price by lookup_key `agenda_monthly` and prints the price id — agent does **not** call Stripe with real keys.
-- Landing / términos stay «Sin tarjeta» for the 30-day trial; card is collected only when converting after trial (or when owner chooses «Activar suscripción» while still in trial — Checkout starts billing after trial end via `subscription_data.trial_end` or immediate pay if trial already ended).
+- Landing / términos stay «Sin tarjeta» for the 30-day trial; card is collected when the owner chooses «Activar suscripción» from day 25 (or after trial). Checkout starts billing after trial end via `subscription_data.trial_end`, or immediate pay if the trial already ended.
 
 ### Trial vs Stripe
 
 - App trial stays **card-free** (existing signup → `status=trial`, `trialEndsAt` +30d). No Stripe Customer/Subscription during trial until Checkout.
-- After trial (or on owner CTA): Checkout Session `mode=subscription`, one line item = `STRIPE_PRICE_ID_MONTHLY`, create-or-reuse Customer with `metadata.businessId`, attach `Business.nif` as Customer tax id (Stripe type `es_cif` covers Spanish NIF and CIF).
+- Checkout opens **5 days before** `trialEndsAt` (day 25 of 30), not only after day 30. Days 1–24: Ajustes → Suscripción shows when checkout opens; `POST /api/billing/checkout` → **403** `BILLING_CHECKOUT_WINDOW`. After expiry (`paused` / `canceled`) checkout stays available so the owner can pay immediately (`trial_end` omitted).
+- During the last 5 days of trial (or on owner CTA after the window opens): Checkout Session `mode=subscription`, one line item = `STRIPE_PRICE_ID_MONTHLY`, create-or-reuse Customer with `metadata.businessId`, attach `Business.nif` as Customer tax id (Stripe type `es_cif` covers Spanish NIF and CIF).
 - Success → webhook provisions `stripeCustomerId` + `stripeSubscriptionId` and sets `status=active`.
 - Customer Portal for card update, invoices, cancel (`POST` portal session → redirect). Demo businesses (`isDemo`) never hit Stripe.
 

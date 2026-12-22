@@ -659,6 +659,8 @@ export type BillingStatus = {
   priceMonthlyEur: number
   taxEnabled: boolean
   isDemo: boolean
+  checkoutAvailable?: boolean
+  checkoutOpensAt?: string | null
   message?: string
 }
 

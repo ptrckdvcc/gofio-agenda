@@ -213,6 +213,8 @@ export function BusinessSettings({
           : ''
       if (code === 'PAYMENTS_CLOSED') setBillingError(t('billingPaymentsSoon'))
       else if (code === 'BILLING_DEMO') setBillingError(t('billingDemoBlocked'))
+      else if (code === 'BILLING_CHECKOUT_WINDOW')
+        setBillingError(t('billingCheckoutWindow'))
       else setBillingError(t('billingCheckoutFailed'))
       setBillingBusy(false)
     }
@@ -1258,6 +1260,15 @@ export function BusinessSettings({
               <p className="muted">{t('billingDemoBlocked')}</p>
             ) : !billing?.paymentsOpen ? (
               <p className="muted">{t('billingPaymentsSoon')}</p>
+            ) : billing.checkoutAvailable === false &&
+              billing.status === 'trial' ? (
+              <p className="muted">
+                {billing.checkoutOpensAt
+                  ? t('billingCheckoutWindowFrom', {
+                      date: billing.checkoutOpensAt.slice(0, 10),
+                    })
+                  : t('billingCheckoutWindow')}
+              </p>
             ) : (
               <div className="type-admin-actions" style={{ marginTop: 12 }}>
                 {billing.hasStripeCustomer ? (

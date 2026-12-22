@@ -6,15 +6,18 @@ import 'dotenv/config'
 import bcrypt from 'bcryptjs'
 import { signToken } from './auth.js'
 import {
+  checkoutOpensAt,
   createCheckoutSessionForBusiness,
   createPortalSessionForBusiness,
   handleStripeWebhook,
   isBillingReadOnly,
+  isCheckoutWindowOpen,
   mapSubscriptionStatus,
   processStripeEvent,
   setBillingTestFailNextHandler,
   stripeTaxIdTypeForNif,
   stripeTrialEndUnix,
+  TRIAL_CHECKOUT_LEAD_DAYS,
 } from './billing.js'
 import { priceMonthlyEur } from './companyPrice.js'
 import {
@@ -114,6 +117,42 @@ async function main() {
     'long trial kept',
   )
   assert(stripeTrialEndUnix(null, nowSec) === null, 'no trial → null')
+
+  assert(TRIAL_CHECKOUT_LEAD_DAYS === 5, 'checkout lead is 5 days')
+  const trialEnd = new Date('2026-12-31T12:00:00.000Z')
+  const opens = checkoutOpensAt(trialEnd)
+  assert(
+    opens?.toISOString() === '2026-12-26T12:00:00.000Z',
+    'checkout opens 5 days before trial end',
+  )
+  assert(
+    !isCheckoutWindowOpen(
+      { status: 'trial', trialEndsAt: trialEnd, isDemo: false },
+      new Date('2026-12-25T12:00:00.000Z'),
+    ),
+    'day 24 of 30 still closed',
+  )
+  assert(
+    isCheckoutWindowOpen(
+      { status: 'trial', trialEndsAt: trialEnd, isDemo: false },
+      new Date('2026-12-26T12:00:00.000Z'),
+    ),
+    'day 25 of 30 checkout open',
+  )
+  assert(
+    isCheckoutWindowOpen(
+      { status: 'paused', trialEndsAt: trialEnd, isDemo: false },
+      new Date('2027-01-02T12:00:00.000Z'),
+    ),
+    'paused after trial can still checkout',
+  )
+  assert(
+    !isCheckoutWindowOpen(
+      { status: 'trial', trialEndsAt: trialEnd, isDemo: true },
+      new Date('2026-12-28T12:00:00.000Z'),
+    ),
+    'demo never checkouts',
+  )
 
   // B1: full matrix flag × key × webhook × price under VERCEL_ENV=production
   const envSnap = snapshotEnv([
@@ -428,6 +467,28 @@ async function main() {
       cancel: async () => ({ id: 'sub_canceled', status: 'canceled' }),
     },
   } as unknown as Stripe)
+
+  await prisma.business.update({
+    where: { id: business.id },
+    data: {
+      status: 'trial',
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      stripeCheckoutSessionId: null,
+      stripeLastEventCreated: null,
+      pausedAt: null,
+      trialEndsAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    },
+  })
+  const tooEarly = await createCheckoutSessionForBusiness(business.id)
+  assert(tooEarly.ok === false, 'checkout closed before day 25')
+  if (!tooEarly.ok) {
+    assert(tooEarly.status === 403, 'too early status 403')
+    assert(
+      tooEarly.body.code === 'BILLING_CHECKOUT_WINDOW',
+      'BILLING_CHECKOUT_WINDOW',
+    )
+  }
 
   await prisma.business.update({
     where: { id: business.id },
@@ -787,7 +848,7 @@ async function main() {
       stripeCheckoutSessionId: null,
       stripeLastEventCreated: null,
       pausedAt: null,
-      trialEndsAt: new Date(Date.now() + 10 * 24 * 3600 * 1000),
+      trialEndsAt: new Date(Date.now() + 4 * 24 * 3600 * 1000),
     },
   })
   expiredSessions.length = 0

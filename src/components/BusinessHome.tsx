@@ -419,6 +419,13 @@ export function BusinessHome({
   const paused =
     business.status === 'paused' || business.status === 'canceled'
   const pastDue = business.status === 'past_due'
+  const trialCheckoutOpen = (() => {
+    if (business.isDemo) return false
+    if (business.status !== 'trial' || !business.trialEndsAt) return false
+    const opensAt =
+      new Date(business.trialEndsAt).getTime() - 5 * 24 * 60 * 60 * 1000
+    return Date.now() >= opensAt
+  })()
 
   return (
     <main className="screen business">
@@ -461,6 +468,25 @@ export function BusinessHome({
             onClick={onOpenSettings}
           >
             {t('billingManage')}
+          </button>
+        </div>
+      ) : null}
+      {trialCheckoutOpen ? (
+        <div className="trial-paused-banner" role="status">
+          <div>
+            <p className="trial-paused-banner__title">
+              {t('billingTrialEndingTitle')}
+            </p>
+            <p className="trial-paused-banner__body">
+              {t('billingTrialEndingBody')}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={onOpenSettings}
+          >
+            {t('billingActivateNow')}
           </button>
         </div>
       ) : null}
