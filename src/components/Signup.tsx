@@ -330,7 +330,7 @@ export function Signup({ onBack, onComplete }: Props) {
             />
           </label>
           <div className="field">
-            <span id="signup-profession-label">Profesión</span>
+            <span id="signup-profession-label">{t('signupProfession')}</span>
             <div
               className="registro-professions"
               role="radiogroup"
@@ -354,7 +354,7 @@ export function Signup({ onBack, onComplete }: Props) {
             </div>
           </div>
           <label className="field">
-            <span>Ciudad</span>
+            <span>{t('signupCity')}</span>
             <input
               value={city}
               onChange={(e) => setCity(e.target.value)}
