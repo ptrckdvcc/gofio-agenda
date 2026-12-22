@@ -127,14 +127,6 @@ export function demoClientePath(ticket?: string | null) {
   return t ? `/demo/cliente#ticket=${encodeURIComponent(t)}` : '/demo/cliente'
 }
 
-export function demoSplitPath(ticket?: string | null) {
-  const t = ticket || getDemoTicket()
-  // `?split=1` keeps `/demo` as the role chooser by default.
-  return t
-    ? `/demo?split=1#ticket=${encodeURIComponent(t)}`
-    : '/demo?split=1'
-}
-
 export function wantsDemoSplit(
   search = typeof window !== 'undefined' ? window.location.search : '',
 ) {
@@ -143,13 +135,4 @@ export function wantsDemoSplit(
   )
   const split = params.get('split')
   return split === '1' || split === 'true'
-}
-
-/** True when this document is embedded (side-by-side phone frames). */
-export function isEmbeddedFrame(): boolean {
-  try {
-    return window.self !== window.top
-  } catch {
-    return true
-  }
 }
