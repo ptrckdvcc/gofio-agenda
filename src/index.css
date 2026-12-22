@@ -189,16 +189,6 @@ img {
   font-size: 1.15rem;
 }
 
-.field--check {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-}
-
-.field--check input {
-  margin-top: 0.2rem;
-  width: auto;
-}
 
 .booking-link__url {
   word-break: break-all;
@@ -312,6 +302,31 @@ img {
 .field input:focus {
   border-color: var(--brand);
   box-shadow: 0 0 0 4px rgba(222, 146, 52, 0.22);
+}
+
+.field.field--check {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.field.field--check input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+}
+
+.field.field--check span {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.35;
 }
 
 .btn {
