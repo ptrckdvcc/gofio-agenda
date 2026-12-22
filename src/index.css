@@ -1627,8 +1627,10 @@ a.eyebrow--link:focus-visible {
 }
 
 .registro-steps__label {
+  font-size: 1.44rem;
   line-height: 1.15;
   color: var(--muted);
+  max-width: 100%;
 }
 
 .registro-steps__item.is-active .registro-steps__label {
