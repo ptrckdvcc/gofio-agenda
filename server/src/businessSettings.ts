@@ -47,6 +47,17 @@ function isIsoDate(value: unknown): value is string {
   return Number.isFinite(ms)
 }
 
+/** Demo sandboxes keep the waiting list off, even if an older clone stored it on. */
+export function waitingListEnabled(
+  business:
+    | { isDemo?: boolean | null; availability?: unknown }
+    | null
+    | undefined,
+): boolean {
+  if (!business || business.isDemo) return false
+  return readBusinessSettings(business.availability).showWaitingList
+}
+
 /** Read cancel + waiting-list extras from availability JSON (or null). */
 export function readBusinessSettings(raw: unknown): BusinessSettings {
   if (!raw || typeof raw !== 'object') {
