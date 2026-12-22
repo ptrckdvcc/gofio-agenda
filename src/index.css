@@ -1620,12 +1620,6 @@ a.eyebrow--link:focus-visible {
   font-weight: 600;
 }
 
-.registro-hours {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
 .registro-done {
   display: flex;
   flex-direction: column;

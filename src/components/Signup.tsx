@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   fetchSignupStatus,
@@ -9,7 +9,6 @@ import {
 } from '../lib/api'
 import { assetUrl } from '../lib/assets'
 import { useLocale, type MessageKey } from '../lib/i18n'
-import type { OpeningHours } from '../lib/openingHours'
 import { reservaPath } from '../lib/routes'
 import type { Session } from '../lib/types'
 import { BookingLinkPanel } from './BookingLinkPanel'
@@ -56,15 +55,9 @@ type Props = {
   ) => void
 }
 
-type Step =
-  | 'business'
-  | 'owner'
-  | 'specialists'
-  | 'setup'
-  | 'terms'
-  | 'done'
+type Step = 'business' | 'owner' | 'terms' | 'done'
 
-const STEPS: Step[] = ['business', 'owner', 'specialists', 'setup', 'terms']
+const STEPS: Step[] = ['business', 'owner', 'terms']
 
 function stepLabel(step: Step): string {
   switch (step) {
@@ -72,10 +65,6 @@ function stepLabel(step: Step): string {
       return 'Negocio'
     case 'owner':
       return 'Titular'
-    case 'specialists':
-      return 'Equipo'
-    case 'setup':
-      return 'Agenda'
     case 'terms':
       return 'Condiciones'
     default:
@@ -97,15 +86,6 @@ export function Signup({ onBack, onComplete }: Props) {
   const [phoneOtp, setPhoneOtp] = useState('')
   const [codesSent, setCodesSent] = useState(false)
   const [devPhoneCode, setDevPhoneCode] = useState('')
-  const [specialists, setSpecialists] = useState<string[]>([''])
-  const [skipSetup, setSkipSetup] = useState(false)
-  const [serviceTitle, setServiceTitle] = useState('')
-  const [serviceDuration, setServiceDuration] = useState(60)
-  const [services, setServices] = useState<
-    { title: string; durationMinutes: number }[]
-  >([])
-  const [openStart, setOpenStart] = useState('09:00')
-  const [openEnd, setOpenEnd] = useState('18:00')
   const [consent, setConsent] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -144,21 +124,6 @@ export function Signup({ onBack, onComplete }: Props) {
       cancelled = true
     }
   }, [])
-
-  const openingHours: OpeningHours = useMemo(
-    () => ({
-      mode: 'week',
-      week: {
-        closed: false,
-        windows: [
-          { start: openStart, end: '13:00' },
-          { start: '14:00', end: openEnd },
-        ],
-      },
-      days: {},
-    }),
-    [openStart, openEnd],
-  )
 
   async function copyCode(value: string) {
     try {
@@ -228,38 +193,6 @@ export function Signup({ onBack, onComplete }: Props) {
       setError(t('otpInvalid'))
       return
     }
-    setStep('specialists')
-  }
-
-  function handleSpecialists(e: FormEvent) {
-    e.preventDefault()
-    setError('')
-    const cleaned = specialists.map((s) => s.trim()).filter(Boolean)
-    if (cleaned.length === 0) {
-      setError('Añade al menos un profesional (puedes ser tú).')
-      return
-    }
-    setSpecialists(cleaned)
-    setStep('setup')
-  }
-
-  function handleSetup(e: FormEvent) {
-    e.preventDefault()
-    setError('')
-    if (!skipSetup && services.length === 0 && !serviceTitle.trim()) {
-      setError('Añade un servicio o elige «Lo hago después».')
-      return
-    }
-    if (!skipSetup && serviceTitle.trim()) {
-      setServices((prev) => [
-        ...prev,
-        {
-          title: serviceTitle.trim(),
-          durationMinutes: serviceDuration,
-        },
-      ])
-      setServiceTitle('')
-    }
     setStep('terms')
   }
 
@@ -276,20 +209,6 @@ export function Signup({ onBack, onComplete }: Props) {
     }
     setBusy(true)
     try {
-      const finalServices =
-        skipSetup
-          ? undefined
-          : [
-              ...services,
-              ...(serviceTitle.trim()
-                ? [
-                    {
-                      title: serviceTitle.trim(),
-                      durationMinutes: serviceDuration,
-                    },
-                  ]
-                : []),
-            ]
       const created = await signupBusiness({
         businessName,
         category,
@@ -299,13 +218,7 @@ export function Signup({ onBack, onComplete }: Props) {
         password,
         consent: true,
         phoneOtp,
-        specialists: specialists
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .map((n) => ({ name: n })),
-        services: finalServices,
-        openingHours: skipSetup ? undefined : openingHours,
-        skipSetup,
+        skipSetup: true,
       })
       setResult(created)
       setStep('done')
@@ -334,7 +247,6 @@ export function Signup({ onBack, onComplete }: Props) {
         <div className="onboarding__copy fade-in">
           <img src={assetUrl('gofio-logo.png')} alt="" className="onboarding__mark" />
           <h1>Tu agenda está lista</h1>
-          <p>Prueba 30 días gratis · Sin tarjeta · Sin permanencia</p>
         </div>
         <div className="panel slide-up registro-done">
           <p>
@@ -533,127 +445,6 @@ export function Signup({ onBack, onComplete }: Props) {
           {error ? <p className="form-error">{error}</p> : null}
           <button type="submit" className="btn btn--primary" disabled={busy}>
             {codesSent ? t('signupContinue') : 'Enviar códigos'}
-          </button>
-        </form>
-      ) : null}
-
-      {step === 'specialists' ? (
-        <form
-          className="panel slide-up"
-          onSubmit={(e) => void handleSpecialists(e)}
-        >
-          <p className="muted">Hasta 5 profesionales. Puedes editarlos después.</p>
-          {specialists.map((value, index) => (
-            <label className="field" key={`sp-${index}`}>
-              <span>Profesional {index + 1}</span>
-              <input
-                value={value}
-                onChange={(e) => {
-                  const next = [...specialists]
-                  next[index] = e.target.value
-                  setSpecialists(next)
-                }}
-                maxLength={80}
-                autoComplete="off"
-              />
-            </label>
-          ))}
-          {specialists.length < 5 ? (
-            <button
-              type="button"
-              className="btn btn--ghost"
-              onClick={() => setSpecialists((s) => [...s, ''])}
-            >
-              Añadir profesional
-            </button>
-          ) : null}
-          {error ? <p className="form-error">{error}</p> : null}
-          <button type="submit" className="btn btn--primary">
-            {t('signupContinue')}
-          </button>
-        </form>
-      ) : null}
-
-      {step === 'setup' ? (
-        <form className="panel slide-up" onSubmit={(e) => void handleSetup(e)}>
-          <label className="field field--check">
-            <input
-              type="checkbox"
-              checked={skipSetup}
-              onChange={(e) => setSkipSetup(e.target.checked)}
-            />
-            <span>Lo hago después</span>
-          </label>
-          {!skipSetup ? (
-            <>
-              <p className="muted">Horario semanal de ejemplo</p>
-              <div className="registro-hours">
-                <label className="field">
-                  <span>Apertura</span>
-                  <input
-                    type="time"
-                    value={openStart}
-                    onChange={(e) => setOpenStart(e.target.value)}
-                  />
-                </label>
-                <label className="field">
-                  <span>Cierre</span>
-                  <input
-                    type="time"
-                    value={openEnd}
-                    onChange={(e) => setOpenEnd(e.target.value)}
-                  />
-                </label>
-              </div>
-              <p className="muted">Primeros servicios</p>
-              {services.map((s) => (
-                <p key={s.title + s.durationMinutes} className="muted">
-                  {s.title} · {s.durationMinutes} min
-                </p>
-              ))}
-              <label className="field">
-                <span>Servicio</span>
-                <input
-                  value={serviceTitle}
-                  onChange={(e) => setServiceTitle(e.target.value)}
-                  maxLength={80}
-                  autoComplete="off"
-                />
-              </label>
-              <label className="field">
-                <span>Duración (min)</span>
-                <input
-                  type="number"
-                  min={5}
-                  max={480}
-                  value={serviceDuration}
-                  onChange={(e) =>
-                    setServiceDuration(Number(e.target.value) || 60)
-                  }
-                />
-              </label>
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => {
-                  if (!serviceTitle.trim()) return
-                  setServices((prev) => [
-                    ...prev,
-                    {
-                      title: serviceTitle.trim(),
-                      durationMinutes: serviceDuration,
-                    },
-                  ])
-                  setServiceTitle('')
-                }}
-              >
-                Añadir servicio
-              </button>
-            </>
-          ) : null}
-          {error ? <p className="form-error">{error}</p> : null}
-          <button type="submit" className="btn btn--primary">
-            {t('signupContinue')}
           </button>
         </form>
       ) : null}
