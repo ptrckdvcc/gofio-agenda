@@ -9,6 +9,7 @@ import {
 } from '../lib/api'
 import { assetUrl } from '../lib/assets'
 import { useLocale, type MessageKey } from '../lib/i18n'
+import { businessAgendaPath, businessAgendaUrl } from '../lib/routes'
 import type { Session } from '../lib/types'
 
 /** Professions aligned with landing FAQ / audience list. */
@@ -240,12 +241,24 @@ export function Signup({ onBack, onComplete }: Props) {
   }
 
   if (step === 'done' && result) {
+    const slug = result.business.slug?.trim() || ''
+    const agendaUrl = slug ? businessAgendaUrl(slug) : ''
+    const agendaPath = slug ? businessAgendaPath(slug) : ''
     return (
       <main className="screen onboarding registro">
         <div className="onboarding__copy fade-in">
           <img src={assetUrl('gofio-logo.png')} alt="" className="onboarding__mark" />
           <h1>Tu agenda está lista</h1>
         </div>
+        {agendaUrl ? (
+          <a
+            className="registro-done-url"
+            href={agendaPath}
+            aria-label={`${t('signupAgendaUrl')}: ${agendaUrl}`}
+          >
+            {agendaUrl}
+          </a>
+        ) : null}
         <button
           type="button"
           className="btn btn--primary"

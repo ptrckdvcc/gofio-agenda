@@ -37,8 +37,8 @@
         { "source": "/app/terminos.html", "destination": "/terminos.html" },
         { "source": "/app", "destination": "/app/index.html" },
         { "source": "/app/(.*)", "destination": "/app/index.html" },
-        { "source": "/reserva/(.*)", "destination": "/app/index.html" },
         { "source": "/registro", "destination": "/app/index.html" },
+        { "source": "/:slug", "destination": "/app/index.html" },
         { "source": "/demo", "destination": "/app/index.html" },
         { "source": "/demo/(.*)", "destination": "/app/index.html" }
       ]
