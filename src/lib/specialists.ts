@@ -1,5 +1,10 @@
 import type { AppointmentType, Specialist } from './types'
 
+/** Names and the calendar picker only help when there is a real choice. */
+export function showSpecialistIdentity(specialistCount: number): boolean {
+  return specialistCount >= 2
+}
+
 /** Empty mapping means every specialist can do the type. */
 export function specialistsForType(
   specialists: Specialist[],

@@ -40,6 +40,7 @@ import {
   setAvailabilityStepMinutes,
   type AvailabilityStepMinutes,
 } from '../lib/storage'
+import { showSpecialistIdentity } from '../lib/specialists'
 import type { Appointment } from '../lib/types'
 import { BottomSheet } from './BottomSheet'
 
@@ -211,6 +212,8 @@ export function AvailabilityEditor({
 }: Props) {
   const { locale, t } = useLocale()
   const multi = specialists.length > 0
+  const showSpecialistNames = showSpecialistIdentity(specialists.length)
+  const soleSpecialist = specialists.length === 1 ? specialists[0] : null
   const resolvedCadence = normalizeAvailabilityCadence(cadence)
   const [today] = useState(() => new Date())
   const grid = useMemo(
@@ -271,20 +274,22 @@ export function AvailabilityEditor({
     return map
   }, [specialists, selectedDate, resolvedCadence])
 
-  const specialistRowPx = multi
+  const specialistRowPx = showSpecialistNames
     ? Math.max(
         SPECIALIST_ROW_PX,
         30 + Math.ceil(specialists.length / 2) * 26,
       )
     : SPECIALIST_ROW_PX
   // 15-min keeps full density; 30/60 compress with a readable hour floor.
-  const basePxPerMin = multi
+  const basePxPerMin = showSpecialistNames
     ? specialistRowPx / SLOT_STEP_MINUTES
     : BUSINESS_PX_PER_MIN
   const pxPerMin = timelinePxPerMinute(basePxPerMin, stepMinutes)
   const timelineHeight =
     (EDITOR_END - EDITOR_START) * pxPerMin + TIMELINE_BOTTOM_PAD_PX
-  const slotRowMinPx = multi ? Math.round(specialistRowPx * 0.9) : 16
+  const slotRowMinPx = showSpecialistNames
+    ? Math.round(specialistRowPx * 0.9)
+    : 16
 
   const hourMarks = useMemo(() => {
     const marks: number[] = []
@@ -451,6 +456,21 @@ export function AvailabilityEditor({
   const businessFull =
     !businessDay.closed &&
     slotTimes.every((time) => rangeIsFree(businessFree, time, stepMinutes))
+  const soleSpecialistFull = soleSpecialist
+    ? !dayFromTemplate(
+        soleSpecialist.availability,
+        selectedDate,
+        resolvedCadence,
+      ).closed &&
+      slotTimes.every((time) =>
+        rangeIsFree(
+          specialistFreeMaps.get(soleSpecialist.id) ?? new Set<string>(),
+          time,
+          stepMinutes,
+        ),
+      )
+    : false
+  const editorFull = soleSpecialist ? soleSpecialistFull : businessFull
 
   const cadenceHelp =
     resolvedCadence === 'weekly'
@@ -564,7 +584,7 @@ export function AvailabilityEditor({
           ))}
         </div>
 
-        {multi ? (
+        {showSpecialistNames ? (
           <div className="availability-legend" aria-label={t('specialists')}>
             {specialists.map((item) => {
               const free = specialistFreeMaps.get(item.id) ?? new Set<string>()
@@ -618,10 +638,16 @@ export function AvailabilityEditor({
             <button
               type="button"
               className={`day-full-toggle day-full-toggle--business ${
-                businessFull ? 'is-on' : 'is-off'
+                editorFull ? 'is-on' : 'is-off'
               }`}
-              aria-pressed={businessFull}
-              onClick={() => void setBusinessFullDay(!businessFull)}
+              aria-pressed={editorFull}
+              onClick={() => {
+                if (soleSpecialist) {
+                  void setSpecialistFullDay(soleSpecialist.id, !soleSpecialistFull)
+                  return
+                }
+                void setBusinessFullDay(!businessFull)
+              }}
             >
               {t('fullDay')}
             </button>
@@ -629,7 +655,7 @@ export function AvailabilityEditor({
         )}
 
         <div
-          className={`day-timeline day-timeline--editor ${multi ? 'day-timeline--specialists' : ''}`}
+          className={`day-timeline day-timeline--editor ${showSpecialistNames ? 'day-timeline--specialists' : ''}`}
           style={{ height: timelineHeight }}
           aria-label={t('availability')}
         >
@@ -653,7 +679,7 @@ export function AvailabilityEditor({
               (apt.specialistId &&
                 specialistColorById.get(apt.specialistId)) ||
               'var(--brand)'
-            const specialist = multi
+            const specialist = showSpecialistNames
               ? specialists.find((s) => s.id === apt.specialistId)
               : null
             const specialistLabel = specialist?.name ?? null
@@ -700,10 +726,15 @@ export function AvailabilityEditor({
             const top = (timeToMinutes(time) - EDITOR_START) * pxPerMin
             const height = Math.max(pxPerMin * stepMinutes - 2, slotRowMinPx)
 
-            if (!multi) {
-              const free =
-                !businessDay.closed &&
-                rangeIsFree(businessFree, time, stepMinutes)
+            if (!showSpecialistNames) {
+              const free = soleSpecialist
+                ? rangeIsFree(
+                    specialistFreeMaps.get(soleSpecialist.id) ?? new Set(),
+                    time,
+                    stepMinutes,
+                  )
+                : !businessDay.closed &&
+                  rangeIsFree(businessFree, time, stepMinutes)
               return (
                 <button
                   key={`${selectedKey}-${time}-${stepMinutes}`}
@@ -711,7 +742,11 @@ export function AvailabilityEditor({
                   className={`day-timeline__slot ${free ? 'is-free' : 'is-blocked'}`}
                   style={{ top, height }}
                   aria-pressed={free}
-                  onClick={() => void toggleBusinessSlot(time)}
+                  onClick={() =>
+                    void (soleSpecialist
+                      ? toggleSpecialistSlot(soleSpecialist.id, time)
+                      : toggleBusinessSlot(time))
+                  }
                 >
                   <strong>{formatTimeLabel(time, locale)}</strong>
                   <span>{free ? t('freeStart') : t('blockedSlot')}</span>
