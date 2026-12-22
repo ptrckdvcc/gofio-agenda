@@ -1525,12 +1525,42 @@ a.eyebrow--link:focus-visible {
 
 .sheet {
   width: min(var(--app-column-max), 100%);
+  min-width: 0;
+  max-width: 100%;
+  max-height: min(92dvh, calc(100dvh - 32px));
+  overflow-x: hidden;
+  overflow-y: auto;
   background: white;
   border-radius: 28px 28px 22px 22px;
   padding: 12px 20px 20px;
   display: grid;
   gap: 10px;
   animation: sheet-up 240ms ease;
+}
+
+.sheet > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Grid sheets default min-width:auto, so nowrap chip rows overflow and clip. */
+.sheet .type-picker,
+.sheet .service-row {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sheet .service-row {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+
+.sheet .chip {
+  max-width: 100%;
+}
+
+.sheet .chip__title {
+  overflow-wrap: anywhere;
 }
 
 .sheet__handle {
