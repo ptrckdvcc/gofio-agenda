@@ -105,14 +105,18 @@ export function BusinessHome({
         `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`),
       ),
     )
-    await refreshWaitingList().catch(() => {
+    if (business.showWaitingList === true) {
+      await refreshWaitingList().catch(() => {
+        setWaitingList([])
+      })
+    } else {
       setWaitingList([])
-    })
+    }
   }
 
   useEffect(() => {
     void refresh().catch(() => setAppointments([]))
-  }, [])
+  }, [business.showWaitingList])
 
   useEffect(() => {
     let cancelled = false
@@ -419,6 +423,13 @@ export function BusinessHome({
   const paused =
     business.status === 'paused' || business.status === 'canceled'
   const pastDue = business.status === 'past_due'
+  const trialCheckoutOpen = (() => {
+    if (business.isDemo) return false
+    if (business.status !== 'trial' || !business.trialEndsAt) return false
+    const opensAt =
+      new Date(business.trialEndsAt).getTime() - 5 * 24 * 60 * 60 * 1000
+    return Date.now() >= opensAt
+  })()
 
   return (
     <main className="screen business">
@@ -461,6 +472,25 @@ export function BusinessHome({
             onClick={onOpenSettings}
           >
             {t('billingManage')}
+          </button>
+        </div>
+      ) : null}
+      {trialCheckoutOpen ? (
+        <div className="trial-paused-banner" role="status">
+          <div>
+            <p className="trial-paused-banner__title">
+              {t('billingTrialEndingTitle')}
+            </p>
+            <p className="trial-paused-banner__body">
+              {t('billingTrialEndingBody')}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={onOpenSettings}
+          >
+            {t('billingActivateNow')}
           </button>
         </div>
       ) : null}
@@ -518,6 +548,7 @@ export function BusinessHome({
         onChanged={refresh}
       />
 
+      {business.showWaitingList === true ? (
       <section className="panel slide-up waiting-list-admin">
         <h2>{t('waitingList')}</h2>
         <p className="muted">{t('waitingListHelp')}</p>
@@ -688,6 +719,7 @@ export function BusinessHome({
           </button>
         </form>
       </section>
+      ) : null}
 
       <BottomSheet
         open={Boolean(editingSpecialist && hasSpecialists)}

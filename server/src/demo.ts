@@ -146,6 +146,7 @@ function businessAvailability(waitingList: { customerId: string; joinedAt: strin
   return packAvailability(template, 'weekly', {
     cadence: 'weekly',
     allowCancelWithin24h: false,
+    showWaitingList: true,
     waitingList,
   })
 }
@@ -170,6 +171,7 @@ export async function cleanupExpiredDemoSandboxes(): Promise<{
     return { deletedBusinesses: 0, deletedOrphanCustomers: 0 }
   }
   const businessIds = expired.map((b) => b.id)
+  const ownerPhones = expired.map((b) => b.phone)
 
   const appointments = await prisma.appointment.findMany({
     where: { businessId: { in: businessIds }, customerId: { not: null } },
@@ -187,6 +189,8 @@ export async function cleanupExpiredDemoSandboxes(): Promise<{
   const delBiz = await prisma.business.deleteMany({
     where: { id: { in: businessIds } },
   })
+  const { deleteOrphanGofioUsers } = await import('./gofioUser.js')
+  await deleteOrphanGofioUsers(ownerPhones)
 
   let deletedOrphanCustomers = 0
   if (customerIds.length > 0) {
@@ -266,10 +270,18 @@ export async function createDemoSandbox(): Promise<DemoSandbox> {
       joinedAt: new Date(Date.now() - (i + 1) * 3_600_000).toISOString(),
     }))
 
+    const owner = await tx.gofioUser.create({
+      data: {
+        name: ALISIO.name,
+        phone: ownerPhone,
+        passwordHash,
+      },
+    })
     const business = await tx.business.create({
       data: {
         name: ALISIO.name,
         slug,
+        ownerUserId: owner.id,
         isDemo: true,
         status: 'active',
         address: ALISIO.address,

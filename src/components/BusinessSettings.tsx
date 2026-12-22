@@ -159,6 +159,9 @@ export function BusinessSettings({
   const [allowCancelWithin24h, setAllowCancelWithin24h] = useState(
     () => business.allowCancelWithin24h === true,
   )
+  const [showWaitingList, setShowWaitingList] = useState(
+    () => business.showWaitingList === true,
+  )
   const [closedDaysRevision, setClosedDaysRevision] = useState(0)
   const [panel, setPanel] = useState<SettingsPanel>('hub')
   const readOnly =
@@ -213,6 +216,8 @@ export function BusinessSettings({
           : ''
       if (code === 'PAYMENTS_CLOSED') setBillingError(t('billingPaymentsSoon'))
       else if (code === 'BILLING_DEMO') setBillingError(t('billingDemoBlocked'))
+      else if (code === 'BILLING_CHECKOUT_WINDOW')
+        setBillingError(t('billingCheckoutWindow'))
       else setBillingError(t('billingCheckoutFailed'))
       setBillingBusy(false)
     }
@@ -296,6 +301,10 @@ export function BusinessSettings({
   useEffect(() => {
     setAllowCancelWithin24h(business.allowCancelWithin24h === true)
   }, [business.allowCancelWithin24h])
+
+  useEffect(() => {
+    setShowWaitingList(business.showWaitingList === true)
+  }, [business.showWaitingList])
 
   const whatsappLocked =
     !whatsappEditing && Boolean(phoneNumberId && hasAccessToken)
@@ -445,6 +454,20 @@ export function BusinessSettings({
       flashSaved()
     } catch {
       setAllowCancelWithin24h(business.allowCancelWithin24h === true)
+    }
+  }
+
+  async function chooseShowWaitingList(next: boolean) {
+    setShowWaitingList(next)
+    try {
+      const result = await updateBusinessProfile({
+        showWaitingList: next,
+      })
+      setShowWaitingList(result.business.showWaitingList === true)
+      onBusinessUpdated(result.token, result.session, result.business)
+      flashSaved()
+    } catch {
+      setShowWaitingList(business.showWaitingList === true)
     }
   }
 
@@ -1230,6 +1253,36 @@ export function BusinessSettings({
               </button>
             </div>
           </section>
+          <section className="panel">
+            <h3>{t('showWaitingList')}</h3>
+            <p className="muted">{t('showWaitingListHelp')}</p>
+            <div
+              className="availability-step"
+              role="group"
+              aria-label={t('showWaitingList')}
+            >
+              <button
+                type="button"
+                className={`day-full-toggle day-full-toggle--business ${
+                  showWaitingList ? 'is-on' : 'is-off'
+                }`}
+                aria-pressed={showWaitingList}
+                onClick={() => void chooseShowWaitingList(true)}
+              >
+                {t('showWaitingListOn')}
+              </button>
+              <button
+                type="button"
+                className={`day-full-toggle day-full-toggle--business ${
+                  !showWaitingList ? 'is-on' : 'is-off'
+                }`}
+                aria-pressed={!showWaitingList}
+                onClick={() => void chooseShowWaitingList(false)}
+              >
+                {t('showWaitingListOff')}
+              </button>
+            </div>
+          </section>
         </div>
       ) : null}
 
@@ -1258,6 +1311,15 @@ export function BusinessSettings({
               <p className="muted">{t('billingDemoBlocked')}</p>
             ) : !billing?.paymentsOpen ? (
               <p className="muted">{t('billingPaymentsSoon')}</p>
+            ) : billing.checkoutAvailable === false &&
+              billing.status === 'trial' ? (
+              <p className="muted">
+                {billing.checkoutOpensAt
+                  ? t('billingCheckoutWindowFrom', {
+                      date: billing.checkoutOpensAt.slice(0, 10),
+                    })
+                  : t('billingCheckoutWindow')}
+              </p>
             ) : (
               <div className="type-admin-actions" style={{ marginTop: 12 }}>
                 {billing.hasStripeCustomer ? (

@@ -41,7 +41,7 @@ export function cadenceFromAvailabilityRaw(raw: unknown): AvailabilityCadence {
 
 /**
  * Persist template + cadence (+ cancel/waiting-list settings) in one JSON blob.
- * `normalizeAvailabilityTemplate` ignores extra keys (cadence, allowCancelWithin24h, waitingList).
+ * `normalizeAvailabilityTemplate` ignores extra keys (cadence, allowCancelWithin24h, showWaitingList, waitingList).
  * Pass `previousRaw` so settings survive availability/cadence writes.
  */
 export function packAvailability(
@@ -51,6 +51,7 @@ export function packAvailability(
 ): AvailabilityTemplate & {
   cadence: AvailabilityCadence
   allowCancelWithin24h: boolean
+  showWaitingList: boolean
   waitingList: { customerId: string; joinedAt: string }[]
 } {
   // Lazy import avoided — callers pass previousRaw; extras read inline to keep this module free of cycles.
@@ -58,13 +59,15 @@ export function packAvailability(
     previousRaw && typeof previousRaw === 'object'
       ? (previousRaw as {
           allowCancelWithin24h?: unknown
+          showWaitingList?: unknown
           waitingList?: unknown
         })
       : null
   const allowCancelWithin24h = raw?.allowCancelWithin24h === true
+  const showWaitingList = raw?.showWaitingList === true
   const waitingList: { customerId: string; joinedAt: string }[] = []
   const seen = new Set<string>()
-  if (Array.isArray(raw?.waitingList)) {
+  if (showWaitingList && Array.isArray(raw?.waitingList)) {
     for (const item of raw.waitingList) {
       if (!item || typeof item !== 'object') continue
       const customerId = (item as { customerId?: unknown }).customerId
@@ -86,6 +89,7 @@ export function packAvailability(
     ...normalizeAvailabilityTemplate(template),
     cadence: normalizeAvailabilityCadence(cadence),
     allowCancelWithin24h,
+    showWaitingList,
     waitingList,
   }
 }

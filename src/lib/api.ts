@@ -33,6 +33,10 @@ export type PublicBusiness = {
    * Owner cancel is always allowed.
    */
   allowCancelWithin24h?: boolean
+  /**
+   * When false (default), waiting list is hidden for owner and customers.
+   */
+  showWaitingList?: boolean
   specialists: Specialist[]
   maxUpcomingAppointments: number
   /** Default booking price in euro cents when no appointment types exist. */
@@ -322,16 +326,6 @@ export function requestSignupOtp(phone: string, channel?: 'whatsapp' | 'sms') {
   })
 }
 
-export function requestSignupEmailCode(email: string) {
-  return request<{ ok: true; email: string; devCode?: string }>(
-    '/api/signup/email-code',
-    {
-      method: 'POST',
-      body: JSON.stringify({ email }),
-    },
-  )
-}
-
 export function signupBusiness(input: {
   businessName: string
   category: string
@@ -339,12 +333,10 @@ export function signupBusiness(input: {
   slug?: string
   name: string
   mobile: string
-  email: string
   password: string
   consent: true
   nif?: string
   phoneOtp: string
-  emailCode: string
   callingPrefix?: string
   specialists?: { name: string }[]
   services?: {
@@ -639,6 +631,7 @@ export function updateBusinessProfile(input: {
   slotStartIntervalMinutes?: number
   availabilityCadence?: AvailabilityCadence
   allowCancelWithin24h?: boolean
+  showWaitingList?: boolean
 }) {
   return request<{
     token: string
@@ -659,6 +652,8 @@ export type BillingStatus = {
   priceMonthlyEur: number
   taxEnabled: boolean
   isDemo: boolean
+  checkoutAvailable?: boolean
+  checkoutOpensAt?: string | null
   message?: string
 }
 

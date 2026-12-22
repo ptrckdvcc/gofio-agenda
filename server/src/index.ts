@@ -42,7 +42,6 @@ import {
   DEFAULT_MAX_SPECIALISTS,
   isSlugAvailable,
   normalizeSlugCandidate,
-  sendSignupEmailCode,
   sendSignupPhoneOtp,
 } from './signup.js'
 import {
@@ -137,6 +136,7 @@ function closedPolicyFromBusiness(business: {
   }
 }
 import { ensureDemoBusiness } from './seed.js'
+import { findOwnerLogin, syncOwnerPhone } from './gofioUser.js'
 
 function publicSpecialist(specialist: {
   id: string
@@ -490,6 +490,8 @@ function publicBusiness(
     availabilityCadence: cadenceFromAvailabilityRaw(business.availability),
     /** Default false: customers blocked from cancel in last 24h. */
     allowCancelWithin24h: settings.allowCancelWithin24h,
+    /** Default false: waiting list hidden until the owner turns it on. */
+    showWaitingList: settings.showWaitingList,
     specialists: specialists.map(publicSpecialist),
     maxUpcomingAppointments: clampMaxUpcoming(
       business.maxUpcomingAppointments ?? MIN_UPCOMING_APPOINTMENTS,
@@ -765,6 +767,7 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
       slotStartIntervalMinutes: z.number().int().optional(),
       availabilityCadence: z.enum(['weekly', 'biweekly']).optional(),
       allowCancelWithin24h: z.boolean().optional(),
+      showWaitingList: z.boolean().optional(),
     })
     .safeParse(req.body)
   if (!body.success) {
@@ -830,9 +833,11 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
   const switchingToWeekly =
     nextCadence === 'weekly' && currentCadence !== 'weekly'
   const settingsPatch =
-    body.data.allowCancelWithin24h !== undefined
+    body.data.allowCancelWithin24h !== undefined ||
+    body.data.showWaitingList !== undefined
       ? mergeBusinessSettings(readBusinessSettings(current.availability), {
           allowCancelWithin24h: body.data.allowCancelWithin24h,
+          showWaitingList: body.data.showWaitingList,
         })
       : null
   if (nextCadence) {
@@ -897,6 +902,9 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
       name: business.name,
       ...(req.user.demo || business.isDemo ? { demo: true } : {}),
     }, req.user.demo || business.isDemo ? '24h' : '30d')
+    if (data.phone) {
+      await syncOwnerPhone(business.id, business.phone)
+    }
     const payload = await loadPublicBusiness(business.id)
     res.json({
       token,
@@ -2106,27 +2114,27 @@ app.post('/api/auth/business/login', async (req, res) => {
   }
   await ensureDemoBusiness()
   const phone = digits(body.data.phone)
-  const business = await prisma.business.findUnique({ where: { phone } })
-  if (!business) {
+  const owner = await findOwnerLogin(phone)
+  if (!owner) {
     res.status(401).json({ error: 'Invalid credentials' })
     return
   }
-  const ok = await bcrypt.compare(body.data.password, business.passwordHash)
+  const ok = await bcrypt.compare(body.data.password, owner.passwordHash)
   if (!ok) {
     res.status(401).json({ error: 'Invalid credentials' })
     return
   }
   const token = signToken({
     role: 'business',
-    businessId: business.id,
-    phone: business.phone,
-    name: business.name,
+    businessId: owner.businessId,
+    phone: owner.phone,
+    name: owner.name,
   })
-  const payload = await loadPublicBusiness(business.id)
+  const payload = await loadPublicBusiness(owner.businessId)
   res.json({
     token,
-    session: { role: 'business', phone: business.phone, name: business.name },
-    business: payload ?? publicBusiness(business, []),
+    session: { role: 'business', phone: owner.phone, name: owner.name },
+    business: payload,
   })
 })
 
@@ -2223,9 +2231,10 @@ app.get('/api/business/me/customers', requireBusiness, async (req, res) => {
     where: { id: businessId },
     select: { availability: true },
   })
-  const waitingIds = readBusinessSettings(business?.availability).waitingList.map(
-    (e) => e.customerId,
-  )
+  const waitingSettings = readBusinessSettings(business?.availability)
+  const waitingIds = waitingSettings.showWaitingList
+    ? waitingSettings.waitingList.map((e) => e.customerId)
+    : []
   const booked = await prisma.appointment.findMany({
     where: { businessId, customerId: { not: null } },
     select: { customerId: true },
@@ -2882,6 +2891,10 @@ app.get('/api/business/me/waiting-list', requireBusiness, async (req, res) => {
     return
   }
   const settings = readBusinessSettings(business.availability)
+  if (!settings.showWaitingList) {
+    res.json({ entries: [] })
+    return
+  }
   const entries = await loadWaitingListEntries(req.user.businessId, settings)
   res.json({ entries })
 })
@@ -2945,6 +2958,13 @@ app.post('/api/business/me/waiting-list', requireBusiness, async (req, res) => {
   }
 
   const settings = readBusinessSettings(business.availability)
+  if (!settings.showWaitingList) {
+    res.status(403).json({
+      error: 'La lista de espera no está activa.',
+      code: 'WAITING_LIST_OFF',
+    })
+    return
+  }
   const next = addToWaitingList(settings, customerId)
   await persistBusinessSettings(req.user.businessId, business, next)
   // TODO(whatsapp): optional notify when owner adds someone to the waiting list.
@@ -2971,6 +2991,10 @@ app.delete(
       return
     }
     const settings = readBusinessSettings(business.availability)
+    if (!settings.showWaitingList) {
+      res.json({ entries: [] })
+      return
+    }
     const next = removeFromWaitingList(settings, customerId)
     await persistBusinessSettings(req.user.businessId, business, next)
     const entries = await loadWaitingListEntries(req.user.businessId, next)
@@ -2997,7 +3021,9 @@ app.get(
     }
     const settings = readBusinessSettings(business.availability)
     res.json({
-      onWaitingList: customerOnWaitingList(settings, req.user.customerId),
+      onWaitingList:
+        settings.showWaitingList &&
+        customerOnWaitingList(settings, req.user.customerId),
     })
   },
 )
@@ -3019,6 +3045,13 @@ app.post(
       return
     }
     const settings = readBusinessSettings(business.availability)
+    if (!settings.showWaitingList) {
+      res.status(403).json({
+        error: 'La lista de espera no está activa.',
+        code: 'WAITING_LIST_OFF',
+      })
+      return
+    }
     const next = addToWaitingList(settings, req.user.customerId)
     await persistBusinessSettings(req.params.id, business, next)
     // TODO(whatsapp): notify business/customer when waiting-list join is wired.
@@ -3043,6 +3076,10 @@ app.delete(
       return
     }
     const settings = readBusinessSettings(business.availability)
+    if (!settings.showWaitingList) {
+      res.json({ onWaitingList: false })
+      return
+    }
     const next = removeFromWaitingList(settings, req.user.customerId)
     await persistBusinessSettings(req.params.id, business, next)
     res.json({ onWaitingList: false })
@@ -3340,44 +3377,11 @@ app.post('/api/signup/otp', async (req, res) => {
   }
 })
 
-app.post('/api/signup/email-code', async (req, res) => {
-  if (!isSignupOpen()) {
-    res.status(403).json(signupClosedPayload())
-    return
-  }
-  const ip = clientIp(req)
-  if (!allowSignupRequest(ip)) {
-    res.status(429).json({
-      error: 'Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.',
-      code: 'RATE_LIMIT',
-    })
-    return
-  }
-  const body = z
-    .object({ email: z.string().trim().email().max(200) })
-    .safeParse(req.body)
-  if (!body.success) {
-    res.status(400).json({ error: 'Email no válido' })
-    return
-  }
-  try {
-    const result = await sendSignupEmailCode(body.data)
-    if (!result.ok) {
-      res.status(result.status).json({
-        error: result.error,
-        ...('code' in result && result.code ? { code: result.code } : {}),
-      })
-      return
-    }
-    res.json({
-      ok: true,
-      email: result.email,
-      ...(result.devCode ? { devCode: result.devCode } : {}),
-    })
-  } catch (err) {
-    console.error('signup email-code failed', err)
-    res.status(500).json({ error: 'Error del servidor' })
-  }
+app.post('/api/signup/email-code', (_req, res) => {
+  res.status(410).json({
+    error: 'El registro usa solo el móvil por WhatsApp.',
+    code: 'SIGNUP_EMAIL_REMOVED',
+  })
 })
 
 app.post('/api/signup', async (req, res) => {
@@ -3401,12 +3405,10 @@ app.post('/api/signup', async (req, res) => {
       slug: z.string().trim().min(2).max(80).optional(),
       name: z.string().trim().min(2).max(120),
       mobile: z.string().min(8).max(40),
-      email: z.string().trim().email().max(200),
       password: z.string().min(6).max(120),
       consent: z.literal(true),
       nif: z.string().trim().max(20).optional(),
       phoneOtp: z.string().trim().min(4).max(10),
-      emailCode: z.string().trim().min(4).max(10),
       callingPrefix: z.string().min(1).max(5).optional(),
       specialists: z
         .array(z.object({ name: z.string().trim().min(1).max(80) }))

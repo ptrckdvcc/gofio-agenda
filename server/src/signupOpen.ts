@@ -1,7 +1,7 @@
 /**
- * signupOpen gate — landing/indexation.json `signupOpen` + real OTP messenger
- * + mail provider. Env SIGNUP_OPEN=true|false overrides the JSON flag for CI.
- * Registration opens only when flag ∧ OTP messenger ∧ mail are ready.
+ * signupOpen gate — landing/indexation.json `signupOpen` + real OTP messenger.
+ * Env SIGNUP_OPEN=true|false overrides the JSON flag for CI.
+ * Registration opens only when flag ∧ OTP messenger are ready.
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -59,9 +59,8 @@ export function isOtpMessengerConfigured(): boolean {
 }
 
 /**
- * Email delivery for owner signup codes.
- * Preview / local / CI: OK (devCode + log fallback).
- * Production: requires RESEND_API_KEY.
+ * Mail is unused for owner signup (WhatsApp phone OTP only).
+ * Kept so status payloads stay stable for older clients.
  */
 export function isMailProviderConfigured(): boolean {
   if (process.env.VERCEL_ENV !== 'production') return true
@@ -70,14 +69,10 @@ export function isMailProviderConfigured(): boolean {
 
 /**
  * Self-service registration is open only when signupOpen is true AND
- * a real OTP messenger is configured AND mail can deliver codes.
+ * a real OTP messenger is configured.
  */
 export function isSignupOpen(): boolean {
-  return (
-    isSignupFlagOpen() &&
-    isOtpMessengerConfigured() &&
-    isMailProviderConfigured()
-  )
+  return isSignupFlagOpen() && isOtpMessengerConfigured()
 }
 
 export function signupClosedPayload() {
@@ -92,7 +87,7 @@ export function signupStatusPayload() {
   const flag = isSignupFlagOpen()
   const messaging = isOtpMessengerConfigured()
   const mail = isMailProviderConfigured()
-  const open = flag && messaging && mail
+  const open = flag && messaging
   return {
     open,
     signupOpen: flag,

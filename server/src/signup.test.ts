@@ -13,7 +13,6 @@ import {
   isSlugAvailable,
   isValidNif,
   normalizeSlugCandidate,
-  sendSignupEmailCode,
   sendSignupPhoneOtp,
 } from './signup.js'
 import {
@@ -78,19 +77,18 @@ async function main() {
     'prod closed until real messenger is implemented',
   )
   assert(!isSignupOpen(), 'prod closed: messenger not implemented')
-  // Even with OTP env, missing Resend keeps mail off (and open false)
+  // Mail is no longer part of the signup gate.
   delete process.env.RESEND_API_KEY
   assert(!isMailProviderConfigured(), 'prod without Resend → mail off')
-  assert(!isSignupOpen(), 'prod SIGNUP_OPEN+OTP env without Resend → closed')
+  assert(!isSignupOpen(), 'prod stays closed: messenger not implemented')
   process.env.RESEND_API_KEY = 're_test'
-  // Preview auto-opens flag (E2E) with fake messenger + log mail
+  // Preview auto-opens flag (E2E) with fake messenger
   process.env.VERCEL_ENV = 'preview'
   delete process.env.SIGNUP_OPEN
   delete process.env.WHATSAPP_OTP_PROVIDER
   delete process.env.RESEND_API_KEY
   assert(isSignupFlagOpen(), 'preview auto flag')
   assert(isOtpMessengerConfigured(), 'preview fake messenger OK')
-  assert(isMailProviderConfigured(), 'preview mail OK')
   assert(isSignupOpen(), 'preview open with fake messenger')
   if (prevEnv === undefined) delete process.env.VERCEL_ENV
   else process.env.VERCEL_ENV = prevEnv
@@ -110,7 +108,6 @@ async function main() {
 
   const suffix = uniqueSuffix()
   const phone = `34612${String(Date.now()).slice(-6)}`.slice(0, 11)
-  const email = `registro-${suffix}@example.com`
   const nifDigits = String(10000000 + (Date.now() % 80000000)).slice(0, 8)
   const nif = `${nifDigits}A`
   const preferredSlug = normalizeSlugCandidate(`clinica-${suffix}`)
@@ -132,10 +129,9 @@ async function main() {
 
   const mailHttp = await json('/api/signup/email-code', {
     method: 'POST',
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email: `registro-${suffix}@example.com` }),
   })
-  assert(mailHttp.status === 200, `email-code http ${mailHttp.status}`)
-  assert(mailHttp.body.devCode, 'HTTP email code must expose preview/dev code')
+  assert(mailHttp.status === 410, `email-code removed ${mailHttp.status}`)
 
   // Hashed OTP row exists in DB
   const otpRow = await prisma.otpChallenge.findUnique({
@@ -155,11 +151,9 @@ async function main() {
       slug: preferredSlug,
       name: 'Owner Test',
       mobile: phone,
-      email,
       password: 'secret12',
       consent: true,
       phoneOtp: '000000',
-      emailCode: mailHttp.body.devCode,
       specialists: [{ name: 'Ana' }],
       skipSetup: true,
     }),
@@ -174,10 +168,6 @@ async function main() {
   const otp = await sendSignupPhoneOtp({ phone })
   assert(otp.ok, `otp failed: ${'error' in otp ? otp.error : ''}`)
   assert(otp.devCode, 'dev OTP missing')
-  const mail = await sendSignupEmailCode({ email })
-  assert(mail.ok, `email-code failed: ${'error' in mail ? mail.error : ''}`)
-  assert(mail.devCode, 'dev email code missing')
-
   // 409 slug must not consume OTPs — retry same codes with a free slug → 201
   const slugClash = await json('/api/signup', {
     method: 'POST',
@@ -188,12 +178,10 @@ async function main() {
       slug: 'studio-teal',
       name: 'Owner Test',
       mobile: phone,
-      email,
       password: 'secret12',
       consent: true,
       nif,
       phoneOtp: otp.devCode,
-      emailCode: mail.devCode,
       skipSetup: true,
     }),
   })
@@ -215,12 +203,10 @@ async function main() {
       slug: preferredSlug,
       name: 'Owner Test',
       mobile: phone,
-      email,
       password: 'secret12',
       consent: true,
       nif,
       phoneOtp: otp.devCode,
-      emailCode: mail.devCode,
       specialists: [{ name: 'Ana' }, { name: 'Luis' }],
       services: [
         { title: 'Valoración', durationMinutes: 60 },
@@ -239,6 +225,14 @@ async function main() {
   assert(createdHttp.body.business?.slug === preferredSlug, 'preferred slug')
   assert(createdHttp.body.business?.city === 'Las Palmas de Gran Canaria', 'city')
   assert(createdHttp.body.token, 'token required')
+  const ownerUser = await prisma.gofioUser.findUnique({ where: { phone } })
+  assert(ownerUser, 'GofioUser created for owner')
+  assert(ownerUser?.name === 'Owner Test', 'GofioUser stores owner name')
+  const login = await json('/api/auth/business/login', {
+    method: 'POST',
+    body: JSON.stringify({ phone, password: 'secret12' }),
+  })
+  assert(login.status === 200, `owner login ${login.status}`)
   assert(
     (createdHttp.body.business?.specialists || []).length >= 2,
     'specialists from registro',
@@ -255,20 +249,15 @@ async function main() {
   assert(otp2.ok, 'duplicate phone OTP should still look successful')
   assert(otp2.devCode, 'dup phone still gets preview code')
 
-  const email2 = `registro2-${suffix}@example.com`
-  const mailDup = await sendSignupEmailCode({ email: email2 })
-  assert(mailDup.ok && mailDup.devCode, `dup email code: ${'error' in mailDup ? mailDup.error : ''}`)
   const dup = await createTrialSignup({
     businessName: `Dup Phone ${suffix}`,
     category: 'estética',
     city: 'Telde',
     name: 'Other',
     mobile: phone,
-    email: email2,
     password: 'secret12',
     consent: true,
     phoneOtp: otp2.devCode!,
-    emailCode: mailDup.devCode!,
     skipSetup: true,
   })
   assert(!dup.ok && dup.status === 409, `duplicate phone → 409 (${JSON.stringify(dup)})`)

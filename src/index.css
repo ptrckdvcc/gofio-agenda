@@ -189,16 +189,6 @@ img {
   font-size: 1.15rem;
 }
 
-.field--check {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-}
-
-.field--check input {
-  margin-top: 0.2rem;
-  width: auto;
-}
 
 .booking-link__url {
   word-break: break-all;
@@ -312,6 +302,31 @@ img {
 .field input:focus {
   border-color: var(--brand);
   box-shadow: 0 0 0 4px rgba(222, 146, 52, 0.22);
+}
+
+.field.field--check {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.field.field--check input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+}
+
+.field.field--check span {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.35;
 }
 
 .btn {
@@ -855,6 +870,26 @@ a.eyebrow--link:focus-visible {
 .chip:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.registro-professions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.registro-professions .chip {
+  max-width: 100%;
+  align-items: center;
+  text-align: center;
+}
+
+.registro-professions .chip.is-active {
+  background: var(--brand-fill);
+  border-color: var(--brand-fill);
+  color: var(--brand-on);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 40%, transparent);
 }
 
 .day-timeline {
@@ -1573,7 +1608,7 @@ a.eyebrow--link:focus-visible {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  min-width: 3.4rem;
+  min-width: max-content;
   flex: 1 1 0;
   opacity: 0.45;
   font-size: 0.72rem;
@@ -1586,14 +1621,15 @@ a.eyebrow--link:focus-visible {
 }
 
 .registro-steps__num {
-  width: 1.6rem;
-  height: 1.6rem;
+  width: 3.2rem;
+  height: 3.2rem;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 0.8rem;
+  font-size: 1.6rem;
+  flex: 0 0 auto;
   background: color-mix(in srgb, var(--brand) 18%, white);
   color: var(--brand-dark);
   border: 1px solid color-mix(in srgb, var(--brand) 40%, transparent);
@@ -1611,36 +1647,15 @@ a.eyebrow--link:focus-visible {
 }
 
 .registro-steps__label {
+  font-size: 1.44rem;
   line-height: 1.15;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .registro-steps__item.is-active .registro-steps__label {
   color: var(--ink);
   font-weight: 600;
-}
-
-.registro-slug {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.registro-slug input {
-  flex: 1;
-  min-width: 0;
-}
-
-.registro-hours {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.registro-done {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
 .demo-banner {
