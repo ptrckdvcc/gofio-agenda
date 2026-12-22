@@ -67,7 +67,10 @@ import {
   timelinePxPerMinute,
   type BusyInterval,
 } from '../lib/slots'
-import { isSpecialistAllowedForType } from '../lib/specialists'
+import {
+  isSpecialistAllowedForType,
+  showSpecialistIdentity,
+} from '../lib/specialists'
 import { specialistColorAt } from '../lib/specialistColors'
 import type { Appointment, AppointmentType, Specialist } from '../lib/types'
 import { BottomSheet } from './BottomSheet'
@@ -221,6 +224,7 @@ export function OwnerAgendaCalendar({
     [selectedDate, closedPolicy],
   )
   const hasSpecialists = specialists.length > 0
+  const showSpecialistNames = showSpecialistIdentity(specialists.length)
   const selectedIsHoliday = isClosedDate(selectedDate, closedPolicy)
   const selectedType =
     appointmentTypes.find((item) => item.id === selectedTypeId) ?? null
@@ -263,7 +267,9 @@ export function OwnerAgendaCalendar({
         setClosedDates(normalizeClosedDates(closed.closedDates))
         setClosedWeekdays(normalizeClosedWeekdays(closed.closedWeekdays))
         setOpenDates(normalizeOpenDates(closed.openDates))
-        setSpecialists(mine.specialists)
+        setSpecialists(
+          mine.specialists.filter((item) => item.active !== false),
+        )
         const map = new Map<string, AvailabilityTemplate>()
         for (const row of mine.specialists) {
           map.set(
@@ -1106,6 +1112,7 @@ export function OwnerAgendaCalendar({
   }
 
   function specialistLabel(id: string | null | undefined, fallback = '') {
+    if (!showSpecialistNames) return null
     const item = specialistById(id)
     const name = item?.name || fallback
     if (!name) return null
@@ -1220,7 +1227,7 @@ export function OwnerAgendaCalendar({
         </div>
       </section>
 
-      {hasSpecialists && !moving ? (
+      {showSpecialistNames && !moving ? (
         <div className="owner-agenda__legend" aria-label={t('specialists')}>
           {specialists.map((item, index) => (
             <span key={item.id} className="availability-legend__item">
@@ -1356,7 +1363,8 @@ export function OwnerAgendaCalendar({
                         apt.durationMinutes || DEFAULT_DURATION_MINUTES,
                         locale,
                       )}
-                      {specialistName(apt.specialistId) ? (
+                      {showSpecialistNames &&
+                      specialistName(apt.specialistId) ? (
                         <>
                           {' · '}
                           {specialistLabel(apt.specialistId)}
@@ -1416,7 +1424,8 @@ export function OwnerAgendaCalendar({
             <h3>{viewing.customerName}</h3>
             <p className="sheet__when">
               {`${dayLabel(parseDateKey(viewing.date), locale)} · ${formatTimeLabel(viewing.time, locale)}`}
-              {specialistName(viewing.specialistId) ? (
+              {showSpecialistNames &&
+              specialistName(viewing.specialistId) ? (
                 <>
                   {' · '}
                   {specialistLabel(viewing.specialistId)}
@@ -1452,7 +1461,7 @@ export function OwnerAgendaCalendar({
               </p>
             )}
 
-            {hasSpecialists ? (
+            {showSpecialistNames ? (
               <button
                 type="button"
                 className="btn btn--primary owner-agenda__change-specialist"
@@ -1515,7 +1524,7 @@ export function OwnerAgendaCalendar({
       </BottomSheet>
 
       <BottomSheet
-        open={Boolean(specialistSheetOpen && viewing && hasSpecialists)}
+        open={Boolean(specialistSheetOpen && viewing && showSpecialistNames)}
         onDismiss={closeSpecialistSheet}
         ariaLabel={t('changeSpecialist')}
       >
@@ -1671,7 +1680,7 @@ export function OwnerAgendaCalendar({
               </section>
             ) : null}
 
-            {hasSpecialists ? (
+            {showSpecialistNames ? (
               <section
                 className="type-picker"
                 aria-label={t('pickSpecialist')}

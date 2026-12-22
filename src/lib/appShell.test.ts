@@ -65,5 +65,9 @@ assert(
   ),
   'AGENTS.md must document mobile-first desktop column',
 )
+assert(
+  agents.includes('One active specialist: hide that name'),
+  'AGENTS.md must document one-specialist identity hiding',
+)
 
 console.log('ok: appShell contract')
