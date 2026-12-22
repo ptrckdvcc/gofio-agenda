@@ -136,13 +136,13 @@ function specialistTemplate(): AvailabilityTemplate {
   )
 }
 
-function businessAvailability(waitingList: { customerId: string; joinedAt: string }[]) {
+function businessAvailability() {
   const template = specialistTemplate()
   return packAvailability(template, 'weekly', {
     cadence: 'weekly',
     allowCancelWithin24h: false,
-    showWaitingList: true,
-    waitingList,
+    showWaitingList: false,
+    waitingList: [],
   })
 }
 
@@ -257,12 +257,6 @@ export async function createDemoSandbox(): Promise<DemoSandbox> {
       ),
     )
     const lucia = customers[0]!
-    // Put 2 clients (not Lucía) on the waiting list.
-    const waitCustomers = customers.slice(2, 4)
-    const waitingList = waitCustomers.map((c, i) => ({
-      customerId: c.id,
-      joinedAt: new Date(Date.now() - (i + 1) * 3_600_000).toISOString(),
-    }))
 
     const owner = await tx.gofioUser.create({
       data: {
@@ -285,7 +279,7 @@ export async function createDemoSandbox(): Promise<DemoSandbox> {
         phone: ownerPhone,
         passwordHash,
         openingHours: DEFAULT_OPENING_HOURS,
-        availability: businessAvailability(waitingList),
+        availability: businessAvailability(),
         maxUpcomingAppointments: 3,
         slotStartIntervalMinutes: 30,
         defaultPriceCents: 3800,

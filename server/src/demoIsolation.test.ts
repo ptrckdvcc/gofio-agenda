@@ -45,6 +45,22 @@ async function main() {
     demoBiz?.address === 'Mesa y Lopez, 35002, Las Palmas de Gran Canaria',
     `demo address ${demoBiz?.address}`,
   )
+  const demoOwnerToken = signToken(
+    {
+      role: 'business',
+      businessId: sandbox.businessId,
+      phone: sandbox.ownerPhone,
+      name: 'Fisioterapia Alisio',
+      demo: true,
+    },
+    '24h',
+  )
+  const demoMe = await json('/api/business/me', { token: demoOwnerToken })
+  assert(demoMe.status === 200, `demo me ${demoMe.status}`)
+  assert(
+    demoMe.body.business?.showWaitingList === false,
+    `demo waiting list should be off, got ${JSON.stringify(demoMe.body.business?.showWaitingList)}`,
+  )
   const demoCustomerToken = signToken(
     {
       role: 'customer',

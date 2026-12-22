@@ -680,9 +680,11 @@ img {
   gap: 10px;
 }
 
-.btn.is-loading:disabled {
+.btn.is-loading:disabled,
+.btn.is-loading[aria-disabled='true'] {
   opacity: 0.92;
   cursor: wait;
+  pointer-events: none;
 }
 
 .btn__spinner {
@@ -1728,7 +1730,7 @@ a.eyebrow--link:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  padding: 10px max(14px, var(--lang-switcher-clearance)) 10px 14px;
+  padding: 10px 14px;
   background: color-mix(in srgb, var(--brand) 16%, white);
   border-bottom: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
   color: var(--brand-dark);
@@ -1744,6 +1746,7 @@ a.eyebrow--link:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+  margin-left: auto;
 }
 
 .demo-banner__link {
@@ -1752,6 +1755,8 @@ a.eyebrow--link:focus-visible {
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .demo-chooser {
@@ -1785,6 +1790,12 @@ a.eyebrow--link:focus-visible {
 
 .demo-chooser__actions .btn {
   width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  box-sizing: border-box;
 }
 
 .demo-chooser__back {

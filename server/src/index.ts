@@ -88,6 +88,7 @@ import {
   packAvailabilityWithSettings,
   readBusinessSettings,
   removeFromWaitingList,
+  waitingListEnabled,
   type BusinessSettings,
 } from './businessSettings.js'
 import {
@@ -490,8 +491,8 @@ function publicBusiness(
     availabilityCadence: cadenceFromAvailabilityRaw(business.availability),
     /** Default false: customers blocked from cancel in last 24h. */
     allowCancelWithin24h: settings.allowCancelWithin24h,
-    /** Default false: waiting list hidden until the owner turns it on. */
-    showWaitingList: settings.showWaitingList,
+    /** Default false: waiting list hidden until the owner turns it on. Demo stays off. */
+    showWaitingList: waitingListEnabled(business),
     specialists: specialists.map(publicSpecialist),
     maxUpcomingAppointments: clampMaxUpcoming(
       business.maxUpcomingAppointments ?? MIN_UPCOMING_APPOINTMENTS,
@@ -832,12 +833,16 @@ app.patch('/api/business/me', requireBusiness, async (req, res) => {
       : null
   const switchingToWeekly =
     nextCadence === 'weekly' && currentCadence !== 'weekly'
+  const requestedWaitingList = current.isDemo
+    ? false
+    : body.data.showWaitingList
   const settingsPatch =
     body.data.allowCancelWithin24h !== undefined ||
-    body.data.showWaitingList !== undefined
+    body.data.showWaitingList !== undefined ||
+    current.isDemo
       ? mergeBusinessSettings(readBusinessSettings(current.availability), {
           allowCancelWithin24h: body.data.allowCancelWithin24h,
-          showWaitingList: body.data.showWaitingList,
+          showWaitingList: requestedWaitingList,
         })
       : null
   if (nextCadence) {
@@ -2229,10 +2234,10 @@ app.get('/api/business/me/customers', requireBusiness, async (req, res) => {
   const businessId = req.user.businessId
   const business = await prisma.business.findUnique({
     where: { id: businessId },
-    select: { availability: true },
+    select: { availability: true, isDemo: true },
   })
   const waitingSettings = readBusinessSettings(business?.availability)
-  const waitingIds = waitingSettings.showWaitingList
+  const waitingIds = waitingListEnabled(business)
     ? waitingSettings.waitingList.map((e) => e.customerId)
     : []
   const booked = await prisma.appointment.findMany({
@@ -2884,14 +2889,14 @@ app.get('/api/business/me/waiting-list', requireBusiness, async (req, res) => {
   }
   const business = await prisma.business.findUnique({
     where: { id: req.user.businessId },
-    select: { availability: true },
+    select: { availability: true, isDemo: true },
   })
   if (!business) {
     res.status(404).json({ error: 'Not found' })
     return
   }
   const settings = readBusinessSettings(business.availability)
-  if (!settings.showWaitingList) {
+  if (!waitingListEnabled(business)) {
     res.json({ entries: [] })
     return
   }
@@ -2923,6 +2928,7 @@ app.post('/api/business/me/waiting-list', requireBusiness, async (req, res) => {
       availability: true,
       openingHours: true,
       callingPrefix: true,
+      isDemo: true,
     },
   })
   if (!business) {
@@ -2958,7 +2964,7 @@ app.post('/api/business/me/waiting-list', requireBusiness, async (req, res) => {
   }
 
   const settings = readBusinessSettings(business.availability)
-  if (!settings.showWaitingList) {
+  if (!waitingListEnabled(business)) {
     res.status(403).json({
       error: 'La lista de espera no está activa.',
       code: 'WAITING_LIST_OFF',
@@ -2984,14 +2990,14 @@ app.delete(
     const customerId = req.params.customerId
     const business = await prisma.business.findUnique({
       where: { id: req.user.businessId },
-      select: { availability: true, openingHours: true },
+      select: { availability: true, openingHours: true, isDemo: true },
     })
     if (!business) {
       res.status(404).json({ error: 'Not found' })
       return
     }
     const settings = readBusinessSettings(business.availability)
-    if (!settings.showWaitingList) {
+    if (!waitingListEnabled(business)) {
       res.json({ entries: [] })
       return
     }
@@ -3013,7 +3019,7 @@ app.get(
     }
     const business = await prisma.business.findUnique({
       where: { id: req.params.id },
-      select: { availability: true },
+      select: { availability: true, isDemo: true },
     })
     if (!business) {
       res.status(404).json({ error: 'Not found' })
@@ -3022,7 +3028,7 @@ app.get(
     const settings = readBusinessSettings(business.availability)
     res.json({
       onWaitingList:
-        settings.showWaitingList &&
+        waitingListEnabled(business) &&
         customerOnWaitingList(settings, req.user.customerId),
     })
   },
@@ -3038,14 +3044,14 @@ app.post(
     }
     const business = await prisma.business.findUnique({
       where: { id: req.params.id },
-      select: { availability: true, openingHours: true },
+      select: { availability: true, openingHours: true, isDemo: true },
     })
     if (!business) {
       res.status(404).json({ error: 'Not found' })
       return
     }
     const settings = readBusinessSettings(business.availability)
-    if (!settings.showWaitingList) {
+    if (!waitingListEnabled(business)) {
       res.status(403).json({
         error: 'La lista de espera no está activa.',
         code: 'WAITING_LIST_OFF',
@@ -3069,14 +3075,14 @@ app.delete(
     }
     const business = await prisma.business.findUnique({
       where: { id: req.params.id },
-      select: { availability: true, openingHours: true },
+      select: { availability: true, openingHours: true, isDemo: true },
     })
     if (!business) {
       res.status(404).json({ error: 'Not found' })
       return
     }
     const settings = readBusinessSettings(business.availability)
-    if (!settings.showWaitingList) {
+    if (!waitingListEnabled(business)) {
       res.json({ onWaitingList: false })
       return
     }

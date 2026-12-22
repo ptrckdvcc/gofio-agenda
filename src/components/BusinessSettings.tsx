@@ -160,7 +160,7 @@ export function BusinessSettings({
     () => business.allowCancelWithin24h === true,
   )
   const [showWaitingList, setShowWaitingList] = useState(
-    () => business.showWaitingList === true,
+    () => !demo && business.showWaitingList === true,
   )
   const [closedDaysRevision, setClosedDaysRevision] = useState(0)
   const [panel, setPanel] = useState<SettingsPanel>('hub')
@@ -303,8 +303,8 @@ export function BusinessSettings({
   }, [business.allowCancelWithin24h])
 
   useEffect(() => {
-    setShowWaitingList(business.showWaitingList === true)
-  }, [business.showWaitingList])
+    setShowWaitingList(!demo && business.showWaitingList === true)
+  }, [business.showWaitingList, demo])
 
   const whatsappLocked =
     !whatsappEditing && Boolean(phoneNumberId && hasAccessToken)
@@ -458,6 +458,10 @@ export function BusinessSettings({
   }
 
   async function chooseShowWaitingList(next: boolean) {
+    if (demo) {
+      setShowWaitingList(false)
+      return
+    }
     setShowWaitingList(next)
     try {
       const result = await updateBusinessProfile({
@@ -1267,6 +1271,7 @@ export function BusinessSettings({
                   showWaitingList ? 'is-on' : 'is-off'
                 }`}
                 aria-pressed={showWaitingList}
+                disabled={demo}
                 onClick={() => void chooseShowWaitingList(true)}
               >
                 {t('showWaitingListOn')}
@@ -1277,6 +1282,7 @@ export function BusinessSettings({
                   !showWaitingList ? 'is-on' : 'is-off'
                 }`}
                 aria-pressed={!showWaitingList}
+                disabled={demo}
                 onClick={() => void chooseShowWaitingList(false)}
               >
                 {t('showWaitingListOff')}

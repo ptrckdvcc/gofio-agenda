@@ -14,8 +14,9 @@ type DemoRole = 'cliente' | 'negocio'
 
 /**
  * `/demo` entry: choose cliente or negocio.
- * Role buttons stay usable while the sandbox ticket is minting; a click
- * during «Preparando la demo…» is queued and opened as soon as the ticket exists.
+ * A tap immediately marks that button busy and opens the matching demo
+ * as soon as the shared sandbox ticket exists. The other button can switch
+ * the pending role; it does not mint a second sandbox.
  */
 export function DemoChooser() {
   const { t } = useLocale()
@@ -25,6 +26,7 @@ export function DemoChooser() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(!ticket)
   const [pendingRole, setPendingRole] = useState<DemoRole | null>(null)
+  const [mintNonce, setMintNonce] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -52,7 +54,7 @@ export function DemoChooser() {
     return () => {
       cancelled = true
     }
-  }, [ticket, t])
+  }, [ticket, t, mintNonce])
 
   useEffect(() => {
     if (!ticket || !pendingRole) return
@@ -65,10 +67,32 @@ export function DemoChooser() {
 
   function onRoleClick(role: DemoRole) {
     return (e: MouseEvent<HTMLAnchorElement>) => {
-      if (ticket) return
       e.preventDefault()
-      if (!error) setPendingRole(role)
+      if (pendingRole === role) return
+      if (error) {
+        setError('')
+        setMintNonce((n) => n + 1)
+      }
+      setPendingRole(role)
     }
+  }
+
+  function roleButton(role: DemoRole, idleLabel: string) {
+    const loading = pendingRole === role
+    return (
+      <a
+        className={`btn btn--primary${loading ? ' is-loading' : ''}`}
+        href={
+          role === 'cliente' ? demoClientePath(ticket) : demoNegocioPath(ticket)
+        }
+        aria-busy={loading ? 'true' : undefined}
+        aria-disabled={loading ? 'true' : undefined}
+        onClick={onRoleClick(role)}
+      >
+        {loading ? <span className="btn__spinner" aria-hidden="true" /> : null}
+        {loading ? t('demoPreparing') : idleLabel}
+      </a>
+    )
   }
 
   return (
@@ -81,26 +105,12 @@ export function DemoChooser() {
       <h1>{t('demoChooserTitle')}</h1>
       <p className="demo-chooser__copy">{t('demoChooserCopy')}</p>
       {error ? <p className="form-error">{error}</p> : null}
-      {busy && !error ? (
+      {busy && !error && !pendingRole ? (
         <p className="demo-chooser__loading">{t('demoPreparing')}</p>
       ) : null}
       <div className="demo-chooser__actions">
-        <a
-          className="btn btn--primary"
-          href={demoClientePath(ticket)}
-          aria-busy={busy || pendingRole === 'cliente' ? 'true' : undefined}
-          onClick={onRoleClick('cliente')}
-        >
-          {t('demoTryCustomer')}
-        </a>
-        <a
-          className="btn btn--primary"
-          href={demoNegocioPath(ticket)}
-          aria-busy={busy || pendingRole === 'negocio' ? 'true' : undefined}
-          onClick={onRoleClick('negocio')}
-        >
-          {t('demoTryBusiness')}
-        </a>
+        {roleButton('cliente', t('demoTryCustomer'))}
+        {roleButton('negocio', t('demoTryBusiness'))}
       </div>
       <a className="demo-chooser__back" href="/">
         {t('demoBackLanding')}

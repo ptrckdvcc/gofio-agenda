@@ -88,6 +88,10 @@ export function BusinessHome({
   const [waitingPhone, setWaitingPhone] = useState('')
   const [waitingBusy, setWaitingBusy] = useState(false)
   const callingPrefix = business.callingPrefix || '34'
+  const waitingListOn =
+    session.demo !== true &&
+    business.isDemo !== true &&
+    business.showWaitingList === true
 
   const hasSpecialists = specialists.length > 0
   const showSpecialistNames = showSpecialistIdentity(specialists.length)
@@ -108,7 +112,7 @@ export function BusinessHome({
         `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`),
       ),
     )
-    if (business.showWaitingList === true) {
+    if (waitingListOn) {
       await refreshWaitingList().catch(() => {
         setWaitingList([])
       })
@@ -119,7 +123,7 @@ export function BusinessHome({
 
   useEffect(() => {
     void refresh().catch(() => setAppointments([]))
-  }, [business.showWaitingList])
+  }, [waitingListOn])
 
   useEffect(() => {
     let cancelled = false
@@ -567,7 +571,7 @@ export function BusinessHome({
         onChanged={refresh}
       />
 
-      {business.showWaitingList === true ? (
+      {waitingListOn ? (
       <section className="panel slide-up waiting-list-admin">
         <h2>{t('waitingList')}</h2>
         <p className="muted">{t('waitingListHelp')}</p>
