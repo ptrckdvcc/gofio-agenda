@@ -21,6 +21,12 @@
   --radius: 22px;
   --font: 'Outfit', 'Segoe UI', sans-serif;
   --display: 'Fraunces', Georgia, serif;
+  /* Keep in sync with .lang-switcher box (top + height + gap). */
+  --lang-switcher-top: max(10px, env(safe-area-inset-top));
+  --lang-switcher-height: 36px;
+  --lang-switcher-slot: calc(
+    var(--lang-switcher-top) + var(--lang-switcher-height) + 8px
+  );
   color: var(--ink);
   background: var(--bg);
   font-family: var(--font);
@@ -77,6 +83,11 @@ img {
   min-height: 100%;
 }
 
+/* Fixed ES/EN control sits in this band so it never covers Entrar or other header actions. */
+.app-shell:not(.app-shell--wide) .app-shell__scroll {
+  padding-top: var(--lang-switcher-slot);
+}
+
 .app-shell__portal {
   /* Mount only — overlays use position:fixed into this node (outside scroller). */
   display: contents;
@@ -84,7 +95,7 @@ img {
 
 .screen {
   min-height: 100dvh;
-  padding: 24px 20px calc(64px + env(safe-area-inset-bottom));
+  padding: 16px 20px calc(64px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
 }
@@ -92,7 +103,7 @@ img {
 .lang-switcher {
   position: fixed;
   right: max(12px, env(safe-area-inset-right));
-  top: max(10px, env(safe-area-inset-top));
+  top: var(--lang-switcher-top);
   bottom: auto;
   z-index: 40;
   display: inline-flex;
@@ -1677,7 +1688,7 @@ a.eyebrow--link:focus-visible {
 
 .demo-banner {
   position: sticky;
-  top: 0;
+  top: var(--lang-switcher-slot);
   z-index: 40;
   display: flex;
   flex-wrap: wrap;
