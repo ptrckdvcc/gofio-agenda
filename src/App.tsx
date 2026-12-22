@@ -200,7 +200,7 @@ export default function App() {
         }
       }
 
-      // /app/ anonymous home: Studio Teal calendar (same booking-first UX as /reserva).
+      // /app/ anonymous home: Studio Teal calendar (same booking-first UX as /<slug>).
       if (route.kind === 'app') {
         try {
           const pub = await fetchBusinessBySlug('studio-teal')
@@ -597,7 +597,7 @@ export default function App() {
     )
   }
 
-  // /reserva/:slug — customer booking
+  // /<slug> — customer booking
   return (
     <AppShell>
       {view === 'login' ? (

@@ -6,13 +6,35 @@ import { landingInjectPlugin } from './scripts/vite-landing-inject.js'
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url))
 
-/** Serve the React app HTML for /reserva/* and /demo/* during dev/preview. */
+const RESERVED_PUBLIC_SEGMENTS = new Set([
+  'app',
+  'api',
+  'demo',
+  'registro',
+  'reserva',
+  'admin',
+  'assets',
+  'landing',
+  'icons',
+])
+
+function isPublicBusinessPath(path: string) {
+  const match = path.match(/^\/([^/]+)$/)
+  if (!match?.[1] || match[1].includes('.')) return false
+  const slug = decodeURIComponent(match[1]).toLowerCase()
+  return (
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) &&
+    !RESERVED_PUBLIC_SEGMENTS.has(slug)
+  )
+}
+
+/** Serve the React app HTML for /<slug>, /registro and /demo/* during dev/preview. */
 function spaFallback(): Plugin {
   const rewrite = (url: string | undefined) => {
     if (!url) return url
     const path = url.split('?')[0] || ''
     if (
-      path.startsWith('/reserva/') ||
+      isPublicBusinessPath(path) ||
       path === '/registro' ||
       path === '/demo' ||
       path.startsWith('/demo/') ||

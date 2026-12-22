@@ -2223,7 +2223,7 @@ app.get('/api/appointments', requireAuth, async (req, res) => {
 /**
  * Owner customer directory: Customer accounts (phone + name) that booked this
  * business or are on its waiting list. Intentional: Customer has no business
- * link, so /reserva registrants without appointment/waitlist stay invisible
+ * link, so /<slug> registrants without appointment/waitlist stay invisible
  * (documented in AGENTS.md). Walk-ins with no phone never create a Customer.
  */
 app.get('/api/business/me/customers', requireBusiness, async (req, res) => {
