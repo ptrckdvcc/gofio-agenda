@@ -1,18 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { startDemoSandbox } from '../lib/api'
 import { assetUrl } from '../lib/assets'
 import {
   demoClientePath,
   demoNegocioPath,
-  demoSplitPath,
   getDemoTicket,
   readTicketFromHash,
   writeTicketHash,
 } from '../lib/demoAuth'
 import { useLocale } from '../lib/i18n'
 
+type DemoRole = 'cliente' | 'negocio'
+
 /**
- * `/demo` entry: choose cliente or negocio (and optional dual-frame).
+ * `/demo` entry: choose cliente or negocio.
+ * Role buttons stay usable while the sandbox ticket is minting; a click
+ * during «Preparando la demo…» is queued and opened as soon as the ticket exists.
  */
 export function DemoChooser() {
   const { t } = useLocale()
@@ -21,6 +24,7 @@ export function DemoChooser() {
   )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(!ticket)
+  const [pendingRole, setPendingRole] = useState<DemoRole | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -37,7 +41,10 @@ export function DemoChooser() {
         writeTicketHash(started.ticket)
         setTicket(started.ticket)
       } catch {
-        if (!cancelled) setError(t('demoStartFailed'))
+        if (!cancelled) {
+          setError(t('demoStartFailed'))
+          setPendingRole(null)
+        }
       } finally {
         if (!cancelled) setBusy(false)
       }
@@ -46,6 +53,23 @@ export function DemoChooser() {
       cancelled = true
     }
   }, [ticket, t])
+
+  useEffect(() => {
+    if (!ticket || !pendingRole) return
+    const path =
+      pendingRole === 'cliente'
+        ? demoClientePath(ticket)
+        : demoNegocioPath(ticket)
+    window.location.assign(path)
+  }, [ticket, pendingRole])
+
+  function onRoleClick(role: DemoRole) {
+    return (e: MouseEvent<HTMLAnchorElement>) => {
+      if (ticket) return
+      e.preventDefault()
+      if (!error) setPendingRole(role)
+    }
+  }
 
   return (
     <main className="demo-chooser screen">
@@ -64,29 +88,20 @@ export function DemoChooser() {
         <a
           className="btn btn--primary"
           href={demoClientePath(ticket)}
-          aria-disabled={busy || !ticket ? 'true' : undefined}
-          onClick={(e) => {
-            if (busy || !ticket) e.preventDefault()
-          }}
+          aria-busy={busy || pendingRole === 'cliente' ? 'true' : undefined}
+          onClick={onRoleClick('cliente')}
         >
           {t('demoTryCustomer')}
         </a>
         <a
           className="btn btn--primary"
           href={demoNegocioPath(ticket)}
-          aria-disabled={busy || !ticket ? 'true' : undefined}
-          onClick={(e) => {
-            if (busy || !ticket) e.preventDefault()
-          }}
+          aria-busy={busy || pendingRole === 'negocio' ? 'true' : undefined}
+          onClick={onRoleClick('negocio')}
         >
           {t('demoTryBusiness')}
         </a>
       </div>
-      {ticket ? (
-        <a className="demo-chooser__split" href={demoSplitPath(ticket)}>
-          {t('demoSplitView')}
-        </a>
-      ) : null}
       <a className="demo-chooser__back" href="/">
         {t('demoBackLanding')}
       </a>
