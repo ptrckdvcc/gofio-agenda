@@ -665,6 +665,42 @@ img {
   transform: scale(0.98);
 }
 
+.btn.is-loading {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.btn.is-loading:disabled {
+  opacity: 0.92;
+  cursor: wait;
+}
+
+.btn__spinner {
+  width: 1.05em;
+  height: 1.05em;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: btn-spin 0.65s linear infinite;
+}
+
+@keyframes btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn__spinner {
+    animation: none;
+    border-right-color: currentColor;
+    opacity: 0.7;
+  }
+}
+
 .eyebrow {
   margin: 0 0 4px;
   text-transform: uppercase;

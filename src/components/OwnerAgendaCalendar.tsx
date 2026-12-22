@@ -177,6 +177,7 @@ export function OwnerAgendaCalendar({
   const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null)
   const [viewing, setViewing] = useState<Appointment | null>(null)
   const [pendingCancel, setPendingCancel] = useState<Appointment | null>(null)
+  const [cancelBusy, setCancelBusy] = useState(false)
   const [moving, setMoving] = useState<Appointment | null>(null)
   const [targetSpecialistId, setTargetSpecialistId] = useState<string | null>(
     null,
@@ -613,20 +614,30 @@ export function OwnerAgendaCalendar({
   }
 
   function requestCancelFromViewing() {
-    if (!viewing || busy) return
+    if (!viewing || busy || cancelBusy) return
     setPendingCancel(viewing)
     setSpecialistSheetOpen(false)
     setSheetSpecialistId(null)
     setViewing(null)
   }
 
-  async function confirmCancelAppointment() {
-    if (!pendingCancel) return
-    const id = pendingCancel.id
+  function dismissCancelSheet() {
+    if (cancelBusy) return
     setPendingCancel(null)
-    await deleteAppointment(id)
-    await onChanged()
-    showToast(t('canceled'))
+  }
+
+  async function confirmCancelAppointment() {
+    if (!pendingCancel || cancelBusy) return
+    const id = pendingCancel.id
+    setCancelBusy(true)
+    try {
+      await deleteAppointment(id)
+      setPendingCancel(null)
+      await onChanged()
+      showToast(t('canceled'))
+    } finally {
+      setCancelBusy(false)
+    }
   }
 
   function cancelMove() {
@@ -1502,22 +1513,26 @@ export function OwnerAgendaCalendar({
 
       <BottomSheet
         open={Boolean(pendingCancel)}
-        onDismiss={() => setPendingCancel(null)}
+        onDismiss={dismissCancelSheet}
         ariaLabel={t('confirmCancelTitle')}
       >
         <h3>{t('confirmCancelTitle')}</h3>
         <p>{t('confirmCancelBody')}</p>
         <button
           type="button"
-          className="btn btn--danger"
+          className={`btn btn--danger${cancelBusy ? ' is-loading' : ''}`}
+          disabled={cancelBusy}
+          aria-busy={cancelBusy}
           onClick={() => void confirmCancelAppointment()}
         >
-          {t('confirmCancelAction')}
+          {cancelBusy ? <span className="btn__spinner" aria-hidden="true" /> : null}
+          {cancelBusy ? t('cancelingAppointment') : t('confirmCancelAction')}
         </button>
         <button
           type="button"
           className="btn btn--ghost"
-          onClick={() => setPendingCancel(null)}
+          disabled={cancelBusy}
+          onClick={dismissCancelSheet}
         >
           {t('notNow')}
         </button>
