@@ -37,8 +37,17 @@ assert(!i18n.includes('rotateTitle'), 'Dead rotate block copy must be removed')
 assert(!css.includes('portrait-gate'), 'portrait-gate CSS must be removed')
 assert(css.includes('.app-shell__scroll'), 'CSS must define app-shell__scroll')
 assert(
-  i18n.includes('createPortal') && i18n.includes('getAppPortalRoot'),
-  'LanguageSwitcher must portal into #app-portal',
+  !i18n.includes('createPortal') && !i18n.includes('getAppPortalRoot'),
+  'LanguageSwitcher must stay in page flow (not portaled into #app-portal)',
+)
+assert(
+  appShellSrc.includes('lang-switcher-bar') &&
+    appShellSrc.includes('LanguageSwitcher'),
+  'AppShell must render the language switcher at the top of the scroller',
+)
+assert(
+  !/\.lang-switcher\s*\{[^}]*position:\s*(fixed|sticky)/.test(css),
+  'Language switcher CSS must not be fixed or sticky',
 )
 // B1: outer frame must not combine transform containing-block with overflow scroll.
 const wideBlock = css.slice(css.indexOf('@media (min-width: 431px)'))
