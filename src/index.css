@@ -21,11 +21,11 @@
   --radius: 22px;
   --font: 'Outfit', 'Segoe UI', sans-serif;
   --display: 'Fraunces', Georgia, serif;
-  /* Keep in sync with .lang-switcher box (top + height + gap). */
   --lang-switcher-top: max(10px, env(safe-area-inset-top));
-  --lang-switcher-height: 36px;
-  --lang-switcher-slot: calc(
-    var(--lang-switcher-top) + var(--lang-switcher-height) + 8px
+  /* Width of the ES/EN pill plus a small gap so header controls sit beside it. */
+  --lang-switcher-width: 86px;
+  --lang-switcher-clearance: calc(
+    var(--lang-switcher-width) + max(12px, env(safe-area-inset-right)) + 8px
   );
   color: var(--ink);
   background: var(--bg);
@@ -83,11 +83,6 @@ img {
   min-height: 100%;
 }
 
-/* Fixed ES/EN control sits in this band so it never covers Entrar or other header actions. */
-.app-shell:not(.app-shell--wide) .app-shell__scroll {
-  padding-top: var(--lang-switcher-slot);
-}
-
 .app-shell__portal {
   /* Mount only — overlays use position:fixed into this node (outside scroller). */
   display: contents;
@@ -95,7 +90,7 @@ img {
 
 .screen {
   min-height: 100dvh;
-  padding: 16px 20px calc(64px + env(safe-area-inset-bottom));
+  padding: 24px 20px calc(64px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
 }
@@ -502,6 +497,8 @@ img {
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
+  /* Keep Entrar / Salir / Ajustes clear of the fixed ES/EN switcher. */
+  padding-right: max(0px, calc(var(--lang-switcher-clearance) - 20px));
 }
 
 .header-actions {
@@ -614,7 +611,7 @@ img {
   justify-content: space-between;
   gap: 8px 12px;
   margin: 0 0 12px;
-  padding: 12px 14px;
+  padding: 12px max(14px, calc(var(--lang-switcher-clearance) - 20px)) 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: rgba(41, 122, 201, 0.08);
@@ -1246,7 +1243,7 @@ a.eyebrow--link:focus-visible {
 
 .my-bookings--top {
   margin: 0 0 4px;
-  padding: 4px 14px 2px;
+  padding: 4px max(14px, calc(var(--lang-switcher-clearance) - 20px)) 2px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--bg-wash);
@@ -1688,14 +1685,14 @@ a.eyebrow--link:focus-visible {
 
 .demo-banner {
   position: sticky;
-  top: var(--lang-switcher-slot);
+  top: 0;
   z-index: 40;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  padding: 10px 14px;
+  padding: 10px max(14px, var(--lang-switcher-clearance)) 10px 14px;
   background: color-mix(in srgb, var(--brand) 16%, white);
   border-bottom: 1px solid color-mix(in srgb, var(--brand) 35%, transparent);
   color: var(--brand-dark);
