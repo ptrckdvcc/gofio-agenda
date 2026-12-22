@@ -128,7 +128,7 @@ Monthly SaaS subscription for gofio.app / agenda. Prefer Stripe Checkout + Custo
 ### Trial vs Stripe
 
 - App trial stays **card-free** (existing signup → `status=trial`, `trialEndsAt` +30d). No Stripe Customer/Subscription during trial until Checkout.
-- Checkout opens **5 days before** `trialEndsAt` (day 25 of 30), not only after day 30. Days 1–24: Ajustes → Suscripción shows when checkout opens; `POST /api/billing/checkout` → **403** `BILLING_CHECKOUT_WINDOW`. After expiry (`paused` / `canceled`) checkout stays available so the owner can pay immediately (`trial_end` omitted).
+- Checkout opens **5 days before** `trialEndsAt` (day 25 of 30), not only after day 30. Days 1–24: home trial banner after the window opens; `POST /api/billing/checkout` → **403** `BILLING_CHECKOUT_WINDOW`. After expiry (`paused` / `canceled`) checkout stays available so the owner can pay immediately (`trial_end` omitted). Owner settings do not show a Suscripción hub item or billing screen. Stripe APIs and stored billing ids stay.
 - During the last 5 days of trial (or on owner CTA after the window opens): Checkout Session `mode=subscription`, one line item = `STRIPE_PRICE_ID_MONTHLY`, create-or-reuse Customer with `metadata.businessId`, attach `Business.nif` as Customer tax id (Stripe type `es_cif` covers Spanish NIF and CIF).
 - Success → webhook provisions `stripeCustomerId` + `stripeSubscriptionId` and sets `status=active`.
 - Customer Portal for card update, invoices, cancel (`POST` portal session → redirect). Demo businesses (`isDemo`) never hit Stripe.
@@ -171,7 +171,7 @@ Webhook (raw body + `STRIPE_WEBHOOK_SECRET` signature; reject unsigned / missing
 ### Tests & ops
 
 - Mock Stripe; cover paymentsOpen matrix (flag×key×webhook×price) under `VERCEL_ENV=production`, signature missing/invalid, transactional fail+retry, out-of-order deleted then stale updated/paid, already-subscribed Checkout.
-- `run-tests.sh` + CI. Spanish UX in Ajustes → Suscripción. Keep `STRIPE_TAX_ENABLED` off until tax registration.
+- `run-tests.sh` + CI. Keep `STRIPE_TAX_ENABLED` off until tax registration. Owner settings do not include a Suscripción screen.
 
 ## Flusso di lavoro
 

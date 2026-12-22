@@ -615,7 +615,7 @@ app.get('/api/business/by-slug/:slug', async (req, res) => {
   }
 })
 
-/** Billing status for owner Ajustes → Suscripción. */
+/** Billing status for owner billing APIs. */
 app.get('/api/billing/status', requireBusiness, async (req, res) => {
   if (req.user?.role !== 'business') {
     res.status(403).json({ error: 'Forbidden' })
