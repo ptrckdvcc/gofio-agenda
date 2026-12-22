@@ -9,9 +9,7 @@ import {
 } from '../lib/api'
 import { assetUrl } from '../lib/assets'
 import { useLocale, type MessageKey } from '../lib/i18n'
-import { reservaPath } from '../lib/routes'
 import type { Session } from '../lib/types'
-import { BookingLinkPanel } from './BookingLinkPanel'
 
 /** Professions aligned with landing FAQ / audience list. */
 export const PROFESSION_OPTIONS = [
@@ -248,22 +246,15 @@ export function Signup({ onBack, onComplete }: Props) {
           <img src={assetUrl('gofio-logo.png')} alt="" className="onboarding__mark" />
           <h1>Tu agenda está lista</h1>
         </div>
-        <div className="panel slide-up registro-done">
-          <p>
-            Enlace de reserva:{' '}
-            <code>{reservaPath(result.business.slug || '')}</code>
-          </p>
-          <BookingLinkPanel business={result.business} />
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() =>
-              onComplete(result.token, result.session, result.business)
-            }
-          >
-            Ir al panel
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn--primary"
+          onClick={() =>
+            onComplete(result.token, result.session, result.business)
+          }
+        >
+          {t('signupEnterBusiness')}
+        </button>
       </main>
     )
   }

@@ -1620,12 +1620,6 @@ a.eyebrow--link:focus-visible {
   font-weight: 600;
 }
 
-.registro-done {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .demo-banner {
   position: sticky;
   top: 0;
