@@ -25,6 +25,7 @@ const copy = {
     heroLead:
       'Reserva online para fisioterapeutas, centros de estética, peluquerías, nutricionistas y más. Tus clientes eligen hueco; tú trabajas. Recordatorios por WhatsApp y SMS para reducir ausencias.',
     heroCta: 'Prueba 30 días gratis',
+    heroDemo: 'Probar la demo',
     heroSecondary: 'Ver cómo funciona',
     heroFineTrial: 'Prueba 30 días gratis',
     heroFineCard: 'Sin tarjeta',
@@ -225,6 +226,7 @@ const copy = {
     heroLead:
       'Online booking for physios, beauty studios, salons, nutritionists and more. Clients pick a slot; you work. WhatsApp and SMS reminders to cut no-shows.',
     heroCta: 'Try 30 days free',
+    heroDemo: 'Try the demo',
     heroSecondary: 'See how it works',
     heroFineTrial: 'Try 30 days free',
     heroFineCard: 'No card',
