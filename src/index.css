@@ -1233,6 +1233,23 @@ a.eyebrow--link:focus-visible {
   gap: 10px;
 }
 
+.my-bookings--top {
+  margin: 0 0 4px;
+  padding: 4px 14px 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-wash);
+}
+
+.my-bookings--top h4 {
+  padding-top: 8px;
+}
+
+.my-bookings--top .booking-row button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .my-bookings h4 {
   margin: 0;
   font-size: 0.95rem;
