@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   buildRollingAvailabilityGrid,
   dayHoursForDate,
@@ -253,6 +253,24 @@ export function AvailabilityEditor({
     () => normalizeAvailabilityTemplate(businessAvailability),
     [businessAvailability],
   )
+  // Keep the latest draft while a save is in flight so rapid slot taps
+  // accumulate instead of each tap rewriting the day from a stale template.
+  const specialistsDraftRef = useRef(specialists)
+  const businessDraftRef = useRef(businessAvailability)
+  const draftDirtyRef = useRef(false)
+
+  useEffect(() => {
+    if (draftDirtyRef.current) return
+    specialistsDraftRef.current = specialists
+    businessDraftRef.current = businessAvailability
+  }, [specialists, businessAvailability])
+
+  useEffect(() => {
+    if (saving) return
+    draftDirtyRef.current = false
+    specialistsDraftRef.current = specialists
+    businessDraftRef.current = businessAvailability
+  }, [saving, specialists, businessAvailability])
 
   const businessDay = useMemo(
     () => dayFromTemplate(businessTemplate, selectedDate, resolvedCadence),
@@ -340,7 +358,9 @@ export function AvailabilityEditor({
   }
 
   async function toggleBusinessSlot(time: string) {
-    const enabled = !rangeIsFree(businessFree, time, stepMinutes)
+    const template = normalizeAvailabilityTemplate(businessDraftRef.current)
+    const free = freeSetFor(template, selectedDate, resolvedCadence)
+    const enabled = !rangeIsFree(free, time, stepMinutes)
     if (
       !enabled &&
       appointmentOverlapsRange(
@@ -354,22 +374,27 @@ export function AvailabilityEditor({
       showBookedBlockPopup()
       return
     }
-    await onSaveBusiness(
-      withToggledRange(
-        businessTemplate,
-        selectedDate,
-        time,
-        stepMinutes,
-        enabled,
-        resolvedCadence,
-      ),
+    const next = withToggledRange(
+      template,
+      selectedDate,
+      time,
+      stepMinutes,
+      enabled,
+      resolvedCadence,
     )
+    businessDraftRef.current = next
+    draftDirtyRef.current = true
+    await onSaveBusiness(next)
   }
 
   async function toggleSpecialistSlot(specialistId: string, time: string) {
-    const item = specialists.find((s) => s.id === specialistId)
+    const item = specialistsDraftRef.current.find((s) => s.id === specialistId)
     if (!item) return
-    const free = specialistFreeMaps.get(specialistId) ?? new Set<string>()
+    const free = freeSetFor(
+      item.availability,
+      selectedDate,
+      resolvedCadence,
+    )
     const enabled = !rangeIsFree(free, time, stepMinutes)
     if (
       !enabled &&
@@ -384,17 +409,19 @@ export function AvailabilityEditor({
       showBookedBlockPopup()
       return
     }
-    await onSaveSpecialist(
-      specialistId,
-      withToggledRange(
-        item.availability,
-        selectedDate,
-        time,
-        stepMinutes,
-        enabled,
-        resolvedCadence,
-      ),
+    const next = withToggledRange(
+      item.availability,
+      selectedDate,
+      time,
+      stepMinutes,
+      enabled,
+      resolvedCadence,
     )
+    specialistsDraftRef.current = specialistsDraftRef.current.map((row) =>
+      row.id === specialistId ? { ...row, availability: next } : row,
+    )
+    draftDirtyRef.current = true
+    await onSaveSpecialist(specialistId, next)
   }
 
   async function setBusinessFullDay(available: boolean) {
@@ -405,18 +432,19 @@ export function AvailabilityEditor({
       showBookedBlockPopup()
       return
     }
-    await onSaveBusiness(
-      withDayHours(
-        businessTemplate,
-        selectedDate,
-        available ? FULL_DAY_HOURS : EMPTY_DAY_HOURS,
-        resolvedCadence,
-      ),
+    const next = withDayHours(
+      normalizeAvailabilityTemplate(businessDraftRef.current),
+      selectedDate,
+      available ? FULL_DAY_HOURS : EMPTY_DAY_HOURS,
+      resolvedCadence,
     )
+    businessDraftRef.current = next
+    draftDirtyRef.current = true
+    await onSaveBusiness(next)
   }
 
   async function setSpecialistFullDay(specialistId: string, available: boolean) {
-    const item = specialists.find((s) => s.id === specialistId)
+    const item = specialistsDraftRef.current.find((s) => s.id === specialistId)
     if (!item) return
     if (
       !available &&
@@ -425,15 +453,17 @@ export function AvailabilityEditor({
       showBookedBlockPopup()
       return
     }
-    await onSaveSpecialist(
-      specialistId,
-      withDayHours(
-        item.availability,
-        selectedDate,
-        available ? FULL_DAY_HOURS : EMPTY_DAY_HOURS,
-        resolvedCadence,
-      ),
+    const next = withDayHours(
+      item.availability,
+      selectedDate,
+      available ? FULL_DAY_HOURS : EMPTY_DAY_HOURS,
+      resolvedCadence,
     )
+    specialistsDraftRef.current = specialistsDraftRef.current.map((row) =>
+      row.id === specialistId ? { ...row, availability: next } : row,
+    )
+    draftDirtyRef.current = true
+    await onSaveSpecialist(specialistId, next)
   }
 
   useEffect(() => {
