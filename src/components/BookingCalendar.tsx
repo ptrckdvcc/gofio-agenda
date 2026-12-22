@@ -68,7 +68,7 @@ import {
   timelinePxPerMinute,
   type BusyInterval,
 } from '../lib/slots'
-import { specialistsForType } from '../lib/specialists'
+import { showSpecialistIdentity, specialistsForType } from '../lib/specialists'
 import type {
   Appointment,
   AppointmentType,
@@ -191,8 +191,10 @@ export function BookingCalendar({
     () => specialistsForType(specialists, selectedType),
     [specialists, selectedType],
   )
-  // Type first: always show eligible specialists; lock the chip when there is no choice.
-  const showSpecialistRow = eligibleSpecialists.length > 0
+  // Type first: show eligible specialists only when the business has a real choice.
+  const showSpecialistNames = showSpecialistIdentity(specialists.length)
+  const showSpecialistRow =
+    showSpecialistNames && eligibleSpecialists.length > 0
   const specialistChoiceLocked = eligibleSpecialists.length === 1
   const selectedSpecialist =
     eligibleSpecialists.find((item) => item.id === selectedSpecialistId) ?? null
@@ -1154,13 +1156,14 @@ export function BookingCalendar({
                   !apt.specialistId ||
                   apt.specialistId === slot.specialistId),
             )
-            const mineSpecialist = mine?.specialistId
-              ? specialists.find((item) => item.id === mine.specialistId) ??
-                (business.specialists || []).find(
-                  (item) => item.id === mine.specialistId,
-                ) ??
-                null
-              : null
+            const mineSpecialist =
+              showSpecialistNames && mine?.specialistId
+                ? specialists.find((item) => item.id === mine.specialistId) ??
+                  (business.specialists || []).find(
+                    (item) => item.id === mine.specialistId,
+                  ) ??
+                  null
+                : null
             return (
               <div
                 key={`${slot.time}-${slot.durationMinutes}`}
@@ -1272,7 +1275,10 @@ export function BookingCalendar({
         <p>
           {t('withStudio', {
             service: translateService(t, serviceLabel),
-            name: selectedSpecialist?.name || business.name,
+            name:
+              showSpecialistNames && selectedSpecialist?.name
+                ? selectedSpecialist.name
+                : business.name,
           })}
         </p>
         {selectedTime ? (

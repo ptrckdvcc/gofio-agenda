@@ -30,6 +30,7 @@ import {
   formatPhoneDisplay,
   getCustomerWhatsAppUrl,
 } from '../lib/storage'
+import { showSpecialistIdentity } from '../lib/specialists'
 import type { Appointment, Session, Specialist } from '../lib/types'
 import { BottomSheet } from './BottomSheet'
 import { OwnerAgendaCalendar } from './OwnerAgendaCalendar'
@@ -88,6 +89,7 @@ export function BusinessHome({
   const callingPrefix = business.callingPrefix || '34'
 
   const hasSpecialists = specialists.length > 0
+  const showSpecialistNames = showSpecialistIdentity(specialists.length)
 
   async function refreshWaitingList() {
     const [list, known] = await Promise.all([
@@ -123,7 +125,9 @@ export function BusinessHome({
     void listMySpecialists()
       .then((result) => {
         if (cancelled) return
-        setSpecialists(result.specialists)
+        setSpecialists(
+          result.specialists.filter((item) => item.active !== false),
+        )
       })
       .catch(() => {
         if (!cancelled) setSpecialists(business.specialists || [])
@@ -333,7 +337,7 @@ export function BusinessHome({
     const hasPhone = Boolean(apt.customerPhone?.replace(/\D/g, ''))
     return (
       <div className="apt-list__actions">
-        {hasSpecialists ? (
+        {showSpecialistNames ? (
           <button
             type="button"
             className="linkish"
@@ -373,7 +377,7 @@ export function BusinessHome({
     return (
       <ul className="apt-list">
         {items.map((apt) => {
-          const specialistLabel = hasSpecialists
+          const specialistLabel = showSpecialistNames
             ? specialistMeta(
                 apt.specialistId,
                 t('unassignedSpecialist'),
@@ -722,7 +726,7 @@ export function BusinessHome({
       ) : null}
 
       <BottomSheet
-        open={Boolean(editingSpecialist && hasSpecialists)}
+        open={Boolean(editingSpecialist && showSpecialistNames)}
         onDismiss={closeChangeSpecialist}
         ariaLabel={t('changeSpecialist')}
       >
