@@ -113,14 +113,9 @@ async function main() {
   await openSettings(page)
   await saveWebp(page, 'step-config.webp')
 
-  // 2) Share link — Negocio panel with booking link + QR
-  console.log('capturing share link (negocio)…')
+  // 2) Negocio panel (booking-link / QR UI removed from settings)
+  console.log('capturing negocio settings…')
   await openHubItem(page, /negocio|business/i)
-  const linkHeading = page.getByRole('heading', { name: /enlace|booking link/i }).first()
-  if (await linkHeading.count()) {
-    await linkHeading.scrollIntoViewIfNeeded()
-    await page.waitForTimeout(400)
-  }
   await hideChrome(page)
   await saveWebp(page, 'step-enlace.webp')
 
