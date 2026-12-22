@@ -39,11 +39,22 @@ async function main() {
   assert(seeded === 1, `demo sandbox should seed 1 appointment, got ${seeded}`)
   const demoBiz = await prisma.business.findUnique({
     where: { id: sandbox.businessId },
-    select: { address: true },
+    select: { address: true, slotStartIntervalMinutes: true },
   })
   assert(
     demoBiz?.address === 'Mesa y Lopez, 35002, Las Palmas de Gran Canaria',
     `demo address ${demoBiz?.address}`,
+  )
+  assert(
+    demoBiz?.slotStartIntervalMinutes === 60,
+    `demo slot start interval should be 60, got ${demoBiz?.slotStartIntervalMinutes}`,
+  )
+  const demoSpecialists = await prisma.specialist.count({
+    where: { businessId: sandbox.businessId, active: true },
+  })
+  assert(
+    demoSpecialists === 2,
+    `demo sandbox should seed 2 specialists, got ${demoSpecialists}`,
   )
   const demoOwnerToken = signToken(
     {

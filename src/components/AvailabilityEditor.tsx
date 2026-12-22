@@ -33,9 +33,9 @@ import {
   timeToMinutes,
   timelinePxPerMinute,
 } from '../lib/slots'
+import { isDemoPath } from '../lib/demoAuth'
 import {
   AVAILABILITY_STEP_OPTIONS,
-  DEFAULT_AVAILABILITY_STEP,
   getAvailabilityStepMinutes,
   setAvailabilityStepMinutes,
   type AvailabilityStepMinutes,
@@ -225,8 +225,9 @@ export function AvailabilityEditor({
   const selectedKey = toDateKey(selectedDate)
   const selectedIsHoliday =
     Boolean(closedPolicy) && isClosedDate(selectedDate, closedPolicy!)
+  const demoEditor = isDemoPath()
   const [stepMinutes, setStepMinutes] = useState<AvailabilityStepMinutes>(
-    () => getAvailabilityStepMinutes() || DEFAULT_AVAILABILITY_STEP,
+    () => getAvailabilityStepMinutes(demoEditor),
   )
   const [blockSheetOpen, setBlockSheetOpen] = useState(false)
   const [pendingCadence, setPendingCadence] =
@@ -339,7 +340,7 @@ export function AvailabilityEditor({
 
   function chooseStep(next: AvailabilityStepMinutes) {
     setStepMinutes(next)
-    setAvailabilityStepMinutes(next)
+    setAvailabilityStepMinutes(next, demoEditor)
   }
 
   function dayCellClosed(day: Date): boolean {
