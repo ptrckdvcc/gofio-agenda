@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { getAppPortalRoot } from './appShell'
+import { isDemoPath } from './demoAuth'
 
 export type Locale = 'es' | 'en'
 
@@ -73,6 +74,7 @@ const messages = {
     confirmCancelTitle: '¿Cancelar cita?',
     confirmCancelBody: 'Se eliminará esta cita. ¿Quieres continuar?',
     confirmCancelAction: 'Sí, cancelar',
+    cancelingAppointment: 'Cancelando…',
     confirmBooking: 'Confirmar reserva',
     withStudio: '{service} con {name}',
     durationLabel: '{duration}',
@@ -326,7 +328,6 @@ const messages = {
     demoBanner: 'Estás en una demo',
     demoSwitchCustomer: 'Ver como cliente',
     demoSwitchBusiness: 'Ver como negocio',
-    demoSplitView: 'Ver negocio y cliente juntos',
     demoSplitTitle: 'Demo Fisioterapia Alisio',
     demoSplitCopy:
       'Dos vistas del mismo sandbox: agenda del negocio y reserva del cliente.',
@@ -497,6 +498,7 @@ const messages = {
     confirmCancelTitle: 'Cancel appointment?',
     confirmCancelBody: 'This appointment will be removed. Continue?',
     confirmCancelAction: 'Yes, cancel',
+    cancelingAppointment: 'Canceling…',
     confirmBooking: 'Confirm booking',
     withStudio: '{service} with {name}',
     durationLabel: '{duration}',
@@ -749,7 +751,6 @@ const messages = {
     demoBanner: 'You’re in a demo',
     demoSwitchCustomer: 'View as customer',
     demoSwitchBusiness: 'View as business',
-    demoSplitView: 'View business and customer together',
     demoSplitTitle: 'Fisioterapia Alisio demo',
     demoSplitCopy:
       'Two views of the same sandbox: business agenda and customer booking.',
@@ -886,6 +887,12 @@ function readStoredLocale(): Locale {
   return 'es'
 }
 
+/** Demo screens stay Spanish; they no longer show the ES/EN switcher. */
+function readInitialLocale(): Locale {
+  if (typeof window !== 'undefined' && isDemoPath()) return 'es'
+  return readStoredLocale()
+}
+
 function fill(template: string, vars?: Record<string, string>) {
   if (!vars) return template
   return Object.entries(vars).reduce(
@@ -895,7 +902,7 @@ function fill(template: string, vars?: Record<string, string>) {
 }
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() => readStoredLocale())
+  const [locale, setLocaleState] = useState<Locale>(() => readInitialLocale())
 
   useEffect(() => {
     document.documentElement.lang = locale

@@ -296,6 +296,11 @@ export default function App() {
     setView('customer')
   }
 
+  const isDemoRoute =
+    route.kind === 'demo' ||
+    route.kind === 'demo-negocio' ||
+    route.kind === 'demo-cliente'
+
   if (!ready) {
     return (
       <AppShell wide={showDemoSplit}>
@@ -306,7 +311,7 @@ export default function App() {
             className="login__logo"
           />
         </main>
-        <LanguageSwitcher />
+        {isDemoRoute ? null : <LanguageSwitcher />}
       </AppShell>
     )
   }
@@ -315,7 +320,6 @@ export default function App() {
     return (
       <AppShell wide>
         <DemoSplitView />
-        <LanguageSwitcher />
       </AppShell>
     )
   }
@@ -324,7 +328,6 @@ export default function App() {
     return (
       <AppShell>
         <DemoChooser />
-        <LanguageSwitcher />
       </AppShell>
     )
   }
@@ -337,7 +340,6 @@ export default function App() {
             title={t('demoTitle')}
             body={demoError || t('demoStartFailed')}
           />
-          <LanguageSwitcher />
         </AppShell>
       )
     }
@@ -347,7 +349,6 @@ export default function App() {
       return (
         <AppShell>
           <DemoStub title={t('demoTitle')} body={t('demoStartFailed')} />
-          <LanguageSwitcher />
         </AppShell>
       )
     }
@@ -375,7 +376,6 @@ export default function App() {
               onOpenSettings={() => setView('settings')}
             />
           )}
-          <LanguageSwitcher />
         </AppShell>
       )
     }
@@ -408,7 +408,6 @@ export default function App() {
           }}
           onAccountDeleted={logout}
         />
-        <LanguageSwitcher />
       </AppShell>
     )
   }

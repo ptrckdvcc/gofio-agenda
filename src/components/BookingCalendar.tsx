@@ -68,7 +68,7 @@ import {
   timelinePxPerMinute,
   type BusyInterval,
 } from '../lib/slots'
-import { specialistsForType } from '../lib/specialists'
+import { showSpecialistIdentity, specialistsForType } from '../lib/specialists'
 import type {
   Appointment,
   AppointmentType,
@@ -175,6 +175,7 @@ export function BookingCalendar({
   const [nameError, setNameError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [pendingCancel, setPendingCancel] = useState<Appointment | null>(null)
+  const [cancelBusy, setCancelBusy] = useState(false)
   const [onWaitingList, setOnWaitingList] = useState(false)
   const [waitingListBusy, setWaitingListBusy] = useState(false)
   const pendingHandled = useRef<string | null>(null)
@@ -191,8 +192,10 @@ export function BookingCalendar({
     () => specialistsForType(specialists, selectedType),
     [specialists, selectedType],
   )
-  // Type first: always show eligible specialists; lock the chip when there is no choice.
-  const showSpecialistRow = eligibleSpecialists.length > 0
+  // Type first: show eligible specialists only when the business has a real choice.
+  const showSpecialistNames = showSpecialistIdentity(specialists.length)
+  const showSpecialistRow =
+    showSpecialistNames && eligibleSpecialists.length > 0
   const specialistChoiceLocked = eligibleSpecialists.length === 1
   const selectedSpecialist =
     eligibleSpecialists.find((item) => item.id === selectedSpecialistId) ?? null
@@ -694,6 +697,7 @@ export function BookingCalendar({
   }
 
   function requestCancel(apt: Appointment) {
+    if (cancelBusy) return
     setConfirming(false)
     setEditingName(false)
     setConfirmDelete(false)
@@ -709,12 +713,18 @@ export function BookingCalendar({
     setPendingCancel(apt)
   }
 
-  async function confirmCancelAppointment() {
-    if (!pendingCancel) return
-    const apt = pendingCancel
+  function dismissCancelSheet() {
+    if (cancelBusy) return
     setPendingCancel(null)
+  }
+
+  async function confirmCancelAppointment() {
+    if (!pendingCancel || cancelBusy) return
+    const apt = pendingCancel
+    setCancelBusy(true)
     try {
       await deleteAppointment(apt.id)
+      setPendingCancel(null)
       await refresh()
       showToast(t('canceled'))
     } catch (err) {
@@ -728,6 +738,8 @@ export function BookingCalendar({
         showToast(message || t('cancelTooLate'))
       }
       await refresh().catch(() => undefined)
+    } finally {
+      setCancelBusy(false)
     }
   }
 
@@ -1153,13 +1165,14 @@ export function BookingCalendar({
                   !apt.specialistId ||
                   apt.specialistId === slot.specialistId),
             )
-            const mineSpecialist = mine?.specialistId
-              ? specialists.find((item) => item.id === mine.specialistId) ??
-                (business.specialists || []).find(
-                  (item) => item.id === mine.specialistId,
-                ) ??
-                null
-              : null
+            const mineSpecialist =
+              showSpecialistNames && mine?.specialistId
+                ? specialists.find((item) => item.id === mine.specialistId) ??
+                  (business.specialists || []).find(
+                    (item) => item.id === mine.specialistId,
+                  ) ??
+                  null
+                : null
             return (
               <div
                 key={`${slot.time}-${slot.durationMinutes}`}
@@ -1271,7 +1284,10 @@ export function BookingCalendar({
         <p>
           {t('withStudio', {
             service: translateService(t, serviceLabel),
-            name: selectedSpecialist?.name || business.name,
+            name:
+              showSpecialistNames && selectedSpecialist?.name
+                ? selectedSpecialist.name
+                : business.name,
           })}
         </p>
         {selectedTime ? (
@@ -1359,22 +1375,26 @@ export function BookingCalendar({
 
       <BottomSheet
         open={Boolean(pendingCancel)}
-        onDismiss={() => setPendingCancel(null)}
+        onDismiss={dismissCancelSheet}
         ariaLabel={t('confirmCancelTitle')}
       >
         <h3>{t('confirmCancelTitle')}</h3>
         <p>{t('confirmCancelBody')}</p>
         <button
           type="button"
-          className="btn btn--danger"
+          className={`btn btn--danger${cancelBusy ? ' is-loading' : ''}`}
+          disabled={cancelBusy}
+          aria-busy={cancelBusy}
           onClick={() => void confirmCancelAppointment()}
         >
-          {t('confirmCancelAction')}
+          {cancelBusy ? <span className="btn__spinner" aria-hidden="true" /> : null}
+          {cancelBusy ? t('cancelingAppointment') : t('confirmCancelAction')}
         </button>
         <button
           type="button"
           className="btn btn--ghost"
-          onClick={() => setPendingCancel(null)}
+          disabled={cancelBusy}
+          onClick={dismissCancelSheet}
         >
           {t('notNow')}
         </button>

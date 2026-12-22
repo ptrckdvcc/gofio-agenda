@@ -1,9 +1,7 @@
 import {
   demoClientePath,
   demoNegocioPath,
-  demoSplitPath,
   getDemoTicket,
-  isEmbeddedFrame,
 } from '../lib/demoAuth'
 import { useLocale } from '../lib/i18n'
 
@@ -14,7 +12,6 @@ type Props = {
 export function DemoBanner({ side }: Props) {
   const { t } = useLocale()
   const ticket = getDemoTicket()
-  const embedded = isEmbeddedFrame()
   const other =
     side === 'business'
       ? demoClientePath(ticket)
@@ -27,11 +24,6 @@ export function DemoBanner({ side }: Props) {
         <a className="demo-banner__link" href={other}>
           {side === 'business' ? t('demoSwitchCustomer') : t('demoSwitchBusiness')}
         </a>
-        {!embedded ? (
-          <a className="demo-banner__link" href={demoSplitPath(ticket)}>
-            {t('demoSplitView')}
-          </a>
-        ) : null}
       </div>
     </div>
   )

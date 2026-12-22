@@ -19,7 +19,7 @@ export const DEMO_PHONE_PREFIX = '34555'
 
 const ALISIO = {
   name: 'Fisioterapia Alisio',
-  address: 'Calle del Gofio 7, 35002 Las Palmas de Gran Canaria',
+  address: 'Mesa y Lopez, 35002, Las Palmas de Gran Canaria',
   category: 'physio',
   services: ['initial', 'followup', 'massage'] as string[],
 }
@@ -80,11 +80,6 @@ function addDaysKey(fromKey: string, days: number): string {
   const date = new Date(y!, m! - 1, d!)
   date.setDate(date.getDate() + days)
   return todayKey(date)
-}
-
-function weekdayOf(dateKey: string): number {
-  const [y, m, d] = dateKey.split('-').map(Number)
-  return new Date(y!, m! - 1, d!).getDay()
 }
 
 function randomSlugSuffix(): string {
@@ -232,8 +227,8 @@ export async function cleanupExpiredDemoSandboxes(): Promise<{
 }
 
 /**
- * Clone a full Alisio sandbox with relative dates (next ~2 weeks).
- * Lucía Santana always has at least one future cita for the cliente role.
+ * Clone a full Alisio sandbox with relative dates.
+ * Seeds a single future cita for Lucía Santana (cliente + negocio demo).
  */
 export async function createDemoSandbox(): Promise<DemoSandbox> {
   const live = await countLiveDemoSandboxes()
@@ -248,7 +243,6 @@ export async function createDemoSandbox(): Promise<DemoSandbox> {
   // Random password — demo owners never log in with password (ticket session).
   const passwordHash = await bcrypt.hash(randomBytes(24).toString('hex'), 8)
   const template = specialistTemplate()
-  const nowIso = new Date().toISOString()
   const start = todayKey()
 
   const customersData = CLIENT_NAMES.map((name, i) => ({
@@ -326,85 +320,25 @@ export async function createDemoSandbox(): Promise<DemoSandbox> {
       ),
     )
 
-    // ~25 appointments across the next 14 days (skip Sundays).
-    const appointments: {
-      businessId: string
-      customerId: string
-      customerPhone: string
-      customerName: string
-      date: string
-      time: string
-      service: string
-      durationMinutes: number
-      appointmentTypeId: string
-      specialistId: string
-      createdAt: Date
-    }[] = []
-
-    const slotTimes = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '16:00', '16:30', '17:00', '17:30', '18:00', '18:30']
-    let made = 0
-    let dayOffset = 0
-    // Guarantee Lucía a future cita in 3–5 days at a clear slot.
+    // One booked cita only: Lucía, four days out, so cliente and negocio
+    // both show the same single appointment.
     const luciaDay = addDaysKey(start, 4)
     const luciaType = types[1]!
     const luciaSpec = specialists[0]!
-    appointments.push({
-      businessId: business.id,
-      customerId: lucia.id,
-      customerPhone: lucia.phone,
-      customerName: lucia.name,
-      date: luciaDay,
-      time: '10:00',
-      service: luciaType.title,
-      durationMinutes: luciaType.durationMinutes,
-      appointmentTypeId: luciaType.id,
-      specialistId: luciaSpec.id,
-      createdAt: new Date(),
+    await tx.appointment.create({
+      data: {
+        businessId: business.id,
+        customerId: lucia.id,
+        customerPhone: lucia.phone,
+        customerName: lucia.name,
+        date: luciaDay,
+        time: '10:00',
+        service: luciaType.title,
+        durationMinutes: luciaType.durationMinutes,
+        appointmentTypeId: luciaType.id,
+        specialistId: luciaSpec.id,
+      },
     })
-    made += 1
-
-    while (made < 25 && dayOffset < 16) {
-      const date = addDaysKey(start, dayOffset)
-      dayOffset += 1
-      if (weekdayOf(date) === 0) continue
-      if (date === luciaDay) {
-        // Already placed Lucía; still fill other slots that day.
-      }
-      const perDay = made < 10 ? 3 : 2
-      for (let s = 0; s < perDay && made < 25; s++) {
-        const customer =
-          customers[(made + s) % customers.length]!
-        // Avoid double-booking Lucía on her reserved slot.
-        const time = slotTimes[(made + s * 3) % slotTimes.length]!
-        if (
-          customer.id === lucia.id &&
-          date === luciaDay &&
-          time === '10:00'
-        ) {
-          continue
-        }
-        const type = types[made % types.length]!
-        const specialist = specialists[made % specialists.length]!
-        appointments.push({
-          businessId: business.id,
-          customerId: customer.id,
-          customerPhone: customer.phone,
-          customerName: customer.name,
-          date,
-          time,
-          service: type.title,
-          durationMinutes: type.durationMinutes,
-          appointmentTypeId: type.id,
-          specialistId: specialist.id,
-          createdAt: new Date(Date.parse(nowIso) - made * 60_000),
-        })
-        made += 1
-      }
-    }
-
-    if (appointments.length > 0) {
-      await tx.appointment.createMany({ data: appointments })
-    }
 
     return {
       businessId: business.id,
