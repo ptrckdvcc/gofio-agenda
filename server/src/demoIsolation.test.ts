@@ -33,6 +33,18 @@ async function main() {
   assert(teal, 'Studio Teal missing — run seed first')
 
   const sandbox = await createDemoSandbox()
+  const seeded = await prisma.appointment.count({
+    where: { businessId: sandbox.businessId },
+  })
+  assert(seeded === 1, `demo sandbox should seed 1 appointment, got ${seeded}`)
+  const demoBiz = await prisma.business.findUnique({
+    where: { id: sandbox.businessId },
+    select: { address: true },
+  })
+  assert(
+    demoBiz?.address === 'Mesa y Lopez, 35002, Las Palmas de Gran Canaria',
+    `demo address ${demoBiz?.address}`,
+  )
   const demoCustomerToken = signToken(
     {
       role: 'customer',
