@@ -1,5 +1,6 @@
 /**
- * Desktop phone-column layout + B1 fixed-overlay scroll regression.
+ * Desktop phone-column layout + overlay scroll regression.
+ * Language switcher lives in page flow; sheets stay pinned to the column.
  *
  *   npm run build && npm run test:desktop-column
  *
@@ -90,19 +91,54 @@ async function assertOverlaysStayPinned(page: Page, label: string) {
     const sheet = document.querySelector('#test-sheet-backdrop .sheet')
     const shell = document.querySelector('.app-shell')
     const scroll = document.getElementById('app-scroll')
+    const headerBtn = document.querySelector(
+      '.calendar__top .ghost-btn, .header-actions .ghost-btn',
+    )
     if (!lang || !sheet || !shell || !scroll) throw new Error('missing nodes')
     const langBox = lang.getBoundingClientRect()
     const sheetBox = sheet.getBoundingClientRect()
     const shellBox = shell.getBoundingClientRect()
+    const headerBox = headerBtn?.getBoundingClientRect()
+    const langStyle = getComputedStyle(lang)
+    const portal = document.getElementById('app-portal')
+    const overlapsHeader = Boolean(
+      headerBox &&
+        langBox.left < headerBox.right &&
+        langBox.right > headerBox.left &&
+        langBox.top < headerBox.bottom &&
+        langBox.bottom > headerBox.top,
+    )
     return {
       langTop: langBox.top,
+      langBottom: langBox.bottom,
       langRight: langBox.right,
       sheetBottom: sheetBox.bottom,
       shellBottom: shellBox.bottom,
       shellTop: shellBox.top,
       scrollTop: scroll.scrollTop,
+      langPosition: langStyle.position,
+      langInScroll: scroll.contains(lang),
+      langInPortal: Boolean(
+        portal && lang && (portal.contains(lang) || portal === lang.parentElement),
+      ),
+      overlapsHeader,
     }
   })
+
+  assert(before.langInScroll, `${label}: language picker must live in the scroller`)
+  assert(!before.langInPortal, `${label}: language picker must not live in #app-portal`)
+  assert(
+    before.langPosition !== 'fixed' && before.langPosition !== 'sticky',
+    `${label}: language picker must stay in normal flow (position=${before.langPosition})`,
+  )
+  assert(
+    before.langTop >= before.shellTop - 2 && before.langTop <= before.shellTop + 56,
+    `${label}: language picker should sit near column top (lang ${before.langTop}, shell ${before.shellTop})`,
+  )
+  assert(
+    !before.overlapsHeader,
+    `${label}: language picker must not cover header actions`,
+  )
 
   await page.evaluate(() => {
     const scroll = document.getElementById('app-scroll')
@@ -123,6 +159,7 @@ async function assertOverlaysStayPinned(page: Page, label: string) {
     const portal = document.getElementById('app-portal')
     return {
       langTop: langBox.top,
+      langBottom: langBox.bottom,
       langRight: langBox.right,
       sheetBottom: sheetBox.bottom,
       shellBottom: shellBox.bottom,
@@ -131,24 +168,13 @@ async function assertOverlaysStayPinned(page: Page, label: string) {
       portalOutsideScroll: Boolean(
         portal && scroll && !scroll.contains(portal) && shell.contains(portal),
       ),
-      langInPortal: Boolean(
-        portal && lang && (portal.contains(lang) || portal === lang.parentElement),
-      ),
     }
   })
 
   assert(after.scrollTop >= 400, `${label}: column did not scroll`)
   assert(
-    Math.abs(after.langTop - before.langTop) < 3,
-    `${label}: language picker moved after scroll (${before.langTop} → ${after.langTop})`,
-  )
-  assert(
-    after.langTop >= after.shellTop - 2 && after.langTop <= after.shellTop + 56,
-    `${label}: language picker should sit near column top (lang ${after.langTop}, shell ${after.shellTop})`,
-  )
-  assert(
-    Math.abs(after.langRight - before.langRight) < 3,
-    `${label}: language picker shifted horizontally after scroll`,
+    after.langBottom <= after.shellTop + 2,
+    `${label}: language picker should scroll away (langBottom ${after.langBottom}, shellTop ${after.shellTop})`,
   )
   assert(
     Math.abs(after.sheetBottom - before.sheetBottom) < 3,
@@ -160,7 +186,6 @@ async function assertOverlaysStayPinned(page: Page, label: string) {
     `${label}: sheet should sit at visible column bottom (sheet ${after.sheetBottom}, shell ${after.shellBottom})`,
   )
   assert(after.portalOutsideScroll, `${label}: #app-portal must be outside scroller`)
-  assert(after.langInPortal, `${label}: language picker must live in #app-portal`)
 }
 
 async function assertColumnLayout(page: Page, width: number, height: number) {
@@ -256,7 +281,7 @@ async function main() {
       await assertOverlaysStayPinned(page, `${vp.width}x${vp.height}`)
       await page.close()
       console.log(
-        `ok: ${vp.width}×${vp.height} column scroll keeps sheet + language pinned`,
+        `ok: ${vp.width}×${vp.height} column scroll keeps sheet pinned and language in flow`,
       )
     }
   } finally {

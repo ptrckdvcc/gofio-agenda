@@ -4,6 +4,7 @@ import {
   APP_PORTAL_ID,
   APP_SCROLL_ID,
 } from '../lib/appShell'
+import { LanguageSwitcher } from '../lib/i18n'
 
 type Props = {
   children: ReactNode
@@ -13,10 +14,10 @@ type Props = {
    */
   wide?: boolean
   /**
-   * Reserve space for the fixed ES/EN switcher. Demo routes hide the switcher,
-   * so header actions can sit flush with the right edge.
+   * Show the ES/EN switcher in page flow at the top of the scroller.
+   * Demo routes hide it.
    */
-  langClearance?: boolean
+  showLangSwitcher?: boolean
 }
 
 /**
@@ -25,18 +26,18 @@ type Props = {
  *
  * Wide viewports: outer frame is the fixed containing block (transform, no
  * overflow); page content scrolls inside `.app-shell__scroll`; `#app-portal`
- * stays outside the scroller so sheets/toasts/lang stay pinned to the column.
+ * stays outside the scroller so sheets/toasts stay pinned to the column.
  */
 export function AppShell({
   children,
   wide = false,
-  langClearance = true,
+  showLangSwitcher = true,
 }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const className = [
     'app-shell',
     wide ? 'app-shell--wide' : '',
-    langClearance ? 'app-shell--lang-clearance' : '',
+    showLangSwitcher && !wide ? 'app-shell--with-lang' : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -78,6 +79,13 @@ export function AppShell({
     }
   }, [wide])
 
+  const langBar =
+    showLangSwitcher && !wide ? (
+      <div className="lang-switcher-bar">
+        <LanguageSwitcher />
+      </div>
+    ) : null
+
   return (
     <div className={className}>
       <div
@@ -85,6 +93,7 @@ export function AppShell({
         id={wide ? undefined : APP_SCROLL_ID}
         className="app-shell__scroll"
       >
+        {langBar}
         {children}
       </div>
       {wide ? null : (

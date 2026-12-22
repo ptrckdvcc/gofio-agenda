@@ -29,7 +29,7 @@ import {
   wantsDemoSplit,
   writeTicketHash,
 } from './lib/demoAuth'
-import { LanguageSwitcher, useLocale } from './lib/i18n'
+import { useLocale } from './lib/i18n'
 import { DEFAULT_OPENING_HOURS } from './lib/openingHours'
 import { ownerAppPath, parseAppRoute, registroPath } from './lib/routes'
 import {
@@ -303,7 +303,7 @@ export default function App() {
 
   if (!ready) {
     return (
-      <AppShell wide={showDemoSplit} langClearance={!isDemoRoute}>
+      <AppShell wide={showDemoSplit} showLangSwitcher={!isDemoRoute}>
         <main className="screen splash">
           <img
             src={assetUrl('gofio-logo.png')}
@@ -311,14 +311,13 @@ export default function App() {
             className="login__logo"
           />
         </main>
-        {isDemoRoute ? null : <LanguageSwitcher />}
       </AppShell>
     )
   }
 
   if (route.kind === 'demo' && showDemoSplit) {
     return (
-      <AppShell wide langClearance={false}>
+      <AppShell wide showLangSwitcher={false}>
         <DemoSplitView />
       </AppShell>
     )
@@ -326,7 +325,7 @@ export default function App() {
 
   if (route.kind === 'demo') {
     return (
-      <AppShell langClearance={false}>
+      <AppShell showLangSwitcher={false}>
         <DemoChooser />
       </AppShell>
     )
@@ -335,7 +334,7 @@ export default function App() {
   if (route.kind === 'demo-negocio' || route.kind === 'demo-cliente') {
     if (demoError || !session || !business) {
       return (
-        <AppShell langClearance={false}>
+        <AppShell showLangSwitcher={false}>
           <DemoStub
             title={t('demoTitle')}
             body={demoError || t('demoStartFailed')}
@@ -347,7 +346,7 @@ export default function App() {
     const demoBusiness = business ?? getDemoMemoryBusiness()
     if (!demoBusiness) {
       return (
-        <AppShell langClearance={false}>
+        <AppShell showLangSwitcher={false}>
           <DemoStub title={t('demoTitle')} body={t('demoStartFailed')} />
         </AppShell>
       )
@@ -355,7 +354,7 @@ export default function App() {
 
     if (route.kind === 'demo-negocio') {
       return (
-        <AppShell langClearance={false}>
+        <AppShell showLangSwitcher={false}>
           <DemoBanner side="business" />
           {view === 'settings' && session.role === 'business' ? (
             <BusinessSettings
@@ -381,7 +380,7 @@ export default function App() {
     }
 
     return (
-      <AppShell langClearance={false}>
+      <AppShell showLangSwitcher={false}>
         <DemoBanner side="customer" />
         <BookingCalendar
           session={session.role === 'customer' ? session : null}
@@ -424,7 +423,6 @@ export default function App() {
             window.location.assign(ownerAppPath())
           }}
         />
-        <LanguageSwitcher />
       </AppShell>
     )
   }
@@ -433,7 +431,6 @@ export default function App() {
     return (
       <AppShell>
         <DemoStub title="404" body={loadError || 'Ruta no encontrada'} />
-        <LanguageSwitcher />
       </AppShell>
     )
   }
@@ -445,7 +442,6 @@ export default function App() {
           title="No encontrado"
           body={loadError || 'Negocio no encontrado'}
         />
-        <LanguageSwitcher />
       </AppShell>
     )
   }
@@ -474,7 +470,6 @@ export default function App() {
             onLogout={logout}
             onOpenSettings={() => setView('settings')}
           />
-          <LanguageSwitcher />
         </AppShell>
       )
     }
@@ -492,7 +487,6 @@ export default function App() {
               setBusiness(biz)
             }}
           />
-          <LanguageSwitcher />
         </AppShell>
       )
     }
@@ -592,7 +586,6 @@ export default function App() {
           />
         ) : null}
 
-        <LanguageSwitcher />
       </AppShell>
     )
   }
@@ -670,7 +663,6 @@ export default function App() {
         />
       ) : null}
 
-      <LanguageSwitcher />
     </AppShell>
   )
 }
