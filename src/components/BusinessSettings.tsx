@@ -16,7 +16,6 @@ import {
   type BillingStatus,
   type PublicBusiness,
 } from '../lib/api'
-import { BookingLinkPanel } from './BookingLinkPanel'
 import { useLocale, type MessageKey } from '../lib/i18n'
 import { CALLING_PREFIXES } from '../lib/phone'
 import {
@@ -754,21 +753,6 @@ export function BusinessSettings({
 
       {panel === 'business' ? (
         <div className="settings-section slide-up">
-          <BookingLinkPanel business={business} />
-
-          <section className="panel">
-            <h3>{t('exportData')}</h3>
-            <p className="muted">{t('exportDataHelp')}</p>
-            <button
-              type="button"
-              className="btn btn--ghost"
-              disabled={exportBusy}
-              onClick={() => void handleExport()}
-            >
-              {t('exportData')}
-            </button>
-          </section>
-
           <section className="panel">
             <h3>{t('businessProfile')}</h3>
             <form

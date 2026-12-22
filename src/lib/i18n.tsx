@@ -145,13 +145,6 @@ const messages = {
     specialistPhotoRemove: 'Quitar foto',
     specialistPhotoFailed: 'No se pudo guardar la foto.',
     specialistPhotoInvalid: 'Usa una foto JPEG, PNG o WebP.',
-    bookingLinkTitle: 'Enlace de reserva',
-    bookingLinkHelp:
-      'Comparte este enlace o el código QR para que tus clientes reserven.',
-    bookingLinkCopy: 'Copiar enlace',
-    bookingLinkCopied: 'Copiado',
-    bookingLinkCopyFailed: 'No se pudo copiar el enlace.',
-    bookingLinkQr: 'Código QR de reserva',
     signupTitle: 'Prueba 30 días gratis',
     signupBusinessName: 'Nombre del negocio',
     signupCategory: 'Categoría',
@@ -202,7 +195,6 @@ const messages = {
     billingPastDueBody:
       'No hemos podido cobrar la suscripción. Actualiza tu tarjeta en el portal de facturación para no interrumpir el servicio.',
     exportData: 'Exportar datos',
-    exportDataHelp: 'Descarga citas, clientes y configuración en JSON.',
     settingsSectionBilling: 'Suscripción',
     settingsSectionBillingHelp:
       'Plan mensual, tarjeta, facturas y cancelación (Stripe).',
@@ -569,13 +561,6 @@ const messages = {
     specialistPhotoRemove: 'Remove photo',
     specialistPhotoFailed: 'Could not save the photo.',
     specialistPhotoInvalid: 'Use a JPEG, PNG, or WebP photo.',
-    bookingLinkTitle: 'Booking link',
-    bookingLinkHelp:
-      'Share this link or QR code so customers can book with you.',
-    bookingLinkCopy: 'Copy link',
-    bookingLinkCopied: 'Copied',
-    bookingLinkCopyFailed: 'Could not copy the link.',
-    bookingLinkQr: 'Booking QR code',
     signupTitle: '30-day free trial',
     signupBusinessName: 'Business name',
     signupCategory: 'Category',
@@ -626,7 +611,6 @@ const messages = {
     billingPastDueBody:
       'We could not charge your subscription. Update your card in the billing portal to avoid interruption.',
     exportData: 'Export data',
-    exportDataHelp: 'Download appointments, customers and settings as JSON.',
     settingsSectionBilling: 'Subscription',
     settingsSectionBillingHelp:
       'Monthly plan, card, invoices and cancellation (Stripe).',
