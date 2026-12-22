@@ -303,7 +303,7 @@ export default function App() {
 
   if (!ready) {
     return (
-      <AppShell wide={showDemoSplit}>
+      <AppShell wide={showDemoSplit} langClearance={!isDemoRoute}>
         <main className="screen splash">
           <img
             src={assetUrl('gofio-logo.png')}
@@ -318,7 +318,7 @@ export default function App() {
 
   if (route.kind === 'demo' && showDemoSplit) {
     return (
-      <AppShell wide>
+      <AppShell wide langClearance={false}>
         <DemoSplitView />
       </AppShell>
     )
@@ -326,7 +326,7 @@ export default function App() {
 
   if (route.kind === 'demo') {
     return (
-      <AppShell>
+      <AppShell langClearance={false}>
         <DemoChooser />
       </AppShell>
     )
@@ -335,7 +335,7 @@ export default function App() {
   if (route.kind === 'demo-negocio' || route.kind === 'demo-cliente') {
     if (demoError || !session || !business) {
       return (
-        <AppShell>
+        <AppShell langClearance={false}>
           <DemoStub
             title={t('demoTitle')}
             body={demoError || t('demoStartFailed')}
@@ -347,7 +347,7 @@ export default function App() {
     const demoBusiness = business ?? getDemoMemoryBusiness()
     if (!demoBusiness) {
       return (
-        <AppShell>
+        <AppShell langClearance={false}>
           <DemoStub title={t('demoTitle')} body={t('demoStartFailed')} />
         </AppShell>
       )
@@ -355,7 +355,7 @@ export default function App() {
 
     if (route.kind === 'demo-negocio') {
       return (
-        <AppShell>
+        <AppShell langClearance={false}>
           <DemoBanner side="business" />
           {view === 'settings' && session.role === 'business' ? (
             <BusinessSettings
@@ -381,7 +381,7 @@ export default function App() {
     }
 
     return (
-      <AppShell>
+      <AppShell langClearance={false}>
         <DemoBanner side="customer" />
         <BookingCalendar
           session={session.role === 'customer' ? session : null}
