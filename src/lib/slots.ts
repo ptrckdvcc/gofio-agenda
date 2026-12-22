@@ -109,6 +109,29 @@ export function candidateStartTimes(
   return starts
 }
 
+/**
+ * Cadence-aligned starts that fall inside open windows, even when the
+ * selected cita duration does not fit the rest of that window.
+ */
+export function cadenceStartsInWindows(
+  windows: TimeWindow[] = DAY_WINDOWS,
+  stepMinutes: number = DEFAULT_SLOT_START_INTERVAL_MINUTES,
+): string[] {
+  const step = Math.max(
+    1,
+    Math.trunc(stepMinutes) || DEFAULT_SLOT_START_INTERVAL_MINUTES,
+  )
+  const starts: string[] = []
+  for (const window of windows) {
+    const windowStart = timeToMinutes(window.start)
+    const windowEnd = timeToMinutes(window.end)
+    for (let t = windowStart; t < windowEnd; t += step) {
+      starts.push(minutesToTime(t))
+    }
+  }
+  return starts
+}
+
 export function formatDurationLabel(
   minutes: number,
   locale: 'es' | 'en' = 'es',

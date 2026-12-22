@@ -57,6 +57,7 @@ import {
   DEFAULT_DURATION_MINUTES,
   DEFAULT_SLOT_START_INTERVAL_MINUTES,
   SLOT_STEP_MINUTES,
+  cadenceStartsInWindows,
   candidateStartTimes,
   compactSlotChipHeight,
   formatDurationLabel,
@@ -433,12 +434,24 @@ export function OwnerAgendaCalendar({
       )
       if (windows.length === 0) continue
       const busy = busyForSpecialist(item.id)
-      for (const time of candidateStartTimes(
-        durationMinutes,
+      for (const time of cadenceStartsInWindows(
         windows,
         slotStartIntervalMinutes,
       )) {
-        if (overlapsBusy(time, durationMinutes, busy, selectedKey)) continue
+        const window = windows.find((itemWindow) => {
+          const start = timeToMinutes(itemWindow.start)
+          const end = timeToMinutes(itemWindow.end)
+          const at = timeToMinutes(time)
+          return at >= start && at < end
+        })
+        const remaining = window
+          ? timeToMinutes(window.end) - timeToMinutes(time)
+          : 0
+        const fitDuration = Math.max(
+          1,
+          Math.min(durationMinutes, remaining),
+        )
+        if (overlapsBusy(time, fitDuration, busy, selectedKey)) continue
         const list = map.get(time) ?? []
         list.push(item.id)
         map.set(time, list)
@@ -528,9 +541,12 @@ export function OwnerAgendaCalendar({
     if (starts.length === 0 || ends.length === 0) {
       return { start: timeToMinutes('09:00'), end: timeToMinutes('18:00') }
     }
+    const start = Math.min(...starts)
+    const rawEnd = Math.max(...ends, start + 60)
     return {
-      start: Math.min(...starts),
-      end: Math.max(...ends, Math.min(...starts) + 60),
+      start,
+      // Keep a short trailing open window visible below the hour label.
+      end: Math.ceil(rawEnd / 60) * 60,
     }
   }, [dayWindows, dayAppointments])
   const timelineStart = timelineBounds.start
@@ -543,7 +559,7 @@ export function OwnerAgendaCalendar({
       ? timelinePxPerMinute(basePxPerMin, slotStartIntervalMinutes)
       : basePxPerMin
   const timelineHeight = Math.max(
-    (timelineEnd - timelineStart) * pxPerMin,
+    (timelineEnd - timelineStart) * pxPerMin + 14,
     64,
   )
   const hourMarks = useMemo(() => {
@@ -1398,6 +1414,22 @@ export function OwnerAgendaCalendar({
                 pxPerMin,
                 slotStartIntervalMinutes,
               )
+              const durationFits =
+                hasSpecialists && !moving
+                  ? (freeSpecialistsByTime.get(time) ?? []).some((id) =>
+                      durationFitsCreateSlot(
+                        time,
+                        durationMinutes,
+                        selectedKey,
+                        id,
+                      ),
+                    )
+                  : durationFitsCreateSlot(
+                      time,
+                      durationMinutes,
+                      selectedKey,
+                      activeSpecialistId,
+                    )
               return (
                 <button
                   key={time}
@@ -1414,8 +1446,10 @@ export function OwnerAgendaCalendar({
                 >
                   <strong>{formatTimeLabel(time, locale)}</strong>
                   <span>
-                    {t('freeStart')} ·{' '}
-                    {formatDurationLabel(durationMinutes, locale)}
+                    {t('freeStart')}
+                    {durationFits
+                      ? ` · ${formatDurationLabel(durationMinutes, locale)}`
+                      : ''}
                   </span>
                 </button>
               )

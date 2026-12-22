@@ -10,6 +10,7 @@ import {
   windowsFromFreeSlots,
   type AvailabilityTemplate,
 } from './availability'
+import { cadenceStartsInWindows } from './slots'
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg)
@@ -75,3 +76,26 @@ assert(
 )
 
 console.log('ok: sequential availability taps keep evening hours through 23:45')
+
+const shortEvening = cadenceStartsInWindows(
+  [
+    { start: '09:00', end: '14:00' },
+    { start: '16:00', end: '20:00' },
+    { start: '23:00', end: '23:15' },
+  ],
+  30,
+)
+assert(
+  shortEvening.includes('23:00'),
+  `23:00 must stay a free start inside a short open window, got ${shortEvening.join(',')}`,
+)
+assert(
+  !shortEvening.includes('23:30'),
+  'starts after the short window must stay closed',
+)
+assert(
+  shortEvening.includes('19:30') && !shortEvening.includes('20:00'),
+  'cadence starts stay inside the afternoon window',
+)
+
+console.log('ok: short open windows keep their cadence starts')
