@@ -1742,6 +1742,22 @@ a.eyebrow--link:focus-visible {
   font-weight: 600;
 }
 
+.registro-done-url {
+  display: block;
+  margin: 0;
+  padding: 0 8px;
+  text-align: center;
+  color: var(--brand-secondary);
+  font-size: 0.98rem;
+  line-height: 1.4;
+  word-break: break-all;
+  text-decoration: underline;
+}
+
+.registro-done-url:hover {
+  color: var(--brand-dark);
+}
+
 .demo-banner {
   position: sticky;
   top: 0;

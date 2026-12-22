@@ -43,3 +43,11 @@ export function registroPath() {
 export function reservaPath(slug: string) {
   return `/reserva/${encodeURIComponent(slug)}`
 }
+
+/** Public booking URL for a business, including origin. */
+export function businessAgendaUrl(
+  slug: string,
+  origin = typeof window !== 'undefined' ? window.location.origin : '',
+) {
+  return `${origin.replace(/\/$/, '')}${reservaPath(slug)}`
+}
