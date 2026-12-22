@@ -8,8 +8,25 @@ datasource db {
   directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
+/// Gofio owner account: name + WhatsApp phone + password. Shared across future Gofio services.
+/// Customers stay on Customer (phone-only) and are not Gofio users.
+model GofioUser {
+  id              String    @id @default(cuid())
+  name            String
+  /// Normalized WhatsApp phone (country + national digits, no +).
+  phone           String    @unique
+  passwordHash    String
+  phoneVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  businesses Business[]
+}
+
 model Business {
   id            String   @id @default(cuid())
+  /// Owning Gofio user. Login lives on GofioUser; this links the agenda to that person.
+  ownerUserId   String?
   name          String
   /// Public booking URL segment (`/reserva/:slug`). Unique.
   slug          String   @unique
@@ -60,15 +77,20 @@ model Business {
   defaultPriceCents Int?
   /// Calendar start-time cadence (minutes): clients may only book starts on this grid.
   slotStartIntervalMinutes Int @default(60)
+  /// Mirror of the owner WhatsApp phone (kept unique for existing lookups).
   phone         String   @unique
+  /// Mirror of GofioUser.passwordHash for older rows / demo sandboxes.
   passwordHash  String
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
+  ownerUser        GofioUser? @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
   appointments     Appointment[]
   appointmentTypes AppointmentType[]
   specialists      Specialist[]
   whatsapp         WhatsAppCredential?
+
+  @@index([ownerUserId])
 }
 
 model Specialist {

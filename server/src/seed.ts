@@ -48,10 +48,16 @@ export async function ensureDemoBusiness() {
 
   // Race-safe: unique phone — another instance may have created it first.
   try {
+    const owner = await prisma.gofioUser.upsert({
+      where: { phone },
+      update: {},
+      create: { name: DEMO_NAME, phone, passwordHash },
+    })
     return await prisma.business.create({
       data: {
         name: DEMO_NAME,
         slug: DEMO_SLUG,
+        ownerUserId: owner.id,
         address: DEMO_ADDRESS,
         category: DEMO_CATEGORY,
         services: [...DEMO_SERVICES],
@@ -109,9 +115,19 @@ async function main() {
 
   const existing = await prisma.business.findUnique({ where: { phone } })
   if (existing) {
+    const owner = await prisma.gofioUser.upsert({
+      where: { phone },
+      update: {},
+      create: {
+        name: existing.ownerName || existing.name,
+        phone,
+        passwordHash: existing.passwordHash,
+        phoneVerifiedAt: existing.phoneVerifiedAt,
+      },
+    })
     const business = await prisma.business.update({
       where: { phone },
-      data: { slug: DEMO_SLUG },
+      data: { slug: DEMO_SLUG, ownerUserId: existing.ownerUserId || owner.id },
     })
     console.log(
       `Seeded business ${business.id} phone=${business.phone} slug=${business.slug} (existing; password untouched)`,
@@ -120,10 +136,14 @@ async function main() {
   }
 
   const passwordHash = await bcrypt.hash(demoOwnerPassword(), 10)
+  const owner = await prisma.gofioUser.create({
+    data: { name: DEMO_NAME, phone, passwordHash },
+  })
   const business = await prisma.business.create({
     data: {
       name: DEMO_NAME,
       slug: DEMO_SLUG,
+      ownerUserId: owner.id,
       address: DEMO_ADDRESS,
       category: DEMO_CATEGORY,
       services: [...DEMO_SERVICES],

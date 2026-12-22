@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   fetchSignupStatus,
-  requestSignupEmailCode,
   requestSignupOtp,
   signupBusiness,
   type PublicBusiness,
@@ -94,13 +93,10 @@ export function Signup({ onBack, onComplete }: Props) {
   const [city, setCity] = useState('')
   const [name, setName] = useState('')
   const [mobile, setMobile] = useState('')
-  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [phoneOtp, setPhoneOtp] = useState('')
-  const [emailCode, setEmailCode] = useState('')
   const [codesSent, setCodesSent] = useState(false)
   const [devPhoneCode, setDevPhoneCode] = useState('')
-  const [devEmailCode, setDevEmailCode] = useState('')
   const [specialists, setSpecialists] = useState<string[]>([''])
   const [skipSetup, setSkipSetup] = useState(false)
   const [serviceTitle, setServiceTitle] = useState('')
@@ -164,10 +160,10 @@ export function Signup({ onBack, onComplete }: Props) {
     [openStart, openEnd],
   )
 
-  async function copyCode(kind: 'phone' | 'email', value: string) {
+  async function copyCode(value: string) {
     try {
       await navigator.clipboard.writeText(value)
-      setCopied(kind)
+      setCopied('phone')
       window.setTimeout(() => setCopied(''), 1600)
     } catch {
       setError(t('otpCopyFailed'))
@@ -202,14 +198,9 @@ export function Signup({ onBack, onComplete }: Props) {
     setError('')
     setBusy(true)
     try {
-      const [otp, mail] = await Promise.all([
-        requestSignupOtp(mobile),
-        requestSignupEmailCode(email),
-      ])
+      const otp = await requestSignupOtp(mobile)
       setDevPhoneCode(otp.devCode || '')
-      setDevEmailCode(mail.devCode || '')
       if (otp.devCode) setPhoneOtp(otp.devCode)
-      if (mail.devCode) setEmailCode(mail.devCode)
       setCodesSent(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : t('signupFailed'))
@@ -233,7 +224,7 @@ export function Signup({ onBack, onComplete }: Props) {
       await sendCodes()
       return
     }
-    if (phoneOtp.trim().length < 4 || emailCode.trim().length < 4) {
+    if (phoneOtp.trim().length < 4) {
       setError(t('otpInvalid'))
       return
     }
@@ -305,11 +296,9 @@ export function Signup({ onBack, onComplete }: Props) {
         city,
         name,
         mobile,
-        email,
         password,
         consent: true,
         phoneOtp,
-        emailCode,
         specialists: specialists
           .map((s) => s.trim())
           .filter(Boolean)
@@ -405,7 +394,6 @@ export function Signup({ onBack, onComplete }: Props) {
       <div className="onboarding__copy fade-in">
         <img src={assetUrl('gofio-logo.png')} alt="" className="onboarding__mark" />
         <h1>{t('signupTitle')}</h1>
-        <p>{t('signupSubtitle')}</p>
       </div>
 
       <nav className="registro-steps" aria-label="Pasos del registro">
@@ -494,19 +482,6 @@ export function Signup({ onBack, onComplete }: Props) {
             />
           </label>
           <label className="field">
-            <span>{t('signupEmail')}</span>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value)
-                setCodesSent(false)
-              }}
-              required
-              autoComplete="email"
-            />
-          </label>
-          <label className="field">
             <span>{t('password')}</span>
             <input
               type="password"
@@ -528,22 +503,9 @@ export function Signup({ onBack, onComplete }: Props) {
                   <button
                     type="button"
                     className="btn btn--ghost"
-                    onClick={() => void copyCode('phone', devPhoneCode)}
+                    onClick={() => void copyCode(devPhoneCode)}
                   >
                     {copied === 'phone' ? t('otpCopied') : t('copyOtp')}
-                  </button>
-                </div>
-              ) : null}
-              {devEmailCode ? (
-                <div className="otp-dev-row">
-                  <span className="muted">{t('signupEmailCode')}:</span>
-                  <code className="otp-dev-code">{devEmailCode}</code>
-                  <button
-                    type="button"
-                    className="btn btn--ghost"
-                    onClick={() => void copyCode('email', devEmailCode)}
-                  >
-                    {copied === 'email' ? t('otpCopied') : t('copyOtp')}
                   </button>
                 </div>
               ) : null}
@@ -552,16 +514,6 @@ export function Signup({ onBack, onComplete }: Props) {
                 <input
                   value={phoneOtp}
                   onChange={(e) => setPhoneOtp(e.target.value)}
-                  required
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                />
-              </label>
-              <label className="field">
-                <span>{t('signupEmailCode')}</span>
-                <input
-                  value={emailCode}
-                  onChange={(e) => setEmailCode(e.target.value)}
                   required
                   inputMode="numeric"
                   autoComplete="one-time-code"

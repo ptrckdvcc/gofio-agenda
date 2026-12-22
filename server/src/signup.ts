@@ -2,14 +2,11 @@ import bcrypt from 'bcryptjs'
 import { normalizeAvailabilityTemplate } from './availability.js'
 import { sendMail, signupNotifyAddress } from './mail.js'
 import {
-  assertEmailOtpSendAllowed,
   assertPhoneOtpSendAllowed,
   generateOtpCode,
   getOtpMessenger,
   otpFailureSpanish,
-  recordEmailOtpSend,
   recordPhoneOtpSend,
-  storeEmailOtp,
   storePhoneOtp,
   verifyOtp,
   type OtpChannel,
@@ -137,36 +134,6 @@ export async function sendSignupPhoneOtp(input: {
   }
 }
 
-/** Uniform email-code response: never reveal whether email is registered. */
-export async function sendSignupEmailCode(input: { email: string }) {
-  const email = input.email.trim().toLowerCase()
-  if (!email || !email.includes('@')) {
-    return { ok: false as const, status: 400 as const, error: 'Email no válido' }
-  }
-  const limit = await assertEmailOtpSendAllowed(email)
-  if (!limit.ok) {
-    return {
-      ok: false as const,
-      status: 429 as const,
-      code: limit.code,
-      error: limit.error,
-    }
-  }
-  const code = generateOtpCode()
-  const stored = await storeEmailOtp(email, code)
-  await recordEmailOtpSend(email)
-  await sendMail({
-    to: email,
-    subject: 'Código de verificación — agenda',
-    text: `Tu código de verificación es ${code}. Caduca en 10 minutos.\n\nSi no pediste este código, ignora este mensaje.`,
-  })
-  return {
-    ok: true as const,
-    email,
-    devCode: stored.devCode,
-  }
-}
-
 export type SignupSpecialistInput = { name: string }
 
 export type SignupServiceInput = {
@@ -182,12 +149,10 @@ export type SignupInput = {
   slug?: string
   name: string
   mobile: string
-  email: string
   password: string
   consent: true
   nif?: string
   phoneOtp: string
-  emailCode: string
   callingPrefix?: string
   specialists?: SignupSpecialistInput[]
   services?: SignupServiceInput[]
@@ -199,7 +164,6 @@ export type SignupInput = {
 export async function createTrialSignup(input: SignupInput) {
   const prefix = input.callingPrefix || DEFAULT_CALLING_PREFIX
   const phone = normalizePhone(input.mobile, prefix)
-  const email = input.email.trim().toLowerCase()
   const nifRaw = input.nif?.trim() || ''
   const nif = nifRaw ? normalizeNif(nifRaw) : ''
   const businessName = input.businessName.trim()
@@ -215,38 +179,23 @@ export async function createTrialSignup(input: SignupInput) {
     const fail = otpFailureSpanish(phoneOtp)
     return { ok: false as const, status: 400 as const, code: fail.code, error: fail.error }
   }
-  const emailOtp = await verifyOtp('signup_email', email, input.emailCode, {
-    consume: false,
-  })
-  if (!emailOtp.ok) {
-    const fail = otpFailureSpanish(emailOtp)
-    return { ok: false as const, status: 400 as const, code: fail.code, error: fail.error }
-  }
   if (nif && !isValidNif(nif)) {
     return { ok: false as const, status: 400 as const, error: 'NIF/CIF no válido' }
   }
 
-  const [byPhone, byEmail, byNif] = await Promise.all([
+  const [byPhone, byUser, byNif] = await Promise.all([
     prisma.business.findUnique({ where: { phone }, select: { id: true } }),
-    prisma.business.findFirst({ where: { email }, select: { id: true } }),
+    prisma.gofioUser.findUnique({ where: { phone }, select: { id: true } }),
     nif
       ? prisma.business.findUnique({ where: { nif }, select: { id: true } })
       : Promise.resolve(null),
   ])
-  if (byPhone) {
+  if (byPhone || byUser) {
     return {
       ok: false as const,
       status: 409 as const,
       code: 'PHONE_REGISTERED' as const,
       error: PHONE_REGISTERED_ES,
-    }
-  }
-  if (byEmail) {
-    return {
-      ok: false as const,
-      status: 409 as const,
-      code: 'EMAIL_REGISTERED' as const,
-      error: EMAIL_REGISTERED_ES,
     }
   }
   if (byNif) {
@@ -305,10 +254,19 @@ export async function createTrialSignup(input: SignupInput) {
   const serviceTitles = serviceRows.map((s) => s.title.toLowerCase())
 
   const business = await prisma.$transaction(async (tx) => {
+    const owner = await tx.gofioUser.create({
+      data: {
+        name: ownerName,
+        phone,
+        passwordHash,
+        phoneVerifiedAt: now,
+      },
+    })
     const created = await tx.business.create({
       data: {
         name: businessName,
         slug,
+        ownerUserId: owner.id,
         ownerName,
         category,
         city,
@@ -316,12 +274,11 @@ export async function createTrialSignup(input: SignupInput) {
         services: serviceTitles.length ? serviceTitles : [...SAMPLE_SERVICES],
         callingPrefix: prefix,
         phone,
-        email,
+        email: null,
         nif: nif || null,
         passwordHash,
         status: 'trial',
         trialEndsAt,
-        emailVerifiedAt: now,
         phoneVerifiedAt: now,
         maxSpecialists: DEFAULT_MAX_SPECIALISTS,
         openingHours,
@@ -349,10 +306,8 @@ export async function createTrialSignup(input: SignupInput) {
     // Consume OTPs only after successful create (same transaction).
     await tx.otpChallenge.deleteMany({
       where: {
-        OR: [
-          { purpose: 'signup_phone', destination: phone },
-          { purpose: 'signup_email', destination: email },
-        ],
+        purpose: 'signup_phone',
+        destination: phone,
       },
     })
     return created
@@ -370,7 +325,6 @@ export async function createTrialSignup(input: SignupInput) {
       `Categoría: ${category}`,
       `Titular: ${ownerName}`,
       `Móvil: ${phone}`,
-      `Email: ${email}`,
       `NIF: ${nif || '—'}`,
       `Trial hasta: ${trialEndsAt.toISOString()}`,
       `Business id: ${business.id}`,

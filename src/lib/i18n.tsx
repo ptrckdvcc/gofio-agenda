@@ -151,7 +151,6 @@ const messages = {
     bookingLinkCopyFailed: 'No se pudo copiar el enlace.',
     bookingLinkQr: 'Código QR de reserva',
     signupTitle: 'Prueba 30 días gratis',
-    signupSubtitle: 'Sin tarjeta · Sin permanencia. Activa tu agenda en minutos.',
     signupBusinessName: 'Nombre del negocio',
     signupCategory: 'Categoría',
     professionFisioterapia: 'fisioterapia',
@@ -166,7 +165,6 @@ const messages = {
     professionOtro: 'otro',
     signupOwnerName: 'Tu nombre',
     signupMobile: 'Móvil',
-    signupEmail: 'Email',
     signupNif: 'NIF / CIF',
     signupConsent:
       'Acepto el tratamiento de mis datos para crear la cuenta y la prueba.',
@@ -174,9 +172,8 @@ const messages = {
     signupPasswordShort: 'La contraseña debe tener al menos 6 caracteres.',
     signupContinue: 'Continuar',
     signupVerifyHelp:
-      'Introduce el código enviado a tu móvil (WhatsApp/SMS) y el del email.',
+      'Introduce el código enviado a tu móvil por WhatsApp.',
     signupPhoneOtp: 'Código del móvil',
-    signupEmailCode: 'Código del email',
     signupCreate: 'Crear cuenta',
     signupFailed: 'No se pudo completar el registro.',
     signupCta: 'Crear cuenta gratis',
@@ -570,7 +567,6 @@ const messages = {
     bookingLinkCopyFailed: 'Could not copy the link.',
     bookingLinkQr: 'Booking QR code',
     signupTitle: '30-day free trial',
-    signupSubtitle: 'No card · No lock-in. Set up your agenda in minutes.',
     signupBusinessName: 'Business name',
     signupCategory: 'Category',
     professionFisioterapia: 'physiotherapy',
@@ -585,7 +581,6 @@ const messages = {
     professionOtro: 'other',
     signupOwnerName: 'Your name',
     signupMobile: 'Mobile',
-    signupEmail: 'Email',
     signupNif: 'Tax ID (NIF/CIF)',
     signupConsent:
       'I agree to processing my data to create the account and trial.',
@@ -593,9 +588,8 @@ const messages = {
     signupPasswordShort: 'Password must be at least 6 characters.',
     signupContinue: 'Continue',
     signupVerifyHelp:
-      'Enter the code sent to your mobile (WhatsApp/SMS) and the email code.',
+      'Enter the code sent to your mobile on WhatsApp.',
     signupPhoneOtp: 'Mobile code',
-    signupEmailCode: 'Email code',
     signupCreate: 'Create account',
     signupFailed: 'Could not complete signup.',
     signupCta: 'Create free account',

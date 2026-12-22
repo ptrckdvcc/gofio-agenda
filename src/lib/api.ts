@@ -322,16 +322,6 @@ export function requestSignupOtp(phone: string, channel?: 'whatsapp' | 'sms') {
   })
 }
 
-export function requestSignupEmailCode(email: string) {
-  return request<{ ok: true; email: string; devCode?: string }>(
-    '/api/signup/email-code',
-    {
-      method: 'POST',
-      body: JSON.stringify({ email }),
-    },
-  )
-}
-
 export function signupBusiness(input: {
   businessName: string
   category: string
@@ -339,12 +329,10 @@ export function signupBusiness(input: {
   slug?: string
   name: string
   mobile: string
-  email: string
   password: string
   consent: true
   nif?: string
   phoneOtp: string
-  emailCode: string
   callingPrefix?: string
   specialists?: { name: string }[]
   services?: {
