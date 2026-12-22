@@ -175,6 +175,7 @@ export function BookingCalendar({
   const [nameError, setNameError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [pendingCancel, setPendingCancel] = useState<Appointment | null>(null)
+  const [cancelBusy, setCancelBusy] = useState(false)
   const [onWaitingList, setOnWaitingList] = useState(false)
   const [waitingListBusy, setWaitingListBusy] = useState(false)
   const pendingHandled = useRef<string | null>(null)
@@ -696,6 +697,7 @@ export function BookingCalendar({
   }
 
   function requestCancel(apt: Appointment) {
+    if (cancelBusy) return
     setConfirming(false)
     setEditingName(false)
     setConfirmDelete(false)
@@ -711,12 +713,18 @@ export function BookingCalendar({
     setPendingCancel(apt)
   }
 
-  async function confirmCancelAppointment() {
-    if (!pendingCancel) return
-    const apt = pendingCancel
+  function dismissCancelSheet() {
+    if (cancelBusy) return
     setPendingCancel(null)
+  }
+
+  async function confirmCancelAppointment() {
+    if (!pendingCancel || cancelBusy) return
+    const apt = pendingCancel
+    setCancelBusy(true)
     try {
       await deleteAppointment(apt.id)
+      setPendingCancel(null)
       await refresh()
       showToast(t('canceled'))
     } catch (err) {
@@ -730,6 +738,8 @@ export function BookingCalendar({
         showToast(message || t('cancelTooLate'))
       }
       await refresh().catch(() => undefined)
+    } finally {
+      setCancelBusy(false)
     }
   }
 
@@ -1366,22 +1376,26 @@ export function BookingCalendar({
 
       <BottomSheet
         open={Boolean(pendingCancel)}
-        onDismiss={() => setPendingCancel(null)}
+        onDismiss={dismissCancelSheet}
         ariaLabel={t('confirmCancelTitle')}
       >
         <h3>{t('confirmCancelTitle')}</h3>
         <p>{t('confirmCancelBody')}</p>
         <button
           type="button"
-          className="btn btn--danger"
+          className={`btn btn--danger${cancelBusy ? ' is-loading' : ''}`}
+          disabled={cancelBusy}
+          aria-busy={cancelBusy}
           onClick={() => void confirmCancelAppointment()}
         >
-          {t('confirmCancelAction')}
+          {cancelBusy ? <span className="btn__spinner" aria-hidden="true" /> : null}
+          {cancelBusy ? t('cancelingAppointment') : t('confirmCancelAction')}
         </button>
         <button
           type="button"
           className="btn btn--ghost"
-          onClick={() => setPendingCancel(null)}
+          disabled={cancelBusy}
+          onClick={dismissCancelSheet}
         >
           {t('notNow')}
         </button>
