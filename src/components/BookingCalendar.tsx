@@ -810,52 +810,6 @@ export function BookingCalendar({
 
   return (
     <main className="screen calendar">
-      {upcomingAppointments.length > 0 ? (
-        <div className="my-bookings my-bookings--top fade-in">
-          <h4>
-            {upcomingAppointments.length === 1
-              ? t('yourAppointment')
-              : t('yourAppointments')}
-          </h4>
-          {upcomingAppointments.map((apt) => (
-            <div key={apt.id} className="booking-row">
-              <div>
-                <strong>
-                  {dayLabel(parseDateKey(apt.date), locale)} ·{' '}
-                  {formatTimeLabel(apt.time, locale)}
-                  {' – '}
-                  {endTimeLabel(
-                    apt.time,
-                    apt.durationMinutes || DEFAULT_DURATION_MINUTES,
-                    locale,
-                  )}
-                </strong>
-                <span>{translateService(t, apt.service)}</span>
-              </div>
-              <button
-                type="button"
-                className="linkish"
-                onClick={() => requestCancel(apt)}
-              >
-                {t('cancelAppointment')}
-              </button>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      {session && !demo && business.showWaitingList === true && onWaitingList ? (
-        <div className="waiting-list-banner fade-in" role="status">
-          <p>{t('waitingListBanner')}</p>
-          <button
-            type="button"
-            className="linkish"
-            disabled={waitingListBusy}
-            onClick={() => void handleLeaveWaitingList()}
-          >
-            {t('waitingListLeave')}
-          </button>
-        </div>
-      ) : null}
       <header className="calendar__top fade-in">
         <div>
           {(business.address || '').trim() ? (
@@ -912,6 +866,52 @@ export function BookingCalendar({
           </button>
         )}
       </header>
+      {upcomingAppointments.length > 0 ? (
+        <div className="my-bookings my-bookings--top fade-in">
+          <h4>
+            {upcomingAppointments.length === 1
+              ? t('yourAppointment')
+              : t('yourAppointments')}
+          </h4>
+          {upcomingAppointments.map((apt) => (
+            <div key={apt.id} className="booking-row">
+              <div>
+                <strong>
+                  {dayLabel(parseDateKey(apt.date), locale)} ·{' '}
+                  {formatTimeLabel(apt.time, locale)}
+                  {' – '}
+                  {endTimeLabel(
+                    apt.time,
+                    apt.durationMinutes || DEFAULT_DURATION_MINUTES,
+                    locale,
+                  )}
+                </strong>
+                <span>{translateService(t, apt.service)}</span>
+              </div>
+              <button
+                type="button"
+                className="linkish"
+                onClick={() => requestCancel(apt)}
+              >
+                {t('cancelAppointment')}
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {session && !demo && business.showWaitingList === true && onWaitingList ? (
+        <div className="waiting-list-banner fade-in" role="status">
+          <p>{t('waitingListBanner')}</p>
+          <button
+            type="button"
+            className="linkish"
+            disabled={waitingListBusy}
+            onClick={() => void handleLeaveWaitingList()}
+          >
+            {t('waitingListLeave')}
+          </button>
+        </div>
+      ) : null}
 
       <section className="calendar__month slide-up">
         <div className="month-nav">
