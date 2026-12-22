@@ -27,7 +27,6 @@ const ALISIO = {
 const SPECIALIST_NAMES = [
   'Marta Ojeda',
   'Daniel Quintana',
-  'Elena Rivero',
 ] as const
 
 /** Appointment types shown in the Alisio sandbox (brief: 5 tipos). */
@@ -281,7 +280,7 @@ export async function createDemoSandbox(): Promise<DemoSandbox> {
         openingHours: DEFAULT_OPENING_HOURS,
         availability: businessAvailability(),
         maxUpcomingAppointments: 3,
-        slotStartIntervalMinutes: 30,
+        slotStartIntervalMinutes: 60,
         defaultPriceCents: 3800,
       },
     })

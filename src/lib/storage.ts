@@ -14,27 +14,43 @@ const KEYS = {
   callingPrefix: 'agenda.callingPrefix',
   session: 'agenda.session',
   availabilityStep: 'agenda.availabilityStepMinutes',
+  demoAvailabilityStep: 'agenda.demoAvailabilityStepMinutes',
 } as const
 
 export const AVAILABILITY_STEP_OPTIONS = [15, 30, 60] as const
 export type AvailabilityStepMinutes = (typeof AVAILABILITY_STEP_OPTIONS)[number]
 export const DEFAULT_AVAILABILITY_STEP: AvailabilityStepMinutes = 15
+/** Fresh demo sandboxes start the availability editor on 1-hour slots. */
+export const DEMO_DEFAULT_AVAILABILITY_STEP: AvailabilityStepMinutes = 60
 
-export function getAvailabilityStepMinutes(): AvailabilityStepMinutes {
+function availabilityStepKey(demo: boolean) {
+  return demo ? KEYS.demoAvailabilityStep : KEYS.availabilityStep
+}
+
+function defaultAvailabilityStep(demo: boolean): AvailabilityStepMinutes {
+  return demo ? DEMO_DEFAULT_AVAILABILITY_STEP : DEFAULT_AVAILABILITY_STEP
+}
+
+export function getAvailabilityStepMinutes(
+  demo = false,
+): AvailabilityStepMinutes {
   try {
-    const raw = Number(localStorage.getItem(KEYS.availabilityStep))
+    const raw = Number(localStorage.getItem(availabilityStepKey(demo)))
     if ((AVAILABILITY_STEP_OPTIONS as readonly number[]).includes(raw)) {
       return raw as AvailabilityStepMinutes
     }
   } catch {
     /* ignore */
   }
-  return DEFAULT_AVAILABILITY_STEP
+  return defaultAvailabilityStep(demo)
 }
 
-export function setAvailabilityStepMinutes(step: AvailabilityStepMinutes) {
+export function setAvailabilityStepMinutes(
+  step: AvailabilityStepMinutes,
+  demo = false,
+) {
   try {
-    localStorage.setItem(KEYS.availabilityStep, String(step))
+    localStorage.setItem(availabilityStepKey(demo), String(step))
   } catch {
     /* ignore */
   }
